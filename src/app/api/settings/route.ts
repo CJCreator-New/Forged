@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { gatewayStatus } from "../../../lib/gateway";
 import { rejectIfNotLocal } from "../../../lib/local-guard";
+import { getSearchCallCounts } from "../../../lib/trends";
 
 export interface TaskModelRoute {
   primary: string;
@@ -45,10 +46,10 @@ export async function GET(request: Request): Promise<Response> {
   return Response.json({
     keys: {
       ...gatewayStatus(),
-      tavily: Boolean(process.env.TAVILY_API_KEY),
-      firecrawl: Boolean(process.env.FIRECRAWL_API_KEY),
+      tavily: Boolean(process.env.TAVILY_API_KEY?.trim()),
+      firecrawl: Boolean(process.env.FIRECRAWL_API_KEY?.trim()),
     },
     models,
-    searchCalls: { tavily: 0, firecrawl: 0, total: 0 },
+    searchCalls: getSearchCallCounts(),
   });
 }

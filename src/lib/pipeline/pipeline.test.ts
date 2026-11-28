@@ -104,12 +104,17 @@ afterEach(async () => {
 });
 
 describe("feature switches make no calls when off", () => {
-  it("trend on throws before any call", async () => {
+  it("trend off: makes no trend fetch calls", async () => {
     setup();
-    flagState.trend = true;
-    await expect(generateAngles({ date: DATE, topic: TOPIC })).rejects.toThrow("Trend mode is not built yet in M1");
-    expect(mCallModel).not.toHaveBeenCalled();
-    expect(mCallJson).not.toHaveBeenCalled();
+    const fetchSpy = vi.fn();
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      flagState.trend = false;
+      await generateAngles({ date: DATE, topic: TOPIC });
+      expect(fetchSpy).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("humanise off: no humanise call, raw not saved", async () => {

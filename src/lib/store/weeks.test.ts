@@ -1,0 +1,227 @@
+import { existsSync, promises as fs } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Deck } from "../deck";
+import { CONTENT_ROOT, resolveContentPath } from "./paths";
+import {
+  assertDateInWeek,
+  assertWeek,
+  getWeekDates,
+  listWeekDayPosts,
+  listWeekDays,
+  listWeeks,
+  readBrief,
+  readPillar,
+  readWeekDeck,
+  readWeekPost,
+  readWeekState,
+  saveBrief,
+  savePillar,
+  saveWeekDeck,
+  saveWeekPost,
+  updateWeekPost,
+} from "./weeks";
+
+// Isolated future ISO week so tests never touch real content.
+const WEEK = "2098-W36";
+const DATES = getWeekDates(WEEK);
+
+function sampleDeck(date: string, channel: "instagram" | "facebook" | "linkedin" = "instagram"): Deck {
+  return {
+    deck_id: `${date}-${channel}`,
+    channel,
+    size: { w: 1080, h: 1350 },
+    theme: "clean-light",
+    colors: { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#6b7280" },
+    styling: { corner: "rounded", card: "flat", padding: "medium" },
+    icons_on: false,
+    logo_on: false,
+    slides: [
+      { type: "cover", title: "Slide 1", body: "Cover", icon: null },
+      { type: "point", title: "Slide 2", body: "Point 1", icon: null },
+      { type: "point", title: "Slide 3", body: "Point 2", icon: null },
+      { type: "point", title: "Slide 4", body: "Point 3", icon: null },
+      { type: "point", title: "Slide 5", body: "Point 4", icon: null },
+      { type: "point", title: "Slide 6", body: "Point 5", icon: null },
+      { type: "cta", title: "Slide 7", body: "Follow for more", icon: null },
+    ],
+  };
+}
+
+afterEach(async () => {
+  await fs.rm(resolveContentPath(`weeks/${WEEK}`), { recursive: true, force: true });
+});
+
+describe("weeks store", () => {
+  it("validates ISO weeks and computes 7 Monday-Sunday dates", () => {
+    expect(assertWeek("2026-W48")).toBe("2026-W48");
+    expect(assertWeek("2026-W53")).toBe("2026-W53");
+    expect(getWeekDates("2026-W48")).toEqual([
+      "2026-11-23",
+      "2026-11-24",
+      "2026-11-25",
+      "2026-11-26",
+      "2026-11-27",
+      "2026-11-28",
+      "2026-11-29",
+    ]);
+    expect(DATES).toHaveLength(7);
+
+    expect(() => assertWeek("2026-W00")).toThrow();
+    expect(() => assertWeek("2026-W54")).toThrow();
+    expect(() => assertWeek("2025-W53")).toThrow(/week 53/);
+    expect(() => assertWeek("../2026-W01")).toThrow();
+    expect(() => assertWeek("2026-11")).toThrow();
+
+    expect(assertDateInWeek("2026-W48", "2026-11-23")).toBe("2026-11-23");
+    expect(assertDateInWeek("2026-W48", "2026-11-29")).toBe("2026-11-29");
+    expect(() => assertDateInWeek("2026-W48", "2026-11-30")).toThrow(/does not belong/);
+    expect(() => assertDateInWeek("2026-W48", "2026-11-22")).toThrow(/does not belong/);
+  });
+
+  it("saves and reads brief.md and pillar.md", async () => {
+    const bRel = await saveBrief(WEEK, {
+      goal: "Launch Q4 ops guide",
+      audience: "Ops leads",
+      key_points: ["Audit handoffs", "Measure cycle time"],
+      cta: "Download the checklist",
+      topic: "Ops",
+      angle: "Stop automating broken steps",
+    });
+    expect(bRel).toBe(`weeks/${WEEK}/brief.md`);
+    const brief = await readBrief(WEEK);
+    expect(brief.data.goal).toBe("Launch Q4 ops guide");
+    expect(brief.data.audience).toBe("Ops leads");
+    expect(brief.body).toContain("Audit handoffs");
+
+    const pRel = await savePillar(WEEK, {
+      topic: "Ops",
+      angle: "Stop automating broken steps",
+      model: "openrouter/test",
+      body: "Long form pillar content here.",
+    });
+    expect(pRel).toBe(`weeks/${WEEK}/pillar.md`);
+    const pillar = await readPillar(WEEK);
+    expect(pillar.data.model).toBe("openrouter/test");
+    expect(pillar.body.trim()).toBe("Long form pillar content here.");
+  });
+
+  it("saves, reads, lists, and updates week posts and decks", async () => {
+    const day0 = DATES[0];
+    const rel = await saveWeekPost({
+      week: WEEK,
+      date: day0,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle 1",
+      format: "text",
+      model: "test/model",
+      body: "LinkedIn body",
+      length: "medium",
+      humanised: true,
+      rawBody: "Raw LinkedIn body",
+    });
+    expect(rel).toBe(`weeks/${WEEK}/days/${day0}/linkedin.md`);
+    expect(existsSync(path.join(CONTENT_ROOT, "weeks", WEEK, "days", day0, "raw", "linkedin.md"))).toBe(true);
+
+    const post = await readWeekPost(WEEK, day0, "linkedin");
+    expect(post.data).toMatchObject({
+      id: `${day0}-linkedin`,
+      week: WEEK,
+      platform: "linkedin",
+      status: "draft",
+      review_required: false,
+      edit_rating: null,
+      humanised: true,
+    });
+
+    const updated = await updateWeekPost(WEEK, day0, "linkedin", {
+      status: "reviewed",
+      review_required: true,
+      edit_rating: "light",
+    });
+    expect(updated.data.status).toBe("reviewed");
+    expect(updated.data.review_required).toBe(true);
+    expect(updated.data.edit_rating).toBe("light");
+
+    await expect(
+      updateWeekPost(WEEK, day0, "linkedin", { status: "published" as never }),
+    ).rejects.toThrow(/Status/);
+    await expect(
+      updateWeekPost(WEEK, day0, "linkedin", { edit_rating: "bad" as never }),
+    ).rejects.toThrow(/edit_rating/);
+
+    const deckRel = await saveWeekDeck(WEEK, day0, "instagram", sampleDeck(day0, "instagram"));
+    expect(deckRel).toBe(`weeks/${WEEK}/days/${day0}/instagram-deck.json`);
+    await expect(saveWeekDeck(WEEK, day0, "instagram", sampleDeck(day0, "instagram"))).rejects.toThrow(
+      /already exists/,
+    );
+    expect(await readWeekDeck(WEEK, day0, "instagram")).not.toBeNull();
+    expect(await readWeekDeck(WEEK, day0, "facebook")).toBeNull();
+
+    expect(await listWeekDayPosts(WEEK, day0)).toEqual([`weeks/${WEEK}/days/${day0}/linkedin.md`]);
+    expect(await listWeekDays(WEEK)).toEqual([day0]);
+    expect(await listWeeks()).toContain(WEEK);
+
+    const state = await readWeekState(WEEK);
+    expect(state.week).toBe(WEEK);
+    expect(state.days).toHaveLength(1);
+    expect(state.days[0].posts).toHaveLength(1);
+    expect(state.days[0].decks).toHaveLength(1);
+  });
+
+  it("blocks path traversal on all week helpers", async () => {
+    await expect(saveBrief("../x", "goal")).rejects.toThrow();
+    await expect(savePillar("../x", "body")).rejects.toThrow();
+    await expect(readWeekPost(WEEK, "../x", "linkedin")).rejects.toThrow();
+    await expect(readWeekPost(WEEK, DATES[0], "../x")).rejects.toThrow();
+    await expect(saveWeekDeck(WEEK, DATES[0], "../x", sampleDeck(DATES[0]))).rejects.toThrow();
+  });
+
+  it("validates format on saveBrief/saveWeekPost and removes stale raw file when humanised=false", async () => {
+    await expect(saveBrief(WEEK, { goal: "Goal", format: "video" as never })).rejects.toThrow(/format/);
+    const day0 = DATES[0];
+    await expect(
+      saveWeekPost({
+        week: WEEK,
+        date: day0,
+        platform: "linkedin",
+        topic: "Ops",
+        angle: "A",
+        format: "video" as never,
+        model: "m",
+        body: "b",
+        length: "medium",
+        humanised: false,
+      }),
+    ).rejects.toThrow(/format/);
+
+    await saveWeekPost({
+      week: WEEK,
+      date: day0,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "A",
+      model: "m",
+      body: "Humanised",
+      length: "medium",
+      humanised: true,
+      rawBody: "Raw",
+    });
+    const rawFile = path.join(CONTENT_ROOT, "weeks", WEEK, "days", day0, "raw", "linkedin.md");
+    expect(existsSync(rawFile)).toBe(true);
+
+    await saveWeekPost({
+      week: WEEK,
+      date: day0,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "A",
+      model: "m",
+      body: "Unhumanised",
+      length: "medium",
+      humanised: false,
+    });
+    expect(existsSync(rawFile)).toBe(false);
+  });
+});

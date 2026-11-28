@@ -1,0 +1,303 @@
+import { existsSync, promises as fs } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../gateway", () => ({
+  callModel: vi.fn(),
+  callJson: vi.fn(),
+}));
+
+vi.mock("../features/flags", () => ({
+  humanise: vi.fn(() => true),
+  carouselRender: vi.fn(() => false),
+  icons: vi.fn(() => false),
+  logo: vi.fn(() => ({ enabled: false, corner: "top-right", size: "small", opacity: 1, all_slides: false })),
+  theme: vi.fn(() => "clean-light"),
+  styling: vi.fn(() => ({ corner: "rounded", card: "flat", padding: "medium" })),
+  length: vi.fn(() => "medium"),
+  linterSoftWarnings: vi.fn(() => true),
+}));
+
+import { carouselRender, humanise } from "../features/flags";
+import { callJson, callModel } from "../gateway";
+import { resolveContentPath } from "../store/paths";
+import { getWeekDates, readBrief, readPillar, readWeekDeck, readWeekPost } from "../store/weeks";
+import { generateWeekPillar, generateWeekPosts, regenerateWeekPost } from "./week";
+
+const WEEK = "2098-W37";
+const DATES = getWeekDates(WEEK);
+
+function validBodyFor(platform: string): string {
+  if (platform === "linkedin") {
+    return "Short hook line.\n\n" + "Practical ops insight without fluff. ".repeat(20);
+  }
+  if (platform === "instagram") {
+    return "Quick hook.\n\n" + "Clear caption detail for teams. ".repeat(7) + "\n\n#ops #workflow #teams";
+  }
+  // facebook: 50-150 words
+  return Array.from({ length: 65 }, (_, i) => `word${i}`).join(" ") + ".";
+}
+
+function validSlidesJson() {
+  return JSON.stringify({
+    slides: [
+      { type: "cover", title: "Ops Guide", body: "Line 1", icon: "" },
+      { type: "point", title: "Step 1", body: "Audit", icon: "" },
+      { type: "point", title: "Step 2", body: "Measure", icon: "" },
+      { type: "point", title: "Step 3", body: "Simplify", icon: "" },
+      { type: "point", title: "Step 4", body: "Document", icon: "" },
+      { type: "point", title: "Step 5", body: "Review", icon: "" },
+      { type: "cta", title: "Next", body: "Share this", icon: "" },
+    ],
+  });
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(humanise).mockReturnValue(true);
+  vi.mocked(carouselRender).mockReturnValue(false);
+
+  vi.mocked(callModel).mockImplementation(async (task, prompt) => {
+    if (task === "pillar") {
+      return {
+        text: "Long-form pillar draft about ops handoffs and cycle time.",
+        model: "openrouter/test-pillar",
+        usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+        attempts: ["openrouter/test-pillar"],
+      };
+    }
+    if (task === "slides") {
+      return {
+        text: validSlidesJson(),
+        model: "openrouter/test-slides",
+        usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+        attempts: ["openrouter/test-slides"],
+      };
+    }
+    const m = prompt.user.match(/PLATFORM:\s*(linkedin|instagram|facebook)/);
+    const platform = m ? m[1] : "linkedin";
+    return {
+      text: validBodyFor(platform),
+      model: "openrouter/test-adapt",
+      usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+      attempts: ["openrouter/test-adapt"],
+    };
+  });
+
+  vi.mocked(callJson).mockImplementation(async (_task, prompt) => {
+    const match = prompt.user.match(/<draft>\n([\s\S]*?)\n<\/draft>/);
+    const raw = match ? match[1] : "Rewritten text.";
+    return { rewrite: raw, changes: ["cleaned"] };
+  });
+});
+
+afterEach(async () => {
+  await fs.rm(resolveContentPath(`weeks/${WEEK}`), { recursive: true, force: true });
+});
+
+describe("week pipeline", () => {
+  it("generates pillar and saves brief.md and pillar.md", async () => {
+    const res = await generateWeekPillar(WEEK, {
+      goal: "Help ops teams cut handoff delays",
+      audience: "COO and Ops Leads",
+      key_points: ["Map handoffs", "Track cycle time"],
+      cta: "Reply for checklist",
+      topic: "Ops",
+      angle: "Handoffs cost more than tasks",
+    });
+
+    expect(res.week).toBe(WEEK);
+    expect(res.briefPath).toBe(`weeks/${WEEK}/brief.md`);
+    expect(res.pillarPath).toBe(`weeks/${WEEK}/pillar.md`);
+    expect(res.model).toBe("openrouter/test-pillar");
+
+    const brief = await readBrief(WEEK);
+    expect(brief.data.goal).toBe("Help ops teams cut handoff delays");
+    const pillar = await readPillar(WEEK);
+    expect(pillar.body.trim()).toContain("Long-form pillar draft");
+  });
+
+  it("fans out 21 posts (7 days x 3 channels) with bounded concurrency", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+
+    let active = 0;
+    let maxActive = 0;
+    const baseImpl = vi.mocked(callModel).getMockImplementation()!;
+    vi.mocked(callModel).mockImplementation(async (task, prompt) => {
+      active++;
+      if (active > maxActive) maxActive = active;
+      await new Promise((r) => setTimeout(r, 5));
+      try {
+        return await baseImpl(task, prompt);
+      } finally {
+        active--;
+      }
+    });
+
+    const out = await generateWeekPosts(WEEK, { concurrency: 3 });
+    expect(out.total).toBe(21);
+    expect(out.succeeded).toBe(21);
+    expect(out.failed).toBe(0);
+    expect(out.results).toHaveLength(21);
+    expect(maxActive).toBeLessThanOrEqual(3);
+    expect(maxActive).toBeGreaterThan(1);
+
+    for (const date of DATES) {
+      for (const platform of ["linkedin", "instagram", "facebook"]) {
+        expect(existsSync(resolveContentPath(`weeks/${WEEK}/days/${date}/${platform}.md`))).toBe(true);
+      }
+    }
+    expect(callJson).toHaveBeenCalledTimes(21);
+  });
+
+  it("skips humanise when flag is off and generates carousel decks when enabled", async () => {
+    await generateWeekPillar(WEEK, { goal: "Carousel test", format: "carousel" });
+    vi.mocked(humanise).mockReturnValue(false);
+    vi.mocked(carouselRender).mockReturnValue(true);
+
+    const out = await generateWeekPosts(WEEK, {
+      concurrency: 4,
+      dayFormats: { [DATES[0]]: "carousel" },
+    });
+    expect(out.succeeded).toBe(21);
+    expect(callJson).not.toHaveBeenCalled();
+
+    const deck = await readWeekDeck(WEEK, DATES[0], "instagram");
+    expect(deck).not.toBeNull();
+  });
+
+  it("regenerates a single post without touching the other 20 posts", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    await generateWeekPosts(WEEK, { concurrency: 4 });
+
+    const untouchedBefore = await readWeekPost(WEEK, DATES[1], "linkedin");
+
+    vi.mocked(callModel).mockResolvedValueOnce({
+      text: "Regenerated short LinkedIn hook.\n\n" + "Concise regenerated body. ".repeat(14),
+      model: "openrouter/regen-model",
+      usage: { promptTokens: 5, completionTokens: 15, totalTokens: 20 },
+      attempts: ["openrouter/regen-model"],
+    });
+
+    const regen = await regenerateWeekPost(WEEK, DATES[0], "linkedin", {
+      length: "short",
+      feedback: "Make the opening sharper",
+    });
+
+    expect(regen.date).toBe(DATES[0]);
+    expect(regen.platform).toBe("linkedin");
+    expect(regen.model).toBe("openrouter/regen-model");
+
+    const updated = await readWeekPost(WEEK, DATES[0], "linkedin");
+    expect(updated.body).toContain("Regenerated short LinkedIn hook.");
+    expect(updated.data.length).toBe("short");
+
+    const untouchedAfter = await readWeekPost(WEEK, DATES[1], "linkedin");
+    expect(untouchedAfter.body).toBe(untouchedBefore.body);
+  });
+
+  it("throws when pillar.md is missing", async () => {
+    await expect(generateWeekPosts(WEEK)).rejects.toThrow();
+  });
+
+  it("retries once on length miss, falls back on humanise number drop, and handles partial failures", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+
+    let linkedinCalls = 0;
+    let failOnce = false;
+    const baseImpl = vi.mocked(callModel).getMockImplementation()!;
+    vi.mocked(callModel).mockImplementation(async (task, prompt) => {
+      if (task === "adapt" && prompt.user.includes("PLATFORM: linkedin")) {
+        linkedinCalls++;
+        if (linkedinCalls === 1) {
+          // Too short for medium linkedin (600-1300) -> triggers retry
+          return {
+            text: "Too short 42.",
+            model: "openrouter/test-adapt",
+            usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+            attempts: ["openrouter/test-adapt"],
+          };
+        }
+        if (linkedinCalls === 2) {
+          // Second attempt succeeds with number 42
+          return {
+            text: "Hook with 42.\n\n" + "Detailed insight with 42. ".repeat(30),
+            model: "openrouter/test-adapt",
+            usage: { promptTokens: 5, completionTokens: 20, totalTokens: 25 },
+            attempts: ["openrouter/test-adapt"],
+          };
+        }
+        if (!failOnce && prompt.user.includes(DATES[1])) {
+          failOnce = true;
+          throw new Error("Simulated 429 exhaustion");
+        }
+      }
+      return baseImpl(task, prompt);
+    });
+
+    // Humanise drops number 42 on the first call, passes on others
+    vi.mocked(callJson).mockImplementationOnce(async () => ({
+      rewrite: "Hook without the stat.\n\n" + "Detailed insight without the stat. ".repeat(26),
+      changes: ["dropped number"],
+    }));
+
+    const out = await generateWeekPosts(WEEK, { concurrency: 2 });
+    expect(out.total).toBe(21);
+    expect(out.succeeded).toBe(20);
+    expect(out.failed).toBe(1);
+
+    const day0Linkedin = out.results.find((r) => r.date === DATES[0] && r.platform === "linkedin")!;
+    expect(day0Linkedin.humanised).toBe(false);
+    expect(day0Linkedin.notes).toContain("humanise_failed");
+    expect(day0Linkedin.attempts.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("retries invalid carousel deck JSON and keeps saved post if slides model throws", async () => {
+    await generateWeekPillar(WEEK, { goal: "Carousel resilience" });
+    vi.mocked(humanise).mockReturnValue(false);
+    vi.mocked(carouselRender).mockReturnValue(true);
+
+    let slideCalls = 0;
+    const baseImpl = vi.mocked(callModel).getMockImplementation()!;
+    vi.mocked(callModel).mockImplementation(async (task, prompt) => {
+      if (task === "slides") {
+        slideCalls++;
+        if (slideCalls === 1) {
+          return {
+            text: "not valid json",
+            model: "openrouter/test-slides",
+            usage: { promptTokens: 5, completionTokens: 5, totalTokens: 10 },
+            attempts: ["openrouter/test-slides"],
+          };
+        }
+        if (slideCalls === 2) {
+          return {
+            text: validSlidesJson(),
+            model: "openrouter/test-slides",
+            usage: { promptTokens: 5, completionTokens: 20, totalTokens: 25 },
+            attempts: ["openrouter/test-slides"],
+          };
+        }
+        throw new Error("Slides service unavailable");
+      }
+      return baseImpl(task, prompt);
+    });
+
+    const out = await generateWeekPosts(WEEK, {
+      concurrency: 1,
+      dayFormats: { [DATES[0]]: "carousel" },
+    });
+    expect(out.succeeded).toBe(21);
+    expect(out.failed).toBe(0);
+
+    const firstCarousel = out.results.find((r) => r.date === DATES[0] && r.platform === "linkedin")!;
+    expect(firstCarousel.deckPath).toBe(`weeks/${WEEK}/days/${DATES[0]}/linkedin-deck.json`);
+
+    const secondCarousel = out.results.find((r) => r.date === DATES[0] && r.platform === "instagram")!;
+    expect(secondCarousel.path).toBe(`weeks/${WEEK}/days/${DATES[0]}/instagram.md`);
+    expect(secondCarousel.notes).toContain("deck_failed");
+  });
+
+  it("rejects regenerateWeekPost when date is outside the week", async () => {
+    await expect(regenerateWeekPost(WEEK, "2026-11-23", "linkedin")).rejects.toThrow(/does not belong/);
+  });
+});
