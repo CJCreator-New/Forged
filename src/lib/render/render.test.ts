@@ -1,0 +1,115 @@
+import fs from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const flags = vi.hoisted(() => ({
+  carousel: false,
+  logo: { enabled: false, corner: "top-right", size: "small", opacity: 1, all_slides: false },
+}));
+vi.mock("../features/flags", () => ({
+  carouselRender: () => flags.carousel,
+  logo: () => flags.logo,
+}));
+
+const page = vi.hoisted(() => ({
+  setContent: vi.fn(async (_html: string, _opts?: unknown) => {}),
+  setViewportSize: vi.fn(async () => {}),
+  screenshot: vi.fn(async () => Buffer.from("")),
+  pdf: vi.fn(async () => Buffer.from("")),
+}));
+const browser = vi.hoisted(() => ({
+  newPage: vi.fn(async () => page),
+  close: vi.fn(async () => {}),
+}));
+const launch = vi.hoisted(() => vi.fn(async () => browser));
+vi.mock("playwright", () => ({ chromium: { launch } }));
+
+import { renderDeck } from "./render";
+import { resolveContentPath } from "../store/paths";
+import { sampleDeck } from "./fixtures";
+
+const DATE = "2099-01-01";
+const dayDir = () => resolveContentPath(`daily/${DATE}`);
+
+beforeEach(() => {
+  flags.carousel = true;
+  vi.clearAllMocks();
+});
+afterEach(() => {
+  // Only the throwaway test date folder is removed.
+  fs.rmSync(dayDir(), { recursive: true, force: true });
+});
+
+describe("renderDeck", () => {
+  it("skips and launches no browser when the switch is off", async () => {
+    flags.carousel = false;
+    const r = await renderDeck({ date: DATE, deck: sampleDeck("linkedin") });
+    expect(r).toEqual({ skipped: true, reason: "carousel_render is off" });
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("renders 7 PNGs, a PDF for linkedin, and 7 alt lines", async () => {
+    const r = await renderDeck({ date: DATE, deck: sampleDeck("linkedin") });
+    expect(r.skipped).toBe(false);
+    expect(page.screenshot).toHaveBeenCalledTimes(7);
+    expect(page.pdf).toHaveBeenCalledTimes(1);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(browser.close).toHaveBeenCalledTimes(1);
+    if (r.skipped) return;
+    expect(r.files).toContain(`daily/${DATE}/renders/linkedin/deck.pdf`);
+    const alt = fs.readFileSync(resolveContentPath(`daily/${DATE}/renders/linkedin/alt.txt`), "utf8");
+    expect(alt.trim().split("\n")).toHaveLength(7);
+    expect(alt.startsWith("Slide 1: ")).toBe(true);
+  });
+
+  it("makes no PDF for instagram", async () => {
+    await renderDeck({ date: DATE, deck: sampleDeck("instagram") });
+    expect(page.screenshot).toHaveBeenCalledTimes(7);
+    expect(page.pdf).not.toHaveBeenCalled();
+  });
+
+  it("closes the browser even when a screenshot throws", async () => {
+    page.screenshot.mockRejectedValueOnce(new Error("boom"));
+    await expect(renderDeck({ date: DATE, deck: sampleDeck("linkedin") })).rejects.toThrow("boom");
+    expect(browser.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses an emoji before launching the browser", async () => {
+    const deck = sampleDeck("linkedin");
+    deck.slides[1].title = "Fast \u{1F680}";
+    await expect(renderDeck({ date: DATE, deck })).rejects.toThrow();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("refuses an em dash before launching the browser", async () => {
+    const deck = sampleDeck("linkedin");
+    deck.slides[2].body = "one — two";
+    await expect(renderDeck({ date: DATE, deck })).rejects.toThrow();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("stops when the render folder already has files", async () => {
+    const dir = resolveContentPath(`daily/${DATE}/renders/linkedin`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(`${dir}/slide-01.png`, "x");
+    await expect(renderDeck({ date: DATE, deck: sampleDeck("linkedin") })).rejects.toThrow(/already has files/);
+    expect(launch).not.toHaveBeenCalled();
+    expect(fs.readFileSync(`${dir}/slide-01.png`, "utf8")).toBe("x");
+  });
+
+  it("rejects a channel outside the allow-list", async () => {
+    const deck = { ...sampleDeck("linkedin"), channel: "tiktok" };
+    await expect(renderDeck({ date: DATE, deck })).rejects.toThrow();
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("renders with no error and no logo tag when the logo file is missing", async () => {
+    flags.logo.enabled = true;
+    const deck = { ...sampleDeck("linkedin"), logo_on: true };
+    const r = await renderDeck({ date: DATE, deck, logoPath: "assets/no-such-logo.png" });
+    expect(r.skipped).toBe(false);
+    for (const call of page.setContent.mock.calls) {
+      expect(call[0]).not.toContain('class="logo"');
+    }
+    flags.logo.enabled = false;
+  });
+});

@@ -1,10 +1,17 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import features from "../../../config/features.json";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FEATURE_DEFAULTS } from "./defaults";
 import * as flags from "./flags";
 import { listSwitches } from "./switches";
 
 describe("feature switches (defaults load)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("config/features.json matches the documented defaults", () => {
     expect(features).toEqual(FEATURE_DEFAULTS);
   });
@@ -28,6 +35,47 @@ describe("feature switches (defaults load)", () => {
     expect(rows).toHaveLength(Object.keys(FEATURE_DEFAULTS).length);
     for (const row of rows) {
       expect(row.currentValue).toEqual(row.defaultValue);
+    }
+  });
+
+  it("reads updated config/features.json dynamically on each call", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "postline-flags-"));
+    try {
+      const cfgDir = path.join(tmp, "config");
+      const cfgFile = path.join(cfgDir, "features.json");
+      fs.mkdirSync(cfgDir);
+      fs.writeFileSync(cfgFile, JSON.stringify(FEATURE_DEFAULTS, null, 2), "utf8");
+      vi.spyOn(process, "cwd").mockReturnValue(tmp);
+
+      expect(flags.trendMode()).toBe(false);
+      expect(flags.variants()).toBe(2);
+
+      fs.writeFileSync(
+        cfgFile,
+        JSON.stringify({
+          ...FEATURE_DEFAULTS,
+          trend_mode: true,
+          variants: 3,
+          logo: { ...FEATURE_DEFAULTS.logo, enabled: true, corner: "bottom-left", opacity: 0.75 },
+        }),
+        "utf8",
+      );
+
+      expect(flags.trendMode()).toBe(true);
+      expect(flags.variants()).toBe(3);
+      expect(flags.logo()).toEqual({
+        enabled: true,
+        corner: "bottom-left",
+        size: "small",
+        opacity: 0.75,
+        all_slides: false,
+      });
+      const rows = listSwitches();
+      expect(rows.find((r) => r.key === "trend_mode")?.currentValue).toBe(true);
+      expect(rows.find((r) => r.key === "variants")?.currentValue).toBe(3);
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
 });

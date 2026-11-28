@@ -1,0 +1,142 @@
+import fs from "node:fs";
+import path from "node:path";
+import { chromium } from "playwright";
+import { CHANNELS, validateDeck, type Deck } from "../deck";
+import { carouselRender, logo as logoFlag } from "../features/flags";
+import { hasEmDash, hasEmoji } from "../linter";
+import { validateLogoFile } from "../assets/logo";
+import { resolveContentPath } from "../store/paths";
+import { buildDeckHtml, buildSlideHtml, type LogoRenderOptions } from "./html";
+
+export type RenderResult =
+  | { skipped: true; reason: string }
+  | { skipped: false; files: string[] };
+
+export interface RenderInput {
+  date: string;
+  deck: unknown;
+  // Optional path relative to content/, such as "assets/logo.png".
+  logoPath?: string;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const DEFAULT_LOGO_PATHS = ["assets/logo.png", "assets/logo.svg"];
+
+export function altText(deck: Deck): string {
+  return deck.slides
+    .map((s, i) => {
+      const body = s.body.split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
+      return `Slide ${i + 1}: ${s.title}.${body ? ` ${body}` : ""}`;
+    })
+    .join("\n");
+}
+
+function checkText(deck: Deck): void {
+  deck.slides.forEach((s, i) => {
+    for (const text of [s.title, s.body]) {
+      if (hasEmoji(text)) throw new Error(`Slide ${i + 1} contains an emoji. Render refused.`);
+      if (hasEmDash(text)) throw new Error(`Slide ${i + 1} contains an em dash. Render refused.`);
+    }
+  });
+}
+
+function pngAspect(buf: Buffer): number {
+  const w = buf.readUInt32BE(16);
+  const h = buf.readUInt32BE(20);
+  return h > 0 ? w / h : 1;
+}
+
+function svgAspect(text: string): number {
+  const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text);
+  if (vb && Number(vb[2]) > 0) return Number(vb[1]) / Number(vb[2]);
+  const w = /\swidth\s*=\s*["']([\d.]+)/i.exec(text);
+  const h = /\sheight\s*=\s*["']([\d.]+)/i.exec(text);
+  if (w && h && Number(h[1]) > 0) return Number(w[1]) / Number(h[1]);
+  return 1;
+}
+
+// Read only. Returns null (silently) when the logo is off, missing, or fails validation.
+function loadLogo(deck: Deck, logoPath?: string): LogoRenderOptions | null {
+  const cfg = logoFlag();
+  if (!deck.logo_on || !cfg.enabled) return null;
+  const candidates = logoPath ? [logoPath] : DEFAULT_LOGO_PATHS;
+  for (const rel of candidates) {
+    try {
+      const abs = resolveContentPath(rel);
+      if (!fs.existsSync(abs)) continue;
+      const buf = fs.readFileSync(abs);
+      const check = validateLogoFile({ name: path.basename(abs), sizeBytes: buf.length, head: buf.subarray(0, 1024) });
+      if (!check.ok) return null;
+      const aspect = check.kind === "png" ? pngAspect(buf) : svgAspect(buf.toString("utf8"));
+      const mime = check.kind === "png" ? "image/png" : "image/svg+xml";
+      return {
+        dataUrl: `data:${mime};base64,${buf.toString("base64")}`,
+        aspect,
+        corner: cfg.corner as LogoRenderOptions["corner"],
+        size: cfg.size as LogoRenderOptions["size"],
+        opacity: cfg.opacity,
+        allSlides: cfg.all_slides,
+      };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function renderDeck(input: RenderInput): Promise<RenderResult> {
+  if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
+
+  if (!DATE_RE.test(input.date)) throw new Error("Date must look like 2026-11-24.");
+  const checked = validateDeck(input.deck);
+  if (!checked.ok) throw new Error(`Deck is not valid: ${checked.errors.join(" ")}`);
+  const deck = checked.deck;
+  if (!(CHANNELS as readonly string[]).includes(deck.channel)) {
+    throw new Error(`Channel "${deck.channel}" is not allowed.`);
+  }
+  checkText(deck);
+
+  const relDir = `daily/${input.date}/renders/${deck.channel}`;
+  const dir = resolveContentPath(relDir);
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
+    throw new Error(`Render folder already has files: content/${relDir}. Nothing was changed.`);
+  }
+
+  const logoOptions = { logo: loadLogo(deck, input.logoPath) };
+  // Build all HTML before launching so a template problem never leaves a browser open.
+  const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, logoOptions));
+  const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, logoOptions) : "";
+
+  fs.mkdirSync(dir, { recursive: true });
+  const files: string[] = [];
+  const rel = (name: string) => `${relDir}/${name}`;
+
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.setViewportSize({ width: deck.size.w, height: deck.size.h });
+    for (let i = 0; i < slideHtml.length; i++) {
+      const name = `slide-${String(i + 1).padStart(2, "0")}.png`;
+      await page.setContent(slideHtml[i], { waitUntil: "load" });
+      await page.screenshot({ path: resolveContentPath(rel(name)), type: "png" });
+      files.push(rel(name));
+    }
+    if (deck.channel === "linkedin") {
+      await page.setContent(deckHtml, { waitUntil: "load" });
+      await page.pdf({
+        path: resolveContentPath(rel("deck.pdf")),
+        width: `${deck.size.w}px`,
+        height: `${deck.size.h}px`,
+        printBackground: true,
+        margin: { top: "0", right: "0", bottom: "0", left: "0" },
+      });
+      files.push(rel("deck.pdf"));
+    }
+  } finally {
+    await browser.close();
+  }
+
+  fs.writeFileSync(resolveContentPath(rel("alt.txt")), altText(deck) + "\n", { encoding: "utf8", flag: "wx" });
+  files.push(rel("alt.txt"));
+  return { skipped: false, files };
+}

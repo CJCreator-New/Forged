@@ -13,6 +13,13 @@ out/
 # user-supplied assets (logo, etc.)
 content/assets/
 
+# generated content (preserve keep.txt and content/voice.md)
+content/daily/
+content/ideas/*.md
+content/weeks/*
+!content/weeks/keep.txt
+content/log.md
+
 # misc
 .DS_Store
 *.pem

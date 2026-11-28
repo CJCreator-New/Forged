@@ -19,6 +19,12 @@ export default function Home() {
           Make daily posts
         </Link>
         <Link
+          href="/carousel"
+          className="inline-block rounded-md border px-4 py-2 text-sm font-medium hover:bg-neutral-100"
+        >
+          Make carousel slides
+        </Link>
+        <Link
           href="/settings"
           className="inline-block rounded-md border px-4 py-2 text-sm font-medium hover:bg-neutral-100"
         >
