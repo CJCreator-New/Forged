@@ -1,63 +1,75 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import ResultCard from "./result-card";
+import {
+  buildCarouselHref,
+  extractIdeaSlug,
+  normalizeDraftResults,
+  type DraftResult,
+  type PostLength,
+} from "./helpers";
 
 type Angle = { title: string; hooks: string[]; format: string; why_it_could_travel: string };
-type Issue = { id: string; message: string };
-type Result = {
-  platform: string;
-  path: string;
-  body: string;
-  passed: boolean;
-  hard: Issue[];
-  soft: Issue[];
-  variants: number;
-  humanised: boolean;
-  notes: string[];
-};
+type FeatureRow = { key: string; currentValue: unknown };
 
-const PLATFORM_NAMES: Record<string, string> = {
-  linkedin: "LinkedIn",
-  instagram: "Instagram",
-  facebook: "Facebook",
-};
-
-const NOTE_TEXT: Record<string, string> = {
-  voice_missing: "No voice file found, so the draft uses a neutral voice.",
-  humanise_failed: "The natural-sounding rewrite did not work, so the first draft is kept.",
-  length_miss: "The draft is outside the target length.",
-  variant_dropped: "One alternative version was dropped because it changed a number.",
-  variants_failed: "Alternative versions could not be made.",
-};
-
-function noteText(n: string): string {
-  if (n.startsWith("error:")) return "This platform failed. Nothing was saved for it.";
-  return NOTE_TEXT[n] ?? n;
-}
-
-async function postJson(url: string, body: unknown): Promise<{ ok: boolean; data: Record<string, unknown> }> {
+async function postJson(
+  url: string,
+  body: unknown,
+  keepalive = false,
+): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
   try {
     const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      ...(keepalive ? { keepalive: true } : {}),
     });
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    return { ok: res.ok, data };
+    return { ok: res.ok, status: res.status, data };
   } catch {
-    return { ok: false, data: { error: "Could not reach the app. Is it still running?" } };
+    return { ok: false, status: 0, data: { error: "Could not reach the app. Is it still running?" } };
   }
 }
 
 export default function DailyFlow() {
+  const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
+  const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
+
   const [topic, setTopic] = useState("");
   const [date, setDate] = useState("");
   const [usedTopic, setUsedTopic] = useState("");
+  const [ideasPath, setIdeasPath] = useState("");
   const [angles, setAngles] = useState<Angle[]>([]);
-  const [results, setResults] = useState<Result[]>([]);
+  const [results, setResults] = useState<DraftResult[]>([]);
   const [busy, setBusy] = useState<"" | "angles" | "draft">("");
   const [error, setError] = useState("");
   const [picked, setPicked] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch("/api/features");
+        if (!res.ok) return;
+        const rows = (await res.json()) as unknown;
+        if (!Array.isArray(rows) || cancelled) return;
+        const typed = rows as FeatureRow[];
+        const get = (k: string) => typed.find((r) => r.key === k)?.currentValue;
+        setTrendModeOn(get("trend_mode") === true);
+        const len = get("length");
+        if (len === "short" || len === "medium" || len === "long") {
+          setDefaultLength(len);
+        }
+      } catch {
+        // Ignore feature hydration failure; page stays usable with defaults.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function getAngles(e: React.FormEvent) {
     e.preventDefault();
@@ -66,6 +78,7 @@ export default function DailyFlow() {
     setAngles([]);
     setResults([]);
     setPicked("");
+    setIdeasPath("");
     setBusy("angles");
     const { ok, data } = await postJson("/api/ideas", { topic });
     setBusy("");
@@ -73,28 +86,68 @@ export default function DailyFlow() {
       setError(typeof data.error === "string" ? data.error : "Something went wrong.");
       return;
     }
-    setAngles(data.angles as Angle[]);
-    setDate(data.date as string);
-    setUsedTopic(data.topic as string);
+    setAngles((data.angles as Angle[]) ?? []);
+    setDate(typeof data.date === "string" ? data.date : "");
+    setUsedTopic(typeof data.topic === "string" ? data.topic : topic.trim());
+    setIdeasPath(typeof data.path === "string" ? data.path : "");
+  }
+
+  function recordCarouselPick(angle: Angle) {
+    setPicked(angle.title);
+    const slug = extractIdeaSlug(ideasPath);
+    if (!date || !slug) return;
+    void postJson(
+      "/api/pick",
+      { date, slug, angleTitle: angle.title, draft: false },
+      true,
+    );
   }
 
   async function draft(angle: Angle) {
-    if (busy) return;
+    if (busy || angle.format === "carousel") return;
     setError("");
     setResults([]);
     setPicked(angle.title);
     setBusy("draft");
-    const { ok, data } = await postJson("/api/draft", { date, topic: usedTopic, angle: angle.title });
+
+    const slug = extractIdeaSlug(ideasPath);
+    let res = await postJson("/api/pick", {
+      date,
+      slug,
+      angleTitle: angle.title,
+      draft: true,
+    });
+
+    if (res.status === 404 || (res.ok && normalizeDraftResults(res.data) === null)) {
+      res = await postJson("/api/draft", { date, topic: usedTopic, angle: angle.title });
+    }
+
     setBusy("");
-    if (!ok) {
-      setError(typeof data.error === "string" ? data.error : "Something went wrong.");
+    if (!res.ok) {
+      setError(typeof res.data.error === "string" ? res.data.error : "Something went wrong.");
       return;
     }
-    setResults(data.results as Result[]);
+    const normalized = normalizeDraftResults(res.data);
+    if (!normalized) {
+      setError("Draft response was empty.");
+      return;
+    }
+    setResults(normalized);
   }
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
+    <div className="mt-4 flex flex-col gap-10">
+      {trendModeOn === false && (
+        <p className="text-sm text-neutral-500">
+          Trend mode is off. Angles come from your topic only, not from live trends.
+        </p>
+      )}
+      {trendModeOn === true && (
+        <p className="text-sm text-neutral-600">
+          Trend mode is on.
+        </p>
+      )}
+
       <section aria-labelledby="step1">
         <h2 id="step1" className="text-lg font-semibold">
           Step 1. Your topic
@@ -134,25 +187,54 @@ export default function DailyFlow() {
             Step 2. Pick an angle
           </h2>
           <ul className="mt-3 flex flex-col gap-4">
-            {angles.map((a) => (
-              <li key={a.title} className="rounded-md border p-4">
-                <h3 className="font-medium">{a.title}</h3>
-                <p className="mt-2 text-sm font-medium text-neutral-700">Opening lines to try</p>
-                <ol className="mt-1 list-decimal pl-5 text-sm text-neutral-700">
-                  {a.hooks.map((h) => (
-                    <li key={h}>{h}</li>
-                  ))}
-                </ol>
-                <button
-                  type="button"
-                  onClick={() => draft(a)}
-                  disabled={busy !== ""}
-                  className="mt-3 rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
-                >
-                  {busy === "draft" && picked === a.title ? "Drafting..." : "Draft this angle"}
-                </button>
-              </li>
-            ))}
+            {angles.map((a) => {
+              const isCarousel = a.format === "carousel";
+              return (
+                <li key={a.title} className="rounded-md border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-medium">{a.title}</h3>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                        isCarousel
+                          ? "border border-neutral-900 bg-neutral-900 text-white"
+                          : "border bg-neutral-50 text-neutral-700"
+                      }`}
+                    >
+                      {a.format}
+                    </span>
+                  </div>
+                  {a.why_it_could_travel && (
+                    <p className="mt-1.5 text-sm text-neutral-600">{a.why_it_could_travel}</p>
+                  )}
+                  <p className="mt-2 text-sm font-medium text-neutral-700">Opening lines to try</p>
+                  <ol className="mt-1 list-decimal pl-5 text-sm text-neutral-700">
+                    {a.hooks.map((h) => (
+                      <li key={h}>{h}</li>
+                    ))}
+                  </ol>
+                  <div className="mt-3">
+                    {isCarousel ? (
+                      <Link
+                        href={buildCarouselHref({ date, topic: usedTopic, angle: a.title })}
+                        onClick={() => recordCarouselPick(a)}
+                        className="inline-flex items-center rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+                      >
+                        Open in Carousel Studio
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => draft(a)}
+                        disabled={busy !== ""}
+                        className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
+                      >
+                        {busy === "draft" && picked === a.title ? "Drafting..." : "Draft this angle"}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -165,56 +247,18 @@ export default function DailyFlow() {
           <p className="mt-1 text-sm text-neutral-600">Saved on this computer. Nothing is posted anywhere.</p>
           <ul className="mt-3 flex flex-col gap-4">
             {results.map((r) => (
-              <ResultCard key={r.platform} r={r} />
+              <ResultCard
+                key={r.platform}
+                r={r}
+                date={date}
+                usedTopic={usedTopic}
+                picked={picked}
+                defaultLength={defaultLength}
+              />
             ))}
           </ul>
         </section>
       )}
     </div>
-  );
-}
-
-function ResultCard({ r }: { r: Result }) {
-  return (
-    <li className="rounded-md border p-4">
-      <h3 className="font-medium">{PLATFORM_NAMES[r.platform] ?? r.platform}</h3>
-      {r.path === "" ? (
-        <p className="mt-2 text-sm text-red-800">This draft could not be made.</p>
-      ) : (
-        <>
-          <p className="mt-2 text-sm">
-            Check result:{" "}
-            <strong className={r.passed ? "text-green-800" : "text-red-800"}>
-              {r.passed ? "Passed" : "Needs a fix"}
-            </strong>
-          </p>
-          {r.hard.length > 0 && (
-            <ul className="mt-1 list-disc pl-5 text-sm text-red-800">
-              {r.hard.map((i) => (
-                <li key={i.id + i.message}>{i.message}</li>
-              ))}
-            </ul>
-          )}
-          {r.soft.length > 0 && (
-            <ul className="mt-1 list-disc pl-5 text-sm text-neutral-700">
-              {r.soft.map((i) => (
-                <li key={i.id + i.message}>{i.message}</li>
-              ))}
-            </ul>
-          )}
-          <p className="mt-2 text-sm text-neutral-600">Saved as content/{r.path}</p>
-        </>
-      )}
-      {r.notes.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-neutral-600">
-          {r.notes.map((n) => (
-            <li key={n}>{noteText(n)}</li>
-          ))}
-        </ul>
-      )}
-      {r.body !== "" && (
-        <pre className="mt-3 whitespace-pre-wrap break-words rounded-md bg-neutral-50 p-3 text-sm">{r.body}</pre>
-      )}
-    </li>
   );
 }

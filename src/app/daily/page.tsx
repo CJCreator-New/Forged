@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { trendMode } from "../../lib/features/flags";
 import DailyFlow from "./daily-flow";
 
 export default function DailyPage() {
@@ -12,11 +11,6 @@ export default function DailyPage() {
       <p className="mt-1 text-neutral-600">
         Type a topic, pick an angle, and get one draft each for LinkedIn, Instagram and Facebook.
       </p>
-      {!trendMode() && (
-        <p className="mt-2 text-sm text-neutral-500">
-          Trend mode is off. Angles come from your topic only, not from live trends.
-        </p>
-      )}
       <DailyFlow />
     </main>
   );

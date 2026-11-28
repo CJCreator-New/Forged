@@ -90,7 +90,21 @@ function Radios({
   );
 }
 
-export default function CarouselFlow() {
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+type CarouselFlowProps = {
+  initialDate?: string;
+  initialTopic?: string;
+  initialAngle?: string;
+  initialFormat?: string;
+};
+
+export default function CarouselFlow({
+  initialDate = "",
+  initialTopic = "",
+  initialAngle = "",
+  initialFormat = "",
+}: CarouselFlowProps) {
   // Switches
   const [loaded, setLoaded] = useState(false);
   const [render, setRender] = useState(false);
@@ -104,8 +118,8 @@ export default function CarouselFlow() {
 
   // Deck form
   const [date, setDate] = useState("");
-  const [topic, setTopic] = useState("");
-  const [angle, setAngle] = useState("");
+  const [topic, setTopic] = useState(initialTopic);
+  const [angle, setAngle] = useState(initialAngle);
   const [channel, setChannel] = useState("linkedin");
   const [colors, setColors] = useState<Record<string, string>>({ bg: "", text: "", accent: "", muted: "" });
   const [slides, setSlides] = useState<Slide[]>([]);
@@ -131,7 +145,7 @@ export default function CarouselFlow() {
   useEffect(() => {
     void (async () => {
       const f = await call("/api/features", "GET");
-      setDate(todayLocal());
+      setDate(DATE_RE.test(initialDate) ? initialDate : todayLocal());
       if (f.ok && Array.isArray(f.data)) {
         const rows = f.data as unknown as Row[];
         const get = (k: string) => rows.find((r) => r.key === k)?.currentValue;
@@ -148,7 +162,7 @@ export default function CarouselFlow() {
       if (l.ok) setLogo({ present: l.data.present === true, kind: (l.data.kind as string | null) ?? null });
       setLoaded(true);
     })();
-  }, []);
+  }, [initialDate]);
 
   async function saveSwitches() {
     if (busy) return;
@@ -250,6 +264,11 @@ export default function CarouselFlow() {
 
   return (
     <div className="mt-8 flex flex-col gap-10">
+      {(initialFormat === "carousel" || initialTopic !== "" || initialAngle !== "") && (
+        <p role="status" className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
+          Prefilled from your selected carousel angle.
+        </p>
+      )}
       <div role="alert" aria-live="assertive">
         {error && <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       </div>

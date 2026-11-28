@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../lib/pipeline", () => ({
-  generateAngles: vi.fn(async () => ({ path: "ideas/x.md", angles: [], draftable: [{ title: "A" }] })),
+  generateAngles: vi.fn(async () => ({
+    path: "ideas/x.md",
+    angles: [
+      { title: "A", hooks: ["h1", "h2", "h3"], format: "text", why_it_could_travel: "w", source_urls: [] },
+      { title: "B", hooks: ["c1", "c2", "c3"], format: "carousel", why_it_could_travel: "w2", source_urls: [] },
+    ],
+    draftable: [{ title: "A", hooks: ["h1", "h2", "h3"], format: "text", why_it_could_travel: "w", source_urls: [] }],
+  })),
   draftDaily: vi.fn(),
 }));
 
@@ -32,11 +39,12 @@ describe("POST /api/ideas", () => {
   it("rejects bad JSON", async () => {
     expect((await POST(req("not json"))).status).toBe(400);
   });
-  it("returns draftable angles for a good topic", async () => {
+  it("returns both text and carousel angles for a good topic", async () => {
     const res = await POST(req({ topic: "hiring in India" }));
     expect(res.status).toBe(200);
     const json = await res.json();
-    expect(json.angles).toEqual([{ title: "A" }]);
+    expect(json.angles).toHaveLength(2);
+    expect(json.angles.map((a: { format: string }) => a.format)).toEqual(["text", "carousel"]);
     expect(json.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
   it("hides error details on failure", async () => {

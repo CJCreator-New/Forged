@@ -1,32 +1,18 @@
-import { listSwitches } from "@/lib/features/switches";
+import Link from "next/link";
+import SettingsFlow from "./settings-flow";
 
-// Read-only for now. Each feature switch with its default and its current value.
 export default function SettingsPage() {
-  const rows = listSwitches();
   return (
-    <main className="mx-auto max-w-3xl p-6">
-      <h1 className="text-2xl font-semibold">Settings</h1>
-      <p className="mt-2 text-sm text-neutral-600">
-        Feature switches from config/features.json. Read-only for now.
+    <main className="mx-auto w-full max-w-3xl px-4 py-8">
+      <Link href="/" className="text-sm text-neutral-600 underline">
+        Back to start
+      </Link>
+      <h1 className="mt-4 text-2xl font-semibold tracking-tight">Settings</h1>
+      <p className="mt-1 text-neutral-600">
+        Configure feature switches, inspect local API key status, review task-to-model routing, and monitor session
+        search usage.
       </p>
-      <table className="mt-6 w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b text-left">
-            <th className="py-2 pr-4">Switch</th>
-            <th className="py-2 pr-4">Default</th>
-            <th className="py-2">Current</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.key} className="border-b align-top">
-              <td className="py-2 pr-4 font-mono">{row.key}</td>
-              <td className="py-2 pr-4 font-mono break-all">{JSON.stringify(row.defaultValue)}</td>
-              <td className="py-2 font-mono break-all">{JSON.stringify(row.currentValue)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <SettingsFlow />
     </main>
   );
 }

@@ -1,0 +1,433 @@
+import { existsSync, promises as fs } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  tmpRoot: "",
+  humanise: true,
+  variants: 2,
+  softWarnings: true,
+}));
+
+vi.mock("../store/paths", () => ({
+  get CONTENT_ROOT() {
+    return path.join(state.tmpRoot, "content");
+  },
+  resolveContentPath: (rel: string) => {
+    if (!rel || rel.includes("\0")) throw new Error("Path must be a non-empty string.");
+    const root = path.join(state.tmpRoot, "content");
+    const abs = path.resolve(root, rel);
+    const r = path.relative(root, abs);
+    if (r === "" || r.startsWith("..") || path.isAbsolute(r)) {
+      throw new Error(`Path is outside content/: ${rel}`);
+    }
+    return abs;
+  },
+}));
+
+vi.mock("../features/flags", () => ({
+  trendMode: () => false,
+  humanise: () => state.humanise,
+  carouselRender: () => false,
+  icons: () => false,
+  theme: () => "clean-light",
+  styling: () => ({ corner: "rounded", card: "flat", padding: "medium" }),
+  logo: () => ({ enabled: false, corner: "top-right", size: "small", opacity: 1, all_slides: false }),
+  variants: () => state.variants,
+  length: () => "medium",
+  performanceLoop: () => ({ enabled: true, min_posts: 20, min_group: 3 }),
+  linterSoftWarnings: () => state.softWarnings,
+}));
+
+vi.mock("../gateway", () => ({
+  callModel: vi.fn(),
+  callJson: vi.fn(),
+}));
+
+import { callJson, callModel } from "../gateway";
+import { saveIdeas, readIdeas } from "../store/ideas";
+import { readMarkdown } from "../store/markdown";
+import { readPost, savePost, saveVariant } from "../store/posts";
+import {
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+  generateVariants,
+  getDailyPostState,
+  humaniseText,
+  keepsNumbers,
+  lintPostAction,
+  normalizeLength,
+  pickIdeaAngle,
+  regenerateLength,
+  stripFences,
+  updateDailyPostMeta,
+} from "./daily-actions";
+
+const mCallModel = vi.mocked(callModel);
+const mCallJson = vi.mocked(callJson);
+
+const DATE = "2099-05-10";
+const SLUG = "ops-handoffs";
+const LINKEDIN_MEDIUM = (
+  "Ops teams spend 42 hours a week on manual handoffs.\n\n" +
+  "Most teams automate the final export step instead of the messy intake step where errors actually start. ".repeat(7)
+).trim();
+
+beforeEach(async () => {
+  state.tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "postline-actions-"));
+  await fs.mkdir(path.join(state.tmpRoot, "content"), { recursive: true });
+  state.humanise = true;
+  state.variants = 2;
+  state.softWarnings = true;
+  mCallModel.mockReset();
+  mCallJson.mockReset();
+  vi.spyOn(console, "log").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await fs.rm(state.tmpRoot, { recursive: true, force: true });
+});
+
+describe("pure helpers", () => {
+  it("keepsNumbers checks all numbers including comma-formatted ones", () => {
+    expect(keepsNumbers("We saved 1,200 hours and 42%.", "We saved 1200 hours and 42%.")).toBe(true);
+    expect(keepsNumbers("We saved 42 hours.", "We saved many hours.")).toBe(false);
+  });
+
+  it("stripFences removes markdown code fences", () => {
+    expect(stripFences("```json\n{\"a\":1}\n```")).toBe('{"a":1}');
+    expect(stripFences("plain text")).toBe("plain text");
+  });
+
+  it("normalizeLength maps standard to medium and validates tiers", () => {
+    expect(normalizeLength("short")).toBe("short");
+    expect(normalizeLength("medium")).toBe("medium");
+    expect(normalizeLength("standard")).toBe("medium");
+    expect(normalizeLength("long")).toBe("long");
+    expect(() => normalizeLength("huge")).toThrow(ValidationError);
+  });
+});
+
+describe("pickIdeaAngle, getDailyPostState, updateDailyPostMeta", () => {
+  it("throws NotFoundError when ideas file is missing", async () => {
+    await expect(
+      pickIdeaAngle({ date: DATE, slug: "missing", angleTitle: "One" }),
+    ).rejects.toThrow(NotFoundError);
+  });
+
+  it("picks a carousel angle without calling draftDaily even when draft=true", async () => {
+    await saveIdeas({
+      date: DATE,
+      slug: SLUG,
+      topic: "Ops",
+      model: "m",
+      angles: [
+        { title: "Carousel Angle", hooks: ["h1", "h2", "h3"], format: "carousel", why_it_could_travel: "x", source_urls: [] },
+        { title: "Text Angle", hooks: ["t1", "t2", "t3"], format: "text", why_it_could_travel: "y", source_urls: [] },
+      ],
+    });
+
+    const out = await pickIdeaAngle({ date: DATE, slug: SLUG, angleTitle: "Carousel Angle", draft: true });
+    expect(out.format).toBe("carousel");
+    expect(out.picked).toBe("Carousel Angle");
+    expect(out.draftResults).toBeUndefined();
+    expect(mCallModel).not.toHaveBeenCalled();
+
+    const doc = await readIdeas(DATE, SLUG);
+    expect(doc.data.picked).toBe("Carousel Angle");
+    expect(doc.body).toContain("## Your pick\n\nCarousel Angle");
+  });
+
+  it("picks a text angle with draft=true and hydrates body and rawBody", async () => {
+    await saveIdeas({
+      date: DATE,
+      slug: SLUG,
+      topic: "Ops",
+      model: "m",
+      angles: [
+        { title: "Text Angle", hooks: ["t1", "t2", "t3"], format: "text", why_it_could_travel: "y", source_urls: [] },
+      ],
+    });
+    mCallModel.mockResolvedValue({
+      text: LINKEDIN_MEDIUM,
+      model: "test/adapt",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt"],
+    });
+    mCallJson.mockImplementation((async (task: string) => {
+      if (task === "humanise") return { rewrite: LINKEDIN_MEDIUM.replace("manual handoffs", "daily handoffs"), changes: ["c"] };
+      if (task === "variants") {
+        return [
+          { variant_index: 1, hook: "Hook 1", body: LINKEDIN_MEDIUM.replace("manual handoffs", "daily handoffs") },
+          { variant_index: 2, hook: "Hook 2", body: LINKEDIN_MEDIUM.replace("42", "42") },
+        ];
+      }
+      throw new Error(`unexpected ${task}`);
+    }) as never);
+
+    const out = await pickIdeaAngle({ date: DATE, slug: SLUG, angleTitle: "Text Angle", draft: true, platforms: ["linkedin"] });
+    expect(out.format).toBe("text");
+    expect(out.draftResults).toHaveLength(1);
+    expect(out.draftResults?.[0].body).toContain("daily handoffs");
+    expect(out.draftResults?.[0].rawBody).toContain("manual handoffs");
+  });
+
+  it("throws ConflictError if draft=true and target post already exists", async () => {
+    await saveIdeas({
+      date: DATE,
+      slug: SLUG,
+      topic: "Ops",
+      model: "m",
+      angles: [{ title: "Text Angle", hooks: ["t1", "t2", "t3"], format: "text", why_it_could_travel: "y", source_urls: [] }],
+    });
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Text Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: false,
+    });
+
+    await expect(
+      pickIdeaAngle({ date: DATE, slug: SLUG, angleTitle: "Text Angle", draft: true, platforms: ["linkedin"] }),
+    ).rejects.toThrow(ConflictError);
+  });
+
+  it("getDailyPostState and updateDailyPostMeta persist review_required, edit_rating, status, and variant selection", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Text Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: true,
+      rawBody: "Raw body 42.",
+    });
+    await saveVariant({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Text Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM.replace("Ops teams", "Variant 1 teams"),
+      length: "medium",
+      humanised: true,
+      variantIndex: 1,
+      selected: true,
+    });
+    await saveVariant({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Text Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM.replace("Ops teams", "Variant 2 teams"),
+      length: "medium",
+      humanised: true,
+      variantIndex: 2,
+      selected: false,
+    });
+
+    const loaded = await getDailyPostState({ date: DATE, platform: "linkedin" });
+    expect(loaded.rawBody).toBe("Raw body 42.");
+    expect(loaded.variants).toHaveLength(2);
+
+    const patched = await updateDailyPostMeta({
+      date: DATE,
+      platform: "linkedin",
+      review_required: true,
+      status: "reviewed",
+      edit_rating: 4,
+      selected_variant_index: 2,
+    });
+    expect(patched.body).toContain("Variant 2 teams");
+    expect(patched.data.review_required).toBe(true);
+    expect(patched.data.status).toBe("reviewed");
+    expect(patched.data.edit_rating).toBe(4);
+    expect(patched.data.variant_index).toBe(2);
+    expect((patched.data.lint as { soft: string[] }).soft.join(" ")).toContain("S5:");
+
+    const v1 = await readPost(DATE, "linkedin", 1);
+    const v2 = await readPost(DATE, "linkedin", 2);
+    expect(v1.data.selected).toBe(false);
+    expect(v2.data.selected).toBe(true);
+  });
+});
+
+describe("humaniseText", () => {
+  it("makes zero model calls when humanise flag is off", async () => {
+    state.humanise = false;
+    const out = await humaniseText({ text: "Here is 42 items." });
+    expect(out).toEqual({ skipped: true, reason: "Humanise is off." });
+    expect(mCallJson).not.toHaveBeenCalled();
+  });
+
+  it("rejects rewrite and does not overwrite raw/post when numbers are dropped", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Original 42 stats.",
+      length: "medium",
+      humanised: false,
+    });
+    mCallJson.mockResolvedValueOnce({ rewrite: "Original many stats.", changes: ["dropped number"] });
+
+    const out = await humaniseText({ text: "Original 42 stats.", date: DATE, platform: "linkedin" });
+    expect(out).toEqual({
+      skipped: false,
+      keptNumbers: false,
+      before: "Original 42 stats.",
+      rewrite: "Original 42 stats.",
+      changes: [],
+    });
+    const post = await readPost(DATE, "linkedin");
+    expect(post.body.trim()).toBe("Original 42 stats.");
+    expect(post.data.humanised).toBe(false);
+    expect(existsSync(path.join(state.tmpRoot, "content", `daily/${DATE}/raw/linkedin.md`))).toBe(false);
+  });
+
+  it("saves raw/<platform>.md if absent and updates post + lint when keptNumbers is true", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: false,
+    });
+    const rewritten = LINKEDIN_MEDIUM.replace("manual handoffs", "routine handoffs");
+    mCallJson.mockResolvedValueOnce({ rewrite: `\`\`\`\n${rewritten}\n\`\`\``, changes: ["toned down"] });
+
+    const out = await humaniseText({ text: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin" });
+    expect(out.skipped).toBe(false);
+    if (!out.skipped) {
+      expect(out.keptNumbers).toBe(true);
+      expect(out.rewrite).toBe(rewritten);
+      expect(out.lint?.passed).toBe(true);
+    }
+
+    const raw = await readMarkdown(`daily/${DATE}/raw/linkedin.md`);
+    expect(raw.body.trim()).toBe(LINKEDIN_MEDIUM);
+    const post = await readPost(DATE, "linkedin");
+    expect(post.body.trim()).toBe(rewritten);
+    expect(post.data.humanised).toBe(true);
+  });
+});
+
+describe("lintPostAction", () => {
+  it("normalizes standard length and respects linterSoftWarnings", () => {
+    const res = lintPostAction({
+      platform: "facebook",
+      body: "Word ".repeat(60).trim() + " Leverage.",
+      length: "standard",
+      reviewRequired: true,
+    });
+    expect(res.passed).toBe(true);
+    expect(res.soft.map((s) => s.id)).toContain("S1");
+    expect(res.soft.map((s) => s.id)).toContain("S5");
+
+    state.softWarnings = false;
+    const noSoft = lintPostAction({
+      platform: "facebook",
+      body: "Word ".repeat(60).trim() + " Leverage.",
+      length: "standard",
+      reviewRequired: true,
+    });
+    expect(noSoft.soft).toEqual([]);
+  });
+});
+
+describe("generateVariants", () => {
+  it("makes zero model calls when variants flag is 1 (off)", async () => {
+    state.variants = 1;
+    const out = await generateVariants({ body: "Some post 42." });
+    expect(out).toEqual({ skipped: true, reason: "Variants are off.", variants: [] });
+    expect(mCallJson).not.toHaveBeenCalled();
+  });
+
+  it("filters out variants that drop numbers, lints each independently, and persists to variants/", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: false,
+    });
+    mCallJson.mockResolvedValueOnce([
+      { variant_index: 1, hook: "Bad number", body: LINKEDIN_MEDIUM.replace("42", "many") },
+      { variant_index: 2, hook: "Good hook", body: LINKEDIN_MEDIUM.replace("Ops teams", "Engineering teams") },
+    ]);
+
+    const out = await generateVariants({ body: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin", count: 2 });
+    expect(out.skipped).toBe(false);
+    expect(out.variants).toHaveLength(1);
+    expect(out.variants[0].variant_index).toBe(1);
+    expect(out.variants[0].body).toContain("Engineering teams");
+
+    const saved = await readPost(DATE, "linkedin", 1);
+    expect(saved.body).toContain("Engineering teams");
+    expect(existsSync(path.join(state.tmpRoot, "content", `daily/${DATE}/variants/linkedin-v2.md`))).toBe(false);
+  });
+});
+
+describe("regenerateLength", () => {
+  it("normalizes standard -> medium, backs up previous body, retries once on range miss, and updates post", async () => {
+    await savePost({
+      date: DATE,
+      platform: "facebook",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Old facebook body 42.",
+      length: "short",
+      humanised: false,
+    });
+    state.humanise = false;
+
+    const goodFacebookMedium = Array.from({ length: 65 }, (_, i) => `word${i}`).join(" ");
+    mCallModel
+      .mockResolvedValueOnce({
+        text: "Too short.",
+        model: "test/adapt",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+        attempts: ["test/adapt"],
+      })
+      .mockResolvedValueOnce({
+        text: goodFacebookMedium,
+        model: "test/adapt",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+        attempts: ["test/adapt"],
+      });
+
+    const out = await regenerateLength({ date: DATE, platform: "facebook", length: "standard" });
+    expect(out.ok).toBe(true);
+    expect(out.length).toBe("medium");
+    expect(out.body).toBe(goodFacebookMedium);
+    expect(out.previousPath).toBe(`daily/${DATE}/raw/facebook-prev-medium.md`);
+    expect(out.lint.passed).toBe(true);
+    expect(mCallModel).toHaveBeenCalledTimes(2);
+
+    const prev = await readMarkdown(out.previousPath!);
+    expect(prev.body.trim()).toBe("Old facebook body 42.");
+
+    const updated = await readPost(DATE, "facebook");
+    expect(updated.data.length).toBe("medium");
+    expect(updated.body.trim()).toBe(goodFacebookMedium);
+  });
+});

@@ -28,7 +28,7 @@ export async function POST(request: Request): Promise<Response> {
   const date = today();
   try {
     const out = await generateAngles({ date, topic: topic.trim() });
-    return Response.json({ date, topic: topic.trim(), path: out.path, angles: out.draftable });
+    return Response.json({ date, topic: topic.trim(), path: out.path, angles: out.angles });
   } catch (err) {
     console.error("[api/ideas] failed:", err instanceof Error ? err.message : "unknown");
     const msg =
