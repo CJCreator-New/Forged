@@ -36,6 +36,84 @@ export type DiffLine = {
   text: string;
 };
 
+export type RankedAngleInsight = {
+  topic: string;
+  format: string;
+  angle?: string;
+  reason: string;
+  score?: number;
+  count?: number;
+  avgReach?: number;
+  avgEditRating?: number;
+};
+
+export type PerfInsights = {
+  active: boolean;
+  loggedCount: number;
+  threshold: number;
+  ranked: RankedAngleInsight[];
+};
+
+/**
+ * Parses `GET /api/perf` response defensively. Returns `null` if unavailable,
+ * inactive (`active !== true`), or if `ranked` has no usable entries.
+ */
+export function parsePerfInsights(data: unknown): PerfInsights | null {
+  if (!data || typeof data !== "object") return null;
+  const obj = data as Record<string, unknown>;
+  if (obj.active !== true || obj.enabled === false) return null;
+
+  const loggedCount = typeof obj.loggedCount === "number" ? obj.loggedCount : 0;
+  const threshold = typeof obj.threshold === "number" ? obj.threshold : 20;
+  if (loggedCount < threshold) return null;
+  if (!Array.isArray(obj.ranked) || obj.ranked.length === 0) return null;
+
+  const ranked: RankedAngleInsight[] = [];
+  for (const item of obj.ranked) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const topic = typeof r.topic === "string" ? r.topic.trim() : "";
+    const angle = typeof r.angle === "string" ? r.angle.trim() : "";
+    const format = typeof r.format === "string" ? r.format.trim() : "";
+    const reason =
+      typeof r.reason === "string"
+        ? r.reason.trim()
+        : Array.isArray(r.reasons)
+          ? r.reasons.filter((x): x is string => typeof x === "string").join("; ").trim()
+          : "";
+
+    if (!topic && !angle && !reason) continue;
+    ranked.push({
+      topic: topic || angle,
+      format: format || "post",
+      ...(angle ? { angle } : {}),
+      reason,
+      ...(typeof r.score === "number"
+        ? { score: r.score }
+        : typeof r.avgScore === "number"
+          ? { score: r.avgScore }
+          : {}),
+      ...(typeof r.count === "number" ? { count: r.count } : {}),
+      ...(typeof r.avgReach === "number" ? { avgReach: r.avgReach } : {}),
+      ...(typeof r.avgEditRating === "number" ? { avgEditRating: r.avgEditRating } : {}),
+    });
+  }
+
+  if (ranked.length === 0) return null;
+  return { active: true, loggedCount, threshold, ranked };
+}
+
+/** Formats a clear validation error message from `POST /api/export/post`. */
+export function formatExportError(data: Record<string, unknown>): string {
+  if (Array.isArray(data.reasons)) {
+    const reasons = data.reasons.filter((x): x is string => typeof x === "string" && x.trim() !== "");
+    if (reasons.length > 0) return reasons.join(" ");
+  }
+  return typeof data.error === "string" && data.error.trim() !== ""
+    ? data.error
+    : "Could not export the post.";
+}
+
 /**
  * Extracts the topic slug from an ideas file path returned by `/api/ideas`
  * (e.g. `"ideas/2026-11-28-my-topic.md"` -> `"my-topic"`).

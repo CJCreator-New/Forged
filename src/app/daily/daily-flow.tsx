@@ -7,7 +7,9 @@ import {
   buildCarouselHref,
   extractIdeaSlug,
   normalizeDraftResults,
+  parsePerfInsights,
   type DraftResult,
+  type PerfInsights,
   type PostLength,
 } from "./helpers";
 
@@ -36,6 +38,7 @@ async function postJson(
 export default function DailyFlow() {
   const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
   const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
+  const [perfInsights, setPerfInsights] = useState<PerfInsights | null>(null);
 
   const [topic, setTopic] = useState("");
   const [date, setDate] = useState("");
@@ -49,7 +52,7 @@ export default function DailyFlow() {
 
   useEffect(() => {
     let cancelled = false;
-    void (async () => {
+    async function loadFeatures() {
       try {
         const res = await fetch("/api/features");
         if (!res.ok) return;
@@ -65,7 +68,21 @@ export default function DailyFlow() {
       } catch {
         // Ignore feature hydration failure; page stays usable with defaults.
       }
-    })();
+    }
+
+    async function loadPerf() {
+      try {
+        const perfRes = await fetch("/api/perf");
+        if (!perfRes.ok || cancelled) return;
+        const perfJson = (await perfRes.json()) as unknown;
+        if (cancelled) return;
+        setPerfInsights(parsePerfInsights(perfJson));
+      } catch {
+        // Fail silently if /api/perf is unavailable or disabled.
+      }
+    }
+
+    void Promise.all([loadFeatures(), loadPerf()]);
     return () => {
       cancelled = true;
     };
@@ -146,6 +163,51 @@ export default function DailyFlow() {
         <p className="text-sm text-neutral-600">
           Trend mode is on.
         </p>
+      )}
+
+      {perfInsights && (
+        <section
+          aria-labelledby="whats-working"
+          className="rounded-md border border-neutral-200 bg-neutral-50 p-4"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="whats-working" className="text-sm font-semibold text-neutral-900">
+              What&apos;s Working
+            </h2>
+            <span className="text-xs text-neutral-500">
+              Based on {perfInsights.loggedCount} logged posts
+            </span>
+          </div>
+          <ul className="mt-2.5 flex flex-col gap-2">
+            {perfInsights.ranked.slice(0, 5).map((item, idx) => (
+              <li
+                key={`${item.topic}-${item.format}-${idx}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-neutral-200 bg-white px-3 py-2 text-sm"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-neutral-900">{item.topic}</span>
+                    <span className="rounded-full border bg-neutral-50 px-2 py-0.5 text-xs text-neutral-700">
+                      {item.format}
+                    </span>
+                  </div>
+                  {item.reason && (
+                    <p className="mt-0.5 text-xs text-neutral-600">{item.reason}</p>
+                  )}
+                </div>
+                {item.topic && (
+                  <button
+                    type="button"
+                    onClick={() => setTopic(item.topic.slice(0, 300))}
+                    className="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-neutral-100"
+                  >
+                    Use topic
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section aria-labelledby="step1">

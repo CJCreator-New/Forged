@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   computeLineDiff,
+  formatExportError,
   type DraftResult,
   type Issue,
   type PostLength,
@@ -126,12 +127,14 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
   const [reviewRequired, setReviewRequired] = useState(Boolean(r.review_required));
   const [reviewed, setReviewed] = useState(r.status === "reviewed");
+  const [exported, setExported] = useState(r.status === "exported");
+  const [exportPath, setExportPath] = useState<string | null>(null);
   const [editRating, setEditRating] = useState<number | null>(
     typeof r.edit_rating === "number" ? r.edit_rating : null,
   );
 
   const [busy, setBusy] = useState<
-    "" | "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick"
+    "" | "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick" | "export"
   >("");
   const [cardError, setCardError] = useState("");
   const [cardStatus, setCardStatus] = useState("");
@@ -374,6 +377,8 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     }
     setReviewRequired(nextRequired);
     setReviewed(nextReviewed);
+    setExported(false);
+    setExportPath(null);
     await runLint(currentBody, nextRequired);
     setBusy("");
     setCardStatus(nextRequired ? "Marked as requiring review." : "Review requirement cleared.");
@@ -397,7 +402,31 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
       return;
     }
     setReviewed(nextReviewed);
+    setExported(false);
+    setExportPath(null);
     setCardStatus(nextReviewed ? "Marked as reviewed." : "Marked as draft.");
+  }
+
+  async function handleExportPost() {
+    if (busy) return;
+    setCardError("");
+    setCardStatus("");
+    setBusy("export");
+    const res = await callJson("/api/export/post", "POST", {
+      date,
+      channel: r.platform,
+    });
+    setBusy("");
+    if (!res.ok) {
+      setCardError(formatExportError(res.data));
+      return;
+    }
+    const pathStr = typeof res.data.path === "string" ? `content/${res.data.path}` : "";
+    setExported(true);
+    setExportPath(pathStr || null);
+    setCardStatus(
+      pathStr ? `Exported to ${pathStr} (status: exported).` : "Exported (status: exported).",
+    );
   }
 
   async function handleEditRatingChange(nextRating: number) {
@@ -441,6 +470,11 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
               }`}
             >
               {reviewed ? "Reviewed" : "Needs review"}
+            </span>
+          )}
+          {exported && (
+            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-900">
+              Exported
             </span>
           )}
         </div>
@@ -562,6 +596,14 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                 {showDiff ? "Hide diff" : "Show before/after diff"}
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleExportPost}
+              disabled={busy !== "" || !date}
+              className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
+            >
+              {busy === "export" ? "Exporting..." : "Export Post"}
+            </button>
           </div>
 
           {/* Informative notes & errors */}
@@ -588,6 +630,11 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
           {cardStatus && (
             <p role="status" className="text-xs text-green-800">
               {cardStatus}
+            </p>
+          )}
+          {exportPath && (
+            <p className="text-xs text-neutral-600">
+              Exported file: <code>{exportPath}</code>
             </p>
           )}
 

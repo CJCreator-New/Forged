@@ -130,6 +130,19 @@ export default function CarouselFlow({
   const [files, setFiles] = useState<string[]>([]);
   const [renderNote, setRenderNote] = useState("");
 
+  // Export deck
+  const [exportFormat, setExportFormat] = useState<"zip" | "json">("zip");
+  const [exportNote, setExportNote] = useState("");
+  const [exportError, setExportError] = useState("");
+  const [exportedDeck, setExportedDeck] = useState<{
+    deckPath: string | null;
+    rendersDir: string;
+    pngs: string[];
+    pdf: string | null;
+    altPath: string | null;
+    altText: string;
+  } | null>(null);
+
   // Icons
   const [q, setQ] = useState("");
   const [names, setNames] = useState<string[]>([]);
@@ -229,6 +242,66 @@ export default function CarouselFlow({
     if (!r.ok) return setError(errText(r.data));
     if (r.data.skipped === true) return setRenderNote("Rendering is off. Turn it on to make slide images.");
     setFiles((r.data.files as string[]) ?? []);
+  }
+
+  async function exportDeckFiles() {
+    if (busy || !date) return;
+    setBusy("export");
+    setError("");
+    setExportError("");
+    setExportNote("");
+    setExportedDeck(null);
+    try {
+      const res = await fetch("/api/export/deck", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          date,
+          channel,
+          ...(exportFormat === "zip" ? { format: "zip" } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as Json;
+        setBusy("");
+        const msg = errText(data);
+        setExportError(msg);
+        setError(msg);
+        return;
+      }
+
+      if (exportFormat === "zip") {
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${date}-${channel}-deck.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setBusy("");
+        setExportNote(`Downloaded ${date}-${channel}-deck.zip.`);
+        return;
+      }
+
+      const data = (await res.json().catch(() => ({}))) as Json;
+      setBusy("");
+      setExportedDeck({
+        deckPath: typeof data.deckPath === "string" ? data.deckPath : null,
+        rendersDir: typeof data.rendersDir === "string" ? data.rendersDir : "",
+        pngs: Array.isArray(data.pngs) ? (data.pngs as string[]) : [],
+        pdf: typeof data.pdf === "string" ? data.pdf : null,
+        altPath: typeof data.altPath === "string" ? data.altPath : null,
+        altText: typeof data.altText === "string" ? data.altText : "",
+      });
+      setExportNote("Exported deck metadata (JSON).");
+    } catch {
+      setBusy("");
+      const msg = "Could not reach the app. Is it still running?";
+      setExportError(msg);
+      setError(msg);
+    }
   }
 
   async function searchIcons(e: React.FormEvent) {
@@ -409,14 +482,63 @@ export default function CarouselFlow({
           3. Render images
         </h2>
         <p className="mt-1 text-sm text-neutral-600">Uses the saved deck for the date and channel above.</p>
-        <div className="mt-3">
+        <div className="mt-3 flex flex-wrap items-center gap-3">
           <button type="button" onClick={renderImages} disabled={busy !== ""} className={btn}>
             {busy === "render" ? "Rendering..." : "Render images"}
           </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <label htmlFor="export-format" className="sr-only">
+              Export format
+            </label>
+            <select
+              id="export-format"
+              value={exportFormat}
+              onChange={(e) => setExportFormat(e.target.value as "zip" | "json")}
+              disabled={busy !== ""}
+              className="rounded-md border px-2.5 py-2 text-sm"
+            >
+              <option value="zip">ZIP (PNGs + PDF + alt.txt)</option>
+              <option value="json">JSON metadata</option>
+            </select>
+            <button
+              type="button"
+              onClick={exportDeckFiles}
+              disabled={busy !== "" || !date}
+              className={btn2}
+            >
+              {busy === "export" ? "Exporting..." : "Export Deck"}
+            </button>
+          </div>
         </div>
         <p role="status" className="mt-2 text-sm text-neutral-700">
           {renderNote}
         </p>
+        {exportError && (
+          <p role="alert" className="mt-1 rounded-md border border-red-300 bg-red-50 p-2.5 text-sm text-red-800">
+            {exportError}
+          </p>
+        )}
+        {exportNote && (
+          <p role="status" className="mt-1 text-sm text-green-800">
+            {exportNote}
+          </p>
+        )}
+        {exportedDeck && (
+          <div className="mt-3 rounded-md border bg-neutral-50 p-3 text-sm">
+            <p className="font-medium text-neutral-900">Deck export summary</p>
+            <ul className="mt-1 list-disc pl-5 text-neutral-700">
+              {exportedDeck.deckPath && <li>Deck JSON: content/{exportedDeck.deckPath}</li>}
+              <li>PNG slides: {exportedDeck.pngs.length}</li>
+              <li>PDF: {exportedDeck.pdf ? `content/${exportedDeck.pdf}` : "None"}</li>
+              <li>Alt text file: {exportedDeck.altPath ? `content/${exportedDeck.altPath}` : "Generated from slides"}</li>
+            </ul>
+            {exportedDeck.altText && (
+              <pre className="mt-2 whitespace-pre-wrap break-words rounded border bg-white p-2 text-xs text-neutral-700">
+                {exportedDeck.altText}
+              </pre>
+            )}
+          </div>
+        )}
         {files.length > 0 && (
           <div className="mt-3">
             <p className="text-sm text-neutral-600">

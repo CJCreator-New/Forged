@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildCarouselHref, computeLineDiff, extractIdeaSlug, normalizeDraftResults } from "./helpers";
+import {
+  buildCarouselHref,
+  computeLineDiff,
+  extractIdeaSlug,
+  formatExportError,
+  normalizeDraftResults,
+  parsePerfInsights,
+} from "./helpers";
 
 describe("daily UI helpers", () => {
   it("extracts slug from ideas path", () => {
@@ -38,5 +45,76 @@ describe("daily UI helpers", () => {
       { type: "added", text: "New line" },
       { type: "same", text: "Line three" },
     ]);
+  });
+
+  it("parses perf insights only when active and >= threshold with ranked items", () => {
+    expect(parsePerfInsights(null)).toBeNull();
+    expect(parsePerfInsights({ active: false, loggedCount: 10, threshold: 20, ranked: [] })).toBeNull();
+    expect(
+      parsePerfInsights({
+        active: true,
+        loggedCount: 19,
+        threshold: 20,
+        ranked: [{ topic: "AI", format: "carousel", reason: "High saves" }],
+      }),
+    ).toBeNull();
+    expect(
+      parsePerfInsights({
+        active: true,
+        loggedCount: 22,
+        threshold: 20,
+        ranked: [],
+      }),
+    ).toBeNull();
+
+    const parsed = parsePerfInsights({
+      active: true,
+      loggedCount: 24,
+      threshold: 20,
+      enabled: true,
+      ranked: [
+        {
+          topic: "AI workflows",
+          format: "carousel",
+          count: 4,
+          avgReach: 1420,
+          avgEditRating: 2.5,
+          reason: "Your last 4 AI workflows carousel posts averaged 1,420 reach (avg edit rating 2.5/3).",
+        },
+        { angle: "Founder mistakes", format: "story", reasons: ["Strong comments", "Low edits"] },
+      ],
+    });
+    expect(parsed).toEqual({
+      active: true,
+      loggedCount: 24,
+      threshold: 20,
+      ranked: [
+        {
+          topic: "AI workflows",
+          format: "carousel",
+          count: 4,
+          avgReach: 1420,
+          avgEditRating: 2.5,
+          reason: "Your last 4 AI workflows carousel posts averaged 1,420 reach (avg edit rating 2.5/3).",
+        },
+        {
+          topic: "Founder mistakes",
+          angle: "Founder mistakes",
+          format: "story",
+          reason: "Strong comments; Low edits",
+        },
+      ],
+    });
+  });
+
+  it("formats export validation errors from reasons or fallback error", () => {
+    expect(
+      formatExportError({
+        error: "Export blocked.",
+        reasons: ["Hard lint failed: BANNED_PHRASE.", "Post must be marked as reviewed before export."],
+      }),
+    ).toBe("Hard lint failed: BANNED_PHRASE. Post must be marked as reviewed before export.");
+    expect(formatExportError({ error: "Post not found." })).toBe("Post not found.");
+    expect(formatExportError({})).toBe("Could not export the post.");
   });
 });

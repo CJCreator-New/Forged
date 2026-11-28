@@ -178,7 +178,7 @@ export function evaluatePostExportGate(doc: MarkdownDoc, platform: Platform): Ex
   const storedSoft = extractStoredIssues(lintObj.soft);
 
   const reviewRequired = data.review_required === true;
-  const reviewed = data.reviewed === true;
+  const reviewed = data.reviewed === true || data.status === "reviewed" || data.status === "exported";
   const reviewBlocked = reviewRequired && !reviewed;
 
   const live = lintPost({
