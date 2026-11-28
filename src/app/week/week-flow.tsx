@@ -30,8 +30,17 @@ function keyPointsField(data: Record<string, unknown> | undefined): string {
 }
 
 export default function WeekFlow() {
-  const [week, setWeek] = useState<string>(() => getCurrentIsoWeek());
-  const [weekInput, setWeekInput] = useState<string>(() => getCurrentIsoWeek());
+  const [week, setWeek] = useState<string>("");
+  const [weekInput, setWeekInput] = useState<string>("");
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const current = getCurrentIsoWeek();
+      setWeek(current);
+      setWeekInput(current);
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
   const [savedWeeks, setSavedWeeks] = useState<string[]>([]);
   const [weekState, setWeekState] = useState<WeekState | null>(null);
 

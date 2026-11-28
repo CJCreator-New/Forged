@@ -30,7 +30,14 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   const [loading, setLoading] = useState(true);
 
   const [selectedPostId, setSelectedPostId] = useState("");
-  const [manualDate, setManualDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [manualDate, setManualDate] = useState("");
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setManualDate((prev) => prev || new Date().toISOString().slice(0, 10));
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
   const [manualPlatform, setManualPlatform] = useState<Channel>("linkedin");
   const [manualTopic, setManualTopic] = useState("");
   const [manualFormat, setManualFormat] = useState<PostFormat>("text");
