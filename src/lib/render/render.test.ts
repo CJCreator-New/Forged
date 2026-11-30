@@ -11,7 +11,7 @@ vi.mock("../features/flags", () => ({
 }));
 
 const page = vi.hoisted(() => ({
-  setContent: vi.fn(async (_html: string, _opts?: unknown) => {}),
+  setContent: vi.fn<(html: string, opts?: unknown) => Promise<void>>(async () => {}),
   setViewportSize: vi.fn(async () => {}),
   screenshot: vi.fn(async () => Buffer.from("")),
   pdf: vi.fn(async () => Buffer.from("")),
