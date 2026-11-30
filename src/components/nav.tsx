@@ -141,7 +141,7 @@ export default function Nav() {
         </div>
 
         <nav aria-label="Main navigation" className="mt-3 md:mt-6">
-          <ul className="flex gap-1.5 overflow-x-auto pb-1 md:flex-col md:gap-1 md:pb-0">
+          <ul className="flex flex-wrap gap-1.5 md:flex-col md:gap-1">
             {NAV_ITEMS.map(({ href, label }) => {
               const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
               return (
