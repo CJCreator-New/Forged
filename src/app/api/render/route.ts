@@ -5,6 +5,7 @@ import { validateDeck } from "../../../lib/deck";
 import { renderDeck } from "../../../lib/render/render";
 import { readDeckJson } from "../../../lib/store/decks";
 import { resolveContentPath } from "../../../lib/store/paths";
+import { withApiObservability } from "../../../lib/observability";
 
 const bad = (error: string, status: number) => Response.json({ error }, { status });
 
@@ -23,6 +24,7 @@ function findLogo(): string | undefined {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  return withApiObservability("/api/render", request, async () => {
   const denied = rejectIfNotLocal(request);
   if (denied) return denied;
 
@@ -63,4 +65,5 @@ export async function POST(request: Request): Promise<Response> {
     console.error("[api/render] failed");
     return bad("Could not make the images. Check that the browser for rendering is installed, then try again.", 500);
   }
+  });
 }

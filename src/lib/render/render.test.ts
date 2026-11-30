@@ -15,15 +15,17 @@ const page = vi.hoisted(() => ({
   setViewportSize: vi.fn(async () => {}),
   screenshot: vi.fn(async () => Buffer.from("")),
   pdf: vi.fn(async () => Buffer.from("")),
+  close: vi.fn(async () => {}),
 }));
 const browser = vi.hoisted(() => ({
   newPage: vi.fn(async () => page),
   close: vi.fn(async () => {}),
+  isConnected: vi.fn(() => true),
 }));
 const launch = vi.hoisted(() => vi.fn(async () => browser));
 vi.mock("playwright", () => ({ chromium: { launch } }));
 
-import { renderDeck } from "./render";
+import { closeBrowserPool, renderDeck } from "./render";
 import { resolveContentPath } from "../store/paths";
 import { sampleDeck } from "./fixtures";
 
@@ -34,7 +36,8 @@ beforeEach(() => {
   flags.carousel = true;
   vi.clearAllMocks();
 });
-afterEach(() => {
+afterEach(async () => {
+  await closeBrowserPool();
   // Only the throwaway test date folder is removed.
   fs.rmSync(dayDir(), { recursive: true, force: true });
 });
@@ -47,18 +50,25 @@ describe("renderDeck", () => {
     expect(launch).not.toHaveBeenCalled();
   });
 
-  it("renders 7 PNGs, a PDF for linkedin, and 7 alt lines", async () => {
+  it("renders 7 PNGs, a PDF for linkedin, and 7 alt lines, pooling browser across calls", async () => {
     const r = await renderDeck({ date: DATE, deck: sampleDeck("linkedin") });
     expect(r.skipped).toBe(false);
     expect(page.screenshot).toHaveBeenCalledTimes(7);
     expect(page.pdf).toHaveBeenCalledTimes(1);
     expect(launch).toHaveBeenCalledTimes(1);
-    expect(browser.close).toHaveBeenCalledTimes(1);
+    expect(page.close).toHaveBeenCalledTimes(1);
     if (r.skipped) return;
     expect(r.files).toContain(`daily/${DATE}/renders/linkedin/deck.pdf`);
     const alt = fs.readFileSync(resolveContentPath(`daily/${DATE}/renders/linkedin/alt.txt`), "utf8");
     expect(alt.trim().split("\n")).toHaveLength(7);
     expect(alt.startsWith("Slide 1: ")).toBe(true);
+
+    // Second render reuses the pooled browser without calling launch again.
+    await renderDeck({ date: DATE, deck: sampleDeck("instagram") });
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(page.close).toHaveBeenCalledTimes(2);
+    await closeBrowserPool();
+    expect(browser.close).toHaveBeenCalledTimes(1);
   });
 
   it("makes no PDF for instagram", async () => {
@@ -67,9 +77,27 @@ describe("renderDeck", () => {
     expect(page.pdf).not.toHaveBeenCalled();
   });
 
-  it("closes the browser even when a screenshot throws", async () => {
+  it("closes the page even when a screenshot throws", async () => {
     page.screenshot.mockRejectedValueOnce(new Error("boom"));
     await expect(renderDeck({ date: DATE, deck: sampleDeck("linkedin") })).rejects.toThrow("boom");
+    expect(page.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("serializes concurrent renderDeck calls on a single pooled browser", async () => {
+    const [r1, r2] = await Promise.all([
+      renderDeck({ date: DATE, deck: sampleDeck("linkedin") }),
+      renderDeck({ date: DATE, deck: sampleDeck("instagram") }),
+    ]);
+    expect(r1.skipped).toBe(false);
+    expect(r2.skipped).toBe(false);
+    expect(launch).toHaveBeenCalledTimes(1);
+    expect(page.close).toHaveBeenCalledTimes(2);
+  });
+
+  it("closes the pooled browser after idle timeout", async () => {
+    await renderDeck({ date: DATE, deck: sampleDeck("instagram") }, { idleTimeoutMs: 25 });
+    expect(browser.close).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, 60));
     expect(browser.close).toHaveBeenCalledTimes(1);
   });
 

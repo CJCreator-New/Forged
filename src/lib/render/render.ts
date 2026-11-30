@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { chromium } from "playwright";
+import { chromium, type Browser } from "playwright";
 import { CHANNELS, validateDeck, type Deck } from "../deck";
 import { carouselRender, logo as logoFlag } from "../features/flags";
 import { hasEmDash, hasEmoji } from "../linter";
@@ -21,6 +21,70 @@ export interface RenderInput {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DEFAULT_LOGO_PATHS = ["assets/logo.png", "assets/logo.svg"];
+const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
+
+let pooledBrowser: Browser | null = null;
+let browserLaunchPromise: Promise<Browser> | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+let renderQueue: Promise<void> = Promise.resolve();
+
+function clearIdleTimer(): void {
+  if (idleTimer !== null) {
+    clearTimeout(idleTimer);
+    idleTimer = null;
+  }
+}
+
+function scheduleIdleClose(idleMs = DEFAULT_IDLE_TIMEOUT_MS): void {
+  clearIdleTimer();
+  idleTimer = setTimeout(() => {
+    idleTimer = null;
+    void closeBrowserPool();
+  }, idleMs);
+  idleTimer.unref?.();
+}
+
+export async function closeBrowserPool(): Promise<void> {
+  clearIdleTimer();
+  const browser = pooledBrowser;
+  pooledBrowser = null;
+  browserLaunchPromise = null;
+  if (browser) {
+    await browser.close().catch(() => {});
+  }
+}
+
+async function getPooledBrowser(): Promise<Browser> {
+  clearIdleTimer();
+  if (pooledBrowser) {
+    const connected = typeof pooledBrowser.isConnected === "function" ? pooledBrowser.isConnected() : true;
+    if (connected) return pooledBrowser;
+    pooledBrowser = null;
+  }
+  if (!browserLaunchPromise) {
+    browserLaunchPromise = chromium
+      .launch({ headless: true })
+      .then((b) => {
+        pooledBrowser = b;
+        browserLaunchPromise = null;
+        return b;
+      })
+      .catch((err) => {
+        browserLaunchPromise = null;
+        throw err;
+      });
+  }
+  return browserLaunchPromise;
+}
+
+function enqueueRender<T>(fn: () => Promise<T>): Promise<T> {
+  const run = renderQueue.then(fn, fn);
+  renderQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
 
 export function altText(deck: Deck): string {
   return deck.slides
@@ -84,7 +148,7 @@ function loadLogo(deck: Deck, logoPath?: string): LogoRenderOptions | null {
   return null;
 }
 
-export async function renderDeck(input: RenderInput): Promise<RenderResult> {
+export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: number } = {}): Promise<RenderResult> {
   if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
 
   if (!DATE_RE.test(input.date)) throw new Error("Date must look like 2026-11-24.");
@@ -96,47 +160,52 @@ export async function renderDeck(input: RenderInput): Promise<RenderResult> {
   }
   checkText(deck);
 
-  const relDir = `daily/${input.date}/renders/${deck.channel}`;
-  const dir = resolveContentPath(relDir);
-  if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
-    throw new Error(`Render folder already has files: content/${relDir}. Nothing was changed.`);
-  }
+  return enqueueRender(async () => {
+    const relDir = `daily/${input.date}/renders/${deck.channel}`;
+    const dir = resolveContentPath(relDir);
+    if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
+      throw new Error(`Render folder already has files: content/${relDir}. Nothing was changed.`);
+    }
 
-  const logoOptions = { logo: loadLogo(deck, input.logoPath) };
-  // Build all HTML before launching so a template problem never leaves a browser open.
-  const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, logoOptions));
-  const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, logoOptions) : "";
+    const logoOptions = { logo: loadLogo(deck, input.logoPath) };
+    // Build all HTML before launching so a template problem never leaves a browser open.
+    const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, logoOptions));
+    const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, logoOptions) : "";
 
-  fs.mkdirSync(dir, { recursive: true });
-  const files: string[] = [];
-  const rel = (name: string) => `${relDir}/${name}`;
+    fs.mkdirSync(dir, { recursive: true });
+    const files: string[] = [];
+    const rel = (name: string) => `${relDir}/${name}`;
 
-  const browser = await chromium.launch({ headless: true });
-  try {
+    const browser = await getPooledBrowser();
     const page = await browser.newPage();
-    await page.setViewportSize({ width: deck.size.w, height: deck.size.h });
-    for (let i = 0; i < slideHtml.length; i++) {
-      const name = `slide-${String(i + 1).padStart(2, "0")}.png`;
-      await page.setContent(slideHtml[i], { waitUntil: "load" });
-      await page.screenshot({ path: resolveContentPath(rel(name)), type: "png" });
-      files.push(rel(name));
+    try {
+      await page.setViewportSize({ width: deck.size.w, height: deck.size.h });
+      for (let i = 0; i < slideHtml.length; i++) {
+        const name = `slide-${String(i + 1).padStart(2, "0")}.png`;
+        await page.setContent(slideHtml[i], { waitUntil: "load" });
+        await page.screenshot({ path: resolveContentPath(rel(name)), type: "png" });
+        files.push(rel(name));
+      }
+      if (deck.channel === "linkedin") {
+        await page.setContent(deckHtml, { waitUntil: "load" });
+        await page.pdf({
+          path: resolveContentPath(rel("deck.pdf")),
+          width: `${deck.size.w}px`,
+          height: `${deck.size.h}px`,
+          printBackground: true,
+          margin: { top: "0", right: "0", bottom: "0", left: "0" },
+        });
+        files.push(rel("deck.pdf"));
+      }
+    } finally {
+      if (typeof page.close === "function") {
+        await page.close().catch(() => {});
+      }
+      scheduleIdleClose(opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
     }
-    if (deck.channel === "linkedin") {
-      await page.setContent(deckHtml, { waitUntil: "load" });
-      await page.pdf({
-        path: resolveContentPath(rel("deck.pdf")),
-        width: `${deck.size.w}px`,
-        height: `${deck.size.h}px`,
-        printBackground: true,
-        margin: { top: "0", right: "0", bottom: "0", left: "0" },
-      });
-      files.push(rel("deck.pdf"));
-    }
-  } finally {
-    await browser.close();
-  }
 
-  fs.writeFileSync(resolveContentPath(rel("alt.txt")), altText(deck) + "\n", { encoding: "utf8", flag: "wx" });
-  files.push(rel("alt.txt"));
-  return { skipped: false, files };
+    fs.writeFileSync(resolveContentPath(rel("alt.txt")), altText(deck) + "\n", { encoding: "utf8", flag: "wx" });
+    files.push(rel("alt.txt"));
+    return { skipped: false, files };
+  });
 }

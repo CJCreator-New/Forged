@@ -2,8 +2,10 @@ import { draftDaily, type Platform } from "../../../lib/pipeline";
 import { assertDate } from "../../../lib/store/daily";
 import { readPost } from "../../../lib/store/posts";
 import { rejectIfNotLocal } from "../../../lib/local-guard";
+import { withApiObservability } from "../../../lib/observability";
 
 export async function POST(request: Request): Promise<Response> {
+  return withApiObservability("/api/draft", request, async () => {
   const denied = rejectIfNotLocal(request);
   if (denied) return denied;
 
@@ -61,4 +63,5 @@ export async function POST(request: Request): Promise<Response> {
           : "Could not write the drafts. Check the Settings page and try again.";
     return Response.json({ error: msg }, { status: 500 });
   }
+  });
 }

@@ -5,6 +5,7 @@ import {
   type ModelsRoutingMap,
   type TaskModelRoute,
 } from "../config";
+import { logStructured } from "../observability";
 import { stripFences } from "../pipeline/shared";
 
 export type { ModelsRoutingMap, TaskModelRoute };
@@ -56,11 +57,6 @@ export function readModelsConfig(): ModelsRoutingMap {
 
 function loadTask(task: string): TaskConfig {
   return loadTaskConfig(task);
-}
-
-function logLine(model: string, status: string, usage?: Usage): void {
-  const tokens = usage ? ` tokens=${usage.totalTokens}` : "";
-  console.log(`[gateway] model=${model} status=${status}${tokens}`);
 }
 
 async function postJsonWithTimeout(
@@ -203,6 +199,7 @@ export async function callModel(
     const provider = sep >= 0 ? entry.slice(0, sep) : "";
     const modelId = sep >= 0 ? entry.slice(sep + 1) : entry;
     attempts.push(modelId);
+    const attemptStart = Date.now();
     try {
       let out: { text: string; usage: Usage };
       if (provider === "openrouter") {
@@ -214,11 +211,23 @@ export async function callModel(
       } else {
         throw new RetryableError(`unknown provider ${provider}`);
       }
-      logLine(modelId, "ok", out.usage);
+      logStructured("gateway.attempt", {
+        task,
+        model: modelId,
+        durationMs: Date.now() - attemptStart,
+        tokens: out.usage.totalTokens,
+        status: "ok",
+      });
       return { text: out.text, model: modelId, usage: out.usage, attempts };
     } catch (err) {
       if (err instanceof RetryableError) {
-        logLine(modelId, `failed (${err.message})`);
+        logStructured("gateway.attempt", {
+          task,
+          model: modelId,
+          durationMs: Date.now() - attemptStart,
+          status: "failed",
+          reason: err.message,
+        });
         continue;
       }
       throw err;
@@ -237,13 +246,13 @@ export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<
       parsed = JSON.parse(stripFences(res.text));
     } catch {
       lastMessage = "Model output was not valid JSON";
-      logLine(res.model, "bad json");
+      logStructured("gateway.json_error", { task, model: res.model, status: "bad_json" });
       continue;
     }
     const check = schema.safeParse(parsed);
     if (check.success) return check.data;
     lastMessage = check.error.message;
-    logLine(res.model, "schema mismatch");
+    logStructured("gateway.json_error", { task, model: res.model, status: "schema_mismatch" });
   }
   throw new Error(`JSON validation failed after retry: ${lastMessage}`);
 }
