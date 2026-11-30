@@ -26,7 +26,7 @@ export interface WeekState {
   days: WeekDayState[];
 }
 
-export interface RankedAngle {
+interface RankedAngle {
   topic: string;
   format: string;
   count: number;
@@ -35,7 +35,7 @@ export interface RankedAngle {
   reason: string;
 }
 
-export interface PerfEntry {
+interface PerfEntry {
   date?: string;
   post_id?: string;
   platform?: string;

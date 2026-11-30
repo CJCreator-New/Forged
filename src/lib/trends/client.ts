@@ -3,11 +3,11 @@
 import { trendMode } from "../features/flags";
 import { recordFirecrawlCall, recordTavilyCall } from "./counter";
 
-export const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
-export const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v1/scrape";
+const TAVILY_SEARCH_URL = "https://api.tavily.com/search";
+const FIRECRAWL_SCRAPE_URL = "https://api.firecrawl.dev/v1/scrape";
 export const MAX_TAVILY_RESULTS = 5;
 export const THIN_SNIPPET_LENGTH = 120;
-export const MAX_SNIPPET_LENGTH = 500;
+const MAX_SNIPPET_LENGTH = 500;
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 export interface TrendItem {

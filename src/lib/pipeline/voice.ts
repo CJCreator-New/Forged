@@ -19,7 +19,7 @@ const MIN_SAMPLES = 3;
 const MAX_SAMPLES = 5;
 const MAX_SAMPLE_CHARS = 5000;
 
-export function validateVoiceSamples(samples: unknown): string[] {
+function validateVoiceSamples(samples: unknown): string[] {
   if (!Array.isArray(samples)) {
     throw new ValidationError("Provide 3 to 5 writing samples as an array.");
   }

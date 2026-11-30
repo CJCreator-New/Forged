@@ -36,7 +36,7 @@ export type DiffLine = {
   text: string;
 };
 
-export type RankedAngleInsight = {
+type RankedAngleInsight = {
   topic: string;
   format: string;
   angle?: string;

@@ -3,8 +3,8 @@
 export const LOGO_ASSET_PATHS = ["content/assets/logo.png", "content/assets/logo.svg"] as const;
 
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;
-export const LOGO_MIN_PNG_WIDTH = 400;
-export const LOGO_MARGIN = 60;
+const LOGO_MIN_PNG_WIDTH = 400;
+const LOGO_MARGIN = 60;
 
 const MSG_TYPE = "Only PNG or SVG logos are allowed.";
 const MSG_SIZE = "Logo files must be 2 MB or smaller.";

@@ -15,7 +15,7 @@ export interface Prompt {
   user: string;
 }
 
-export interface Usage {
+interface Usage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;

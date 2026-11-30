@@ -70,14 +70,14 @@ export interface WeekPostPatch {
   body?: string;
 }
 
-export interface WeekDayPostEntry {
+interface WeekDayPostEntry {
   platform: Platform;
   path: string;
   data: Record<string, unknown>;
   body: string;
 }
 
-export interface WeekDayDeckEntry {
+interface WeekDayDeckEntry {
   channel: Platform;
   path: string;
   deck: unknown;
@@ -151,7 +151,7 @@ export function assertDateInWeek(week: string, date: string): string {
   return d;
 }
 
-export function weekDir(week: string): string {
+function weekDir(week: string): string {
   return `weeks/${assertWeek(week)}`;
 }
 
@@ -163,7 +163,7 @@ export function pillarPath(week: string): string {
   return `${weekDir(week)}/pillar.md`;
 }
 
-export function weekDayDir(week: string, date: string): string {
+function weekDayDir(week: string, date: string): string {
   return `${weekDir(week)}/days/${assertDate(date)}`;
 }
 
@@ -171,11 +171,11 @@ export function weekPostPath(week: string, date: string, platform: string): stri
   return `${weekDayDir(week, date)}/${assertPlatform(platform)}.md`;
 }
 
-export function weekRawPath(week: string, date: string, platform: string): string {
+function weekRawPath(week: string, date: string, platform: string): string {
   return `${weekDayDir(week, date)}/raw/${assertPlatform(platform)}.md`;
 }
 
-export function weekDeckPath(week: string, date: string, channel: string): string {
+function weekDeckPath(week: string, date: string, channel: string): string {
   return `${weekDayDir(week, date)}/${assertPlatform(channel)}-deck.json`;
 }
 

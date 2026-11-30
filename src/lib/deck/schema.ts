@@ -2,7 +2,7 @@ import { z } from "zod";
 import { DEFAULT_THEME, HEX_RE, THEME_NAMES } from "./themes";
 import { CARDS, CORNERS, DEFAULT_STYLING, PADDINGS } from "./styling";
 
-export const SLIDE_TYPES = ["cover", "point", "stat", "quote", "cta"] as const;
+const SLIDE_TYPES = ["cover", "point", "stat", "quote", "cta"] as const;
 export const CHANNELS = ["linkedin", "instagram", "facebook"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -14,14 +14,14 @@ export const CHANNEL_SIZES: Record<Channel, { w: number; h: number }> = {
 
 const hex = z.string().regex(HEX_RE, "must be a hex colour like #1a2b3c");
 
-export const slideSchema = z.object({
+const slideSchema = z.object({
   type: z.enum(SLIDE_TYPES),
   title: z.string().max(60, "must be 60 characters or fewer"),
   body: z.string().refine((s) => s.split("\n").length <= 3, "must have at most 3 lines"),
   icon: z.string().nullable(),
 });
 
-export const deckSchema = z
+const deckSchema = z
   .object({
     deck_id: z.string().min(1),
     channel: z.enum(CHANNELS),

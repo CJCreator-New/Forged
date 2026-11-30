@@ -37,8 +37,6 @@ export const LOG_COLUMNS = [
   "followers",
 ] as const;
 
-export type LogColumn = (typeof LOG_COLUMNS)[number];
-
 export interface LogEntry {
   date: string;
   post_id: string;
@@ -227,7 +225,7 @@ export async function readLog(): Promise<LogEntry[]> {
   return parseLogMarkdown(raw);
 }
 
-export async function writeLog(entries: readonly LogEntry[]): Promise<void> {
+async function writeLog(entries: readonly LogEntry[]): Promise<void> {
   const file = resolveContentPath(LOG_FILE);
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, formatLogMarkdown(entries), "utf8");

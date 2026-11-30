@@ -3,11 +3,11 @@ import { randomUUID } from "node:crypto";
 
 const requestStorage = new AsyncLocalStorage<{ requestId: string }>();
 
-export function getRequestId(): string | undefined {
+function getRequestId(): string | undefined {
   return requestStorage.getStore()?.requestId;
 }
 
-export function runWithRequestContext<T>(requestId: string, fn: () => Promise<T>): Promise<T> {
+function runWithRequestContext<T>(requestId: string, fn: () => Promise<T>): Promise<T> {
   return requestStorage.run({ requestId }, fn);
 }
 
