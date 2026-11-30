@@ -104,18 +104,18 @@ export default function VoiceFlow() {
     <div className="mt-6 flex flex-col gap-8">
       <section
         aria-labelledby="current-voice"
-        className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+        className="rounded-xl border border-border bg-surface p-5"
       >
-        <h2 id="current-voice" className="text-lg font-semibold text-[#E2E8F0]">
+        <h2 id="current-voice" className="text-lg font-semibold text-foreground">
           Current voice profile
         </h2>
 
-        {loading && <p className="mt-2 text-sm text-[#94A3B8]">Loading content/voice.md...</p>}
+        {loading && <p className="mt-2 text-sm text-muted">Loading content/voice.md...</p>}
 
         {loadError && (
           <p
             role="alert"
-            className="mt-3 rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-sm text-[#FCA5A5]"
+            className="mt-3 rounded-lg border border-danger-border bg-danger-bg p-3 text-sm text-danger-text"
           >
             {loadError}
           </p>
@@ -125,18 +125,18 @@ export default function VoiceFlow() {
           <>
             {exists ? (
               <div className="mt-3 flex flex-col gap-3">
-                <p className="rounded-lg border border-[#10B981]/30 bg-[#10B981]/10 p-3 text-sm text-[#34D399]">
+                <p className="rounded-lg border border-success-border bg-success-bg p-3 text-sm text-success-text">
                   <strong>Active:</strong>{" "}
-                  <code className="font-mono text-xs text-[#E2E8F0]">content/voice.md</code> is loaded and preserved
+                  <code className="font-mono text-xs text-foreground">content/voice.md</code> is loaded and preserved
                   unless you choose to regenerate it below.
                 </p>
-                <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#1E293B] bg-[#0B0F17] p-4 text-sm text-[#E2E8F0]">
+                <pre className="whitespace-pre-wrap break-words rounded-lg border border-border bg-background p-4 text-sm text-foreground">
                   {content}
                 </pre>
               </div>
             ) : (
-              <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
-                No <code className="font-mono text-xs text-[#E2E8F0]">content/voice.md</code> file exists yet. Drafts
+              <p className="mt-3 rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
+                No <code className="font-mono text-xs text-foreground">content/voice.md</code> file exists yet. Drafts
                 will use a neutral voice until you generate one below.
               </p>
             )}
@@ -146,21 +146,21 @@ export default function VoiceFlow() {
 
       <section
         aria-labelledby="regen-voice"
-        className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+        className="rounded-xl border border-border bg-surface p-5"
       >
-        <h2 id="regen-voice" className="text-lg font-semibold text-[#E2E8F0]">
+        <h2 id="regen-voice" className="text-lg font-semibold text-foreground">
           Regenerate voice.md (optional)
         </h2>
-        <p className="mt-1 text-sm text-[#94A3B8]">
+        <p className="mt-1 text-sm text-muted">
           Paste 3 to 5 of your own writing samples. Generating will overwrite{" "}
-          <code className="font-mono text-xs text-[#E2E8F0]">content/voice.md</code>.
+          <code className="font-mono text-xs text-foreground">content/voice.md</code>.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
           {samples.map((sample, idx) => (
             <div key={idx} className="flex flex-col gap-1.5">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor={`voice-sample-${idx}`} className="text-sm font-medium text-[#E2E8F0]">
+                <label htmlFor={`voice-sample-${idx}`} className="text-sm font-medium text-foreground">
                   Sample {idx + 1}
                 </label>
                 {samples.length > MIN_SAMPLES && (
@@ -168,7 +168,7 @@ export default function VoiceFlow() {
                     type="button"
                     onClick={() => removeSample(idx)}
                     disabled={busy}
-                    className="rounded text-xs text-[#94A3B8] underline hover:text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                    className="inline-flex min-h-[32px] items-center rounded px-2 py-1 text-xs font-medium text-muted underline hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
                   >
                     Remove
                   </button>
@@ -181,18 +181,18 @@ export default function VoiceFlow() {
                 rows={4}
                 disabled={busy}
                 placeholder="Paste a real post or paragraph written in your voice..."
-                className="w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-sm text-[#E2E8F0] placeholder:text-[#64748B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                className="w-full rounded-lg border border-border-strong bg-background p-3 text-sm text-foreground placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
               />
             </div>
           ))}
 
-          <div className="flex flex-wrap items-center gap-3 border-t border-[#1E293B] pt-4">
+          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             {samples.length < MAX_SAMPLES && (
               <button
                 type="button"
                 onClick={addSample}
                 disabled={busy}
-                className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3.5 py-2 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                className="min-h-[40px] rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
               >
                 Add sample ({samples.length} of {MAX_SAMPLES})
               </button>
@@ -200,14 +200,14 @@ export default function VoiceFlow() {
             <button
               type="submit"
               disabled={busy || !isValidCount}
-              className="rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+              className="min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
             >
               {busy ? "Generating voice.md..." : "Regenerate voice.md"}
             </button>
           </div>
 
           {!isValidCount && (
-            <p className="text-xs text-[#94A3B8]">
+            <p className="text-xs text-muted">
               Provide 3 to 5 non-empty writing samples to enable generation.
             </p>
           )}
@@ -215,7 +215,7 @@ export default function VoiceFlow() {
 
         <div role="alert" aria-live="assertive" className="mt-3">
           {error && (
-            <p className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-sm text-[#FCA5A5]">
+            <p className="rounded-lg border border-danger-border bg-danger-bg p-3 text-sm text-danger-text">
               {error}
             </p>
           )}
@@ -223,7 +223,7 @@ export default function VoiceFlow() {
         {status && (
           <p
             role="status"
-            className="mt-3 rounded-lg border border-[#10B981]/30 bg-[#10B981]/10 p-3 text-sm text-[#34D399]"
+            className="mt-3 rounded-lg border border-success-border bg-success-bg p-3 text-sm text-success-text"
           >
             {status}
           </p>

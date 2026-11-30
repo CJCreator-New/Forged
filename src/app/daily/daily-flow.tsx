@@ -207,7 +207,9 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   const activeStage = results.length > 0 ? 3 : angles.length > 0 ? 2 : 1;
 
   function jumpToSection(id: string) {
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const prefersReduced =
+      typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(id)?.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth", block: "start" });
   }
 
   const pipelineSteps = [
@@ -221,7 +223,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
       {/* 3-step pipeline header */}
       <nav
         aria-label="Daily pipeline"
-        className="flex flex-wrap items-center gap-2 rounded-xl border border-[#1E293B] bg-[#131A26] px-4 py-3"
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3"
       >
         {pipelineSteps.map((step, index) => {
           const isActive = activeStage === step.num;
@@ -229,7 +231,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
           return (
             <div key={step.num} className="flex items-center gap-2">
               {index > 0 && (
-                <span aria-hidden="true" className="text-xs text-[#64748B]">
+                <span aria-hidden="true" className="text-xs text-muted">
                   →
                 </span>
               )}
@@ -238,14 +240,14 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                 disabled={!step.enabled}
                 onClick={() => jumpToSection(step.targetId)}
                 aria-current={isActive ? "step" : undefined}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] ${
+                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                   isActive
-                    ? "border-[#6366F1]/60 bg-[#6366F1]/15 text-[#E2E8F0]"
+                    ? "border-accent/60 bg-accent-soft text-foreground"
                     : isCompleted
-                      ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#34D399] hover:bg-[#10B981]/15"
+                      ? "border-success-border bg-success-bg text-success-text hover:opacity-90"
                       : step.enabled
-                        ? "border-[#1E293B] bg-[#0B0F17] text-[#E2E8F0] hover:border-[#6366F1]/50"
-                        : "cursor-not-allowed border-transparent bg-transparent text-[#64748B]"
+                        ? "border-border-strong bg-background text-foreground hover:border-accent/50"
+                        : "cursor-not-allowed border-transparent bg-transparent text-muted opacity-70"
                 }`}
               >
                 {step.label}
@@ -258,13 +260,13 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
       {perfInsights && (
         <section
           aria-labelledby="whats-working"
-          className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+          className="rounded-xl border border-border bg-surface p-5"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="whats-working" className="text-sm font-semibold text-[#E2E8F0]">
+            <h2 id="whats-working" className="text-sm font-semibold text-foreground">
               What&apos;s Working
             </h2>
-            <span className="text-xs text-[#94A3B8]">
+            <span className="text-xs text-muted">
               Based on {perfInsights.loggedCount} logged posts
             </span>
           </div>
@@ -272,24 +274,24 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
             {perfInsights.ranked.slice(0, 5).map((item, idx) => (
               <li
                 key={`${item.topic}-${item.format}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B0F17]/70 px-3.5 py-2.5 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3.5 py-2.5 text-sm"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-[#E2E8F0]">{item.topic}</span>
-                    <span className="rounded-full border border-[#1E293B] bg-[#131A26] px-2.5 py-0.5 text-xs text-[#94A3B8]">
+                    <span className="font-medium text-foreground">{item.topic}</span>
+                    <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs text-muted">
                       {item.format}
                     </span>
                   </div>
                   {item.reason && (
-                    <p className="mt-0.5 text-xs text-[#94A3B8]">{item.reason}</p>
+                    <p className="mt-0.5 text-xs text-muted">{item.reason}</p>
                   )}
                 </div>
                 {item.topic && (
                   <button
                     type="button"
                     onClick={() => setTopic(item.topic.slice(0, 300))}
-                    className="rounded-lg border border-[#1E293B] bg-[#131A26] px-2.5 py-1 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                    className="min-h-[36px] rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   >
                     Use topic
                   </button>
@@ -302,14 +304,14 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
 
       <section
         aria-labelledby="step1"
-        className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+        className="rounded-xl border border-border bg-surface p-5"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="step1" className="text-lg font-semibold text-[#E2E8F0]">
+          <h2 id="step1" className="text-lg font-semibold text-foreground">
             Step 1. Your topic
           </h2>
           {trendModeOn === false && (
-            <span className="text-xs text-[#94A3B8]">
+            <span className="text-xs text-muted">
               Trend mode off — angles come from your topic only
             </span>
           )}
@@ -317,7 +319,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
 
         <form onSubmit={getAngles} className="mt-4 flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="topic" className="text-sm font-medium text-[#E2E8F0]">
+            <label htmlFor="topic" className="text-sm font-medium text-foreground">
               What do you want to post about?
             </label>
             <textarea
@@ -327,15 +329,15 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
               maxLength={300}
               rows={3}
               placeholder="e.g. Why most onboarding checklists fail in week two..."
-              className="w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-base text-[#E2E8F0] placeholder:text-[#64748B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+              className="w-full rounded-lg border border-border-strong bg-background p-3 text-base text-foreground placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             />
-            <p className="text-xs text-[#94A3B8]">{topic.length} of 300 characters</p>
+            <p className="text-xs text-muted">{topic.length} of 300 characters</p>
           </div>
 
           {/* Inline workspace controls + Submit */}
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#1E293B] pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
             <div className="flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2">
+              <div className="flex min-h-[36px] items-center gap-2">
                 <button
                   type="button"
                   role="switch"
@@ -343,24 +345,24 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                   aria-checked={trendModeOn === true}
                   disabled={savingFeature !== "" || trendModeOn === null}
                   onClick={handleToggleTrendMode}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50 ${
                     trendModeOn === true
-                      ? "border-[#6366F1] bg-[#6366F1]"
-                      : "border-[#334155] bg-[#0B0F17]"
+                      ? "border-accent bg-accent"
+                      : "border-border-strong bg-background"
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      trendModeOn === true ? "translate-x-4" : "translate-x-0.5"
+                    className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+                      trendModeOn === true ? "translate-x-5 bg-white" : "translate-x-1 bg-muted"
                     }`}
                   />
                 </button>
-                <label htmlFor="ws-trend-mode" className="cursor-pointer text-xs font-medium text-[#E2E8F0]">
+                <label htmlFor="ws-trend-mode" className="cursor-pointer py-1 text-xs font-medium text-foreground">
                   Trend mode
                 </label>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex min-h-[36px] items-center gap-2">
                 <button
                   type="button"
                   role="switch"
@@ -368,25 +370,25 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                   aria-checked={humaniseOn === true}
                   disabled={savingFeature !== "" || humaniseOn === null}
                   onClick={handleToggleHumanise}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:cursor-not-allowed disabled:opacity-50 ${
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50 ${
                     humaniseOn === true
-                      ? "border-[#6366F1] bg-[#6366F1]"
-                      : "border-[#334155] bg-[#0B0F17]"
+                      ? "border-accent bg-accent"
+                      : "border-border-strong bg-background"
                   }`}
                 >
                   <span
-                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                      humaniseOn === true ? "translate-x-4" : "translate-x-0.5"
+                    className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+                      humaniseOn === true ? "translate-x-5 bg-white" : "translate-x-1 bg-muted"
                     }`}
                   />
                 </button>
-                <label htmlFor="ws-humanise" className="cursor-pointer text-xs font-medium text-[#E2E8F0]">
+                <label htmlFor="ws-humanise" className="cursor-pointer py-1 text-xs font-medium text-foreground">
                   Humanise
                 </label>
               </div>
 
               <div className="flex items-center gap-2">
-                <label htmlFor="ws-length" className="text-xs font-medium text-[#94A3B8]">
+                <label htmlFor="ws-length" className="text-xs font-medium text-muted">
                   Length
                 </label>
                 <select
@@ -394,7 +396,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                   value={defaultLength}
                   disabled={savingFeature !== ""}
                   onChange={(e) => handleLengthChange(e.target.value as PostLength)}
-                  className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1 text-xs font-medium text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                  className="min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
                 >
                   <option value="short">Short</option>
                   <option value="medium">Medium</option>
@@ -406,7 +408,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
             <button
               type="submit"
               disabled={busy !== "" || topic.trim() === ""}
-              className="rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+              className="min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
             >
               {busy === "angles" ? "Getting angles..." : "Get angles"}
             </button>
@@ -416,7 +418,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
 
       <div role="alert" aria-live="assertive">
         {error && (
-          <p className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-sm text-[#FCA5A5]">
+          <p className="rounded-lg border border-danger-border bg-danger-bg p-3 text-sm text-danger-text">
             {error}
           </p>
         )}
@@ -424,7 +426,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
 
       {angles.length > 0 && (
         <section aria-labelledby="step2">
-          <h2 id="step2" className="text-lg font-semibold text-[#E2E8F0]">
+          <h2 id="step2" className="text-lg font-semibold text-foreground">
             Step 2. Pick an angle
           </h2>
           <ul className="mt-3 flex flex-col gap-4">
@@ -433,27 +435,27 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
               return (
                 <li
                   key={a.title}
-                  className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+                  className="rounded-xl border border-border bg-surface p-5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-medium text-[#E2E8F0]">{a.title}</h3>
+                    <h3 className="font-medium text-foreground">{a.title}</h3>
                     <span
                       className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                         isCarousel
-                          ? "border-[#6366F1]/50 bg-[#6366F1]/15 text-[#A5B4FC]"
-                          : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"
+                          ? "border-accent/50 bg-accent-soft text-accent-text"
+                          : "border-border bg-background text-muted"
                       }`}
                     >
                       {a.format}
                     </span>
                   </div>
                   {a.why_it_could_travel && (
-                    <p className="mt-1.5 text-sm text-[#94A3B8]">{a.why_it_could_travel}</p>
+                    <p className="mt-1.5 text-sm text-muted">{a.why_it_could_travel}</p>
                   )}
-                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[#94A3B8]">
+                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
                     Opening lines to try
                   </p>
-                  <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm text-[#E2E8F0]">
+                  <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm text-foreground">
                     {a.hooks.map((h) => (
                       <li key={h}>{h}</li>
                     ))}
@@ -463,7 +465,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                       <Link
                         href={buildCarouselHref({ date, topic: usedTopic, angle: a.title })}
                         onClick={() => recordCarouselPick(a)}
-                        className="inline-flex items-center rounded-lg bg-[#6366F1] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                        className="inline-flex min-h-[40px] items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                       >
                         Open in Carousel Studio
                       </Link>
@@ -472,7 +474,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                         type="button"
                         onClick={() => draft(a)}
                         disabled={busy !== ""}
-                        className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3.5 py-2 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                        className="min-h-[40px] rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
                       >
                         {busy === "draft" && picked === a.title ? "Drafting..." : "Draft this angle"}
                       </button>
@@ -487,10 +489,10 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
 
       {results.length > 0 && (
         <section aria-labelledby="step3">
-          <h2 id="step3" className="text-lg font-semibold text-[#E2E8F0]">
+          <h2 id="step3" className="text-lg font-semibold text-foreground">
             Step 3. Your drafts
           </h2>
-          <p className="mt-1 text-sm text-[#94A3B8]">
+          <p className="mt-1 text-sm text-muted">
             Saved on this computer. Nothing is posted anywhere.
           </p>
           <ul className="mt-3 flex flex-col gap-4">
