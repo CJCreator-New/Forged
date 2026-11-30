@@ -1,6 +1,12 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import type { ZodType } from "zod";
+import {
+  loadTaskConfig,
+  readModelsConfig as readModelsMap,
+  type ModelsRoutingMap,
+  type TaskModelRoute,
+} from "../config";
+
+export type { ModelsRoutingMap, TaskModelRoute };
 
 export interface Prompt {
   system?: string;
@@ -39,12 +45,12 @@ export function gatewayStatus(): { openrouter: boolean; anthropic: boolean; open
   };
 }
 
+export function readModelsConfig(): ModelsRoutingMap {
+  return readModelsMap();
+}
+
 function loadTask(task: string): TaskConfig {
-  const file = path.join(process.cwd(), "config", "models.json");
-  const cfg = JSON.parse(readFileSync(file, "utf8")) as { tasks?: Record<string, TaskConfig> };
-  const t = cfg.tasks?.[task];
-  if (!t || !t.primary) throw new Error(`No model configured for task "${task}"`);
-  return { primary: t.primary, fallback: t.fallback ?? [] };
+  return loadTaskConfig(task);
 }
 
 function logLine(model: string, status: string, usage?: Usage): void {
@@ -161,8 +167,8 @@ export async function callModel(
 
 function stripFences(text: string): string {
   const t = text.trim();
-  const m = t.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
-  return m ? m[1] : t;
+  const m = t.match(/^```[a-z]*\s*\n?([\s\S]*?)\n?```$/i);
+  return (m ? m[1] : t).trim();
 }
 
 /** Calls the model for JSON, validates with zod, retries once on parse or validation failure. */

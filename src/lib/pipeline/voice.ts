@@ -2,7 +2,8 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { callModel } from "../gateway";
 import { resolveContentPath } from "../store/paths";
-import { stripFences, ValidationError } from "./daily-actions";
+import { ValidationError } from "./daily-actions";
+import { stripFences } from "./shared";
 
 const REQUIRED_HEADINGS = [
   "# Voice",

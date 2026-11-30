@@ -1,5 +1,6 @@
 // Pure rules for changing config/features.json from settings or carousel screens. No file access here.
-import { CARDS, CORNERS, PADDINGS, THEME_NAMES } from "../../../lib/deck";
+import { LENGTH_TIERS, LOGO_CORNERS, LOGO_SIZES } from "../config";
+import { CARDS, CORNERS, PADDINGS, THEME_NAMES } from "../deck";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -18,10 +19,6 @@ export const ALLOWED_KEYS = [
   "linter_soft_warnings",
 ] as const;
 
-const LOGO_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
-const LOGO_SIZES = ["small", "medium", "large"] as const;
-const LENGTH_TIERS = ["short", "medium", "long"] as const;
-
 const BOOLEAN_LABELS: Partial<Record<(typeof ALLOWED_KEYS)[number], string>> = {
   trend_mode: "Trend mode",
   humanise: "Humanise",
@@ -32,7 +29,7 @@ const BOOLEAN_LABELS: Partial<Record<(typeof ALLOWED_KEYS)[number], string>> = {
 
 export type PatchResult = { ok: true; next: Obj } | { ok: false; message: string };
 
-export function applyFeaturePatch(current: Obj, patch: unknown): PatchResult {
+export function applyFeaturePatch(current: unknown, patch: unknown): PatchResult {
   if (!isObj(patch)) return { ok: false, message: "Send the changes as a JSON object." };
   const keys = Object.keys(patch);
   if (keys.length === 0) return { ok: false, message: "Nothing to change." };
@@ -40,7 +37,8 @@ export function applyFeaturePatch(current: Obj, patch: unknown): PatchResult {
   if (unknown.length > 0) {
     return { ok: false, message: `These settings cannot be changed here: ${unknown.join(", ")}.` };
   }
-  const next: Obj = { ...current };
+  const base: Obj = isObj(current) ? current : {};
+  const next: Obj = { ...base };
 
   for (const [key, label] of Object.entries(BOOLEAN_LABELS)) {
     if (key in patch) {
@@ -60,7 +58,7 @@ export function applyFeaturePatch(current: Obj, patch: unknown): PatchResult {
     const s = patch.styling;
     const groups: Record<string, readonly string[]> = { corner: CORNERS, card: CARDS, padding: PADDINGS };
     if (!isObj(s) || Object.keys(s).length === 0) return { ok: false, message: "Styling needs corner, card or padding." };
-    const merged: Obj = { ...(isObj(current.styling) ? current.styling : {}) };
+    const merged: Obj = { ...(isObj(base.styling) ? base.styling : {}) };
     for (const [k, v] of Object.entries(s)) {
       if (!(k in groups)) return { ok: false, message: `Unknown styling option: ${k}.` };
       if (typeof v !== "string" || !groups[k].includes(v)) {
@@ -76,7 +74,7 @@ export function applyFeaturePatch(current: Obj, patch: unknown): PatchResult {
     if (!isObj(l) || Object.keys(l).length === 0) {
       return { ok: false, message: "Logo needs at least one option to update." };
     }
-    const merged: Obj = { ...(isObj(current.logo) ? current.logo : {}) };
+    const merged: Obj = { ...(isObj(base.logo) ? base.logo : {}) };
     for (const [k, v] of Object.entries(l)) {
       if (k === "enabled" || k === "all_slides") {
         if (typeof v !== "boolean") return { ok: false, message: `Logo ${k} must be on or off.` };
@@ -123,7 +121,7 @@ export function applyFeaturePatch(current: Obj, patch: unknown): PatchResult {
     if (!isObj(p) || Object.keys(p).length === 0) {
       return { ok: false, message: "Performance loop needs at least one option to update." };
     }
-    const merged: Obj = { ...(isObj(current.performance_loop) ? current.performance_loop : {}) };
+    const merged: Obj = { ...(isObj(base.performance_loop) ? base.performance_loop : {}) };
     for (const [k, v] of Object.entries(p)) {
       if (k === "enabled") {
         if (typeof v !== "boolean") return { ok: false, message: "Performance loop enabled must be on or off." };

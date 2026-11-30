@@ -1,8 +1,8 @@
 // Daily flow: angles, then drafts for each platform (humanise, variants, lint).
 // Server only. Model calls go through ../gateway. Writes go through the store helpers.
-import { promises as fs, readFileSync } from "node:fs";
-import path from "node:path";
+import { promises as fs } from "node:fs";
 import { z } from "zod";
+import { readModelsConfig } from "../config";
 import { callJson, callModel } from "../gateway";
 import { humanise, length as lengthFlag, linterSoftWarnings, trendMode, variants as variantsFlag } from "../features/flags";
 import { fetchTrends, formatTrendContext } from "../trends";
@@ -25,6 +25,7 @@ import {
   UNIT,
   type Platform,
 } from "./prompts";
+import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
 
 export type { Platform } from "./prompts";
 
@@ -47,23 +48,6 @@ async function assertNoneExist(rels: string[]): Promise<void> {
   }
 }
 
-function stripFences(text: string): string {
-  const t = text.trim();
-  const m = t.match(/^```[a-z]*\s*\n?([\s\S]*?)\n?```$/i);
-  return (m ? m[1] : t).trim();
-}
-
-// Numbers as plain tokens, so "1,200" and "1200" compare equal.
-function numbersIn(text: string): string[] {
-  return (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, "").replace(/\.$/, ""));
-}
-
-/** True when every number in `raw` still appears in `next`. */
-function keepsNumbers(raw: string, next: string): boolean {
-  const have = new Set(numbersIn(next));
-  return numbersIn(raw).every((n) => have.has(n));
-}
-
 function issueText(i: Issue): string {
   return `${i.id}: ${i.message}`;
 }
@@ -74,14 +58,7 @@ function modelLog(task: string, model: string): void {
 
 // callJson does not return which model answered, so ideas files record the configured primary.
 function configuredModel(task: string): string {
-  try {
-    const cfg = JSON.parse(readFileSync(path.join(process.cwd(), "config", "models.json"), "utf8")) as {
-      tasks?: Record<string, { primary?: string }>;
-    };
-    return cfg.tasks?.[task]?.primary ?? "unknown";
-  } catch {
-    return "unknown";
-  }
+  return readModelsConfig()[task]?.primary ?? "unknown";
 }
 
 // ---------- 1. generateAngles ----------
@@ -149,7 +126,6 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
 
 // ---------- 2. draftDaily ----------
 
-const HumaniseSchema = z.object({ rewrite: z.string().min(1), changes: z.array(z.string()) });
 const VariantsSchema = z.array(
   z.object({ variant_index: z.number().int(), hook: z.string(), body: z.string().min(1) }),
 );
