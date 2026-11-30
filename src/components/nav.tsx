@@ -113,7 +113,7 @@ export default function Nav() {
   }
 
   return (
-    <aside className="border-b border-border bg-surface-rail md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:justify-between md:border-r md:border-b-0">
+    <aside className="max-w-full overflow-x-hidden border-b border-border bg-surface-rail md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:justify-between md:border-r md:border-b-0">
       <div className="p-4">
         <div className="flex items-center justify-between gap-2">
           <Link

@@ -722,7 +722,7 @@ export default function SettingsFlow() {
                       const nextOpacity = Math.round(Number.parseFloat(e.target.value) * 100) / 100;
                       setForm({ ...form, logo: { ...form.logo, opacity: nextOpacity } });
                     }}
-                    className={`mt-2.5 w-full accent-accent ${focusRing}`}
+                    className={`mt-2 min-h-[28px] w-full accent-accent ${focusRing}`}
                   />
                   <div className="flex justify-between font-mono text-xs text-muted">
                     <span>0.60</span>

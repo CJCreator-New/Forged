@@ -831,9 +831,9 @@ export default function CarouselFlow({
                 {/* Slide top bar */}
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                    className="rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
                     style={{
-                      backgroundColor: `${previewColors.accent}1f`,
+                      borderColor: previewColors.accent,
                       color: previewColors.accent,
                     }}
                   >
