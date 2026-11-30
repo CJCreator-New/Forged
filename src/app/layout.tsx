@@ -23,8 +23,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      suppressHydrationWarning
     >
-      <body className="min-h-full bg-[#0B0F17] text-[#E2E8F0] md:flex">
+      <body className="min-h-full bg-background text-foreground md:flex">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-accent focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-white focus:outline-2 focus:outline-offset-2 focus:outline-focus-ring"
+        >
+          Skip to main content
+        </a>
         <Nav />
         <div className="min-w-0 flex-1">{children}</div>
       </body>

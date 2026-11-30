@@ -14,18 +14,48 @@ const NAV_ITEMS = [
 ] as const;
 
 type RailStatus = {
+  loaded: boolean;
   voiceReady: boolean | null;
   humanise: boolean | null;
   latestWeek: string | null;
 };
 
+type ThemeMode = "dark" | "light";
+
+function getInitialTheme(): ThemeMode {
+  if (typeof window === "undefined") return "dark";
+  const stored = window.localStorage.getItem("postline-theme");
+  if (stored === "light" || stored === "dark") return stored;
+  return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 export default function Nav() {
   const pathname = usePathname() ?? "/";
   const [status, setStatus] = useState<RailStatus>({
+    loaded: false,
     voiceReady: null,
     humanise: null,
     latestWeek: null,
   });
+  const [themeMode, setThemeMode] = useState<ThemeMode>("dark");
+
+  useEffect(() => {
+    const resolved = getInitialTheme();
+    document.documentElement.setAttribute("data-theme", resolved);
+    const id = requestAnimationFrame(() => setThemeMode(resolved));
+    return () => cancelAnimationFrame(id);
+  }, []);
+
+  function toggleTheme() {
+    const next: ThemeMode = themeMode === "dark" ? "light" : "dark";
+    setThemeMode(next);
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      window.localStorage.setItem("postline-theme", next);
+    } catch {
+      // Ignore storage errors in restricted contexts.
+    }
+  }
 
   useEffect(() => {
     if (pathname.startsWith("/prototype")) return;
@@ -64,10 +94,12 @@ export default function Nav() {
         }
 
         if (!cancelled) {
-          setStatus({ voiceReady, humanise, latestWeek });
+          setStatus({ loaded: true, voiceReady, humanise, latestWeek });
         }
       } catch {
-        // Non-critical rail indicators; fail silently.
+        if (!cancelled) {
+          setStatus((prev) => ({ ...prev, loaded: true }));
+        }
       }
     })();
 
@@ -81,23 +113,35 @@ export default function Nav() {
   }
 
   return (
-    <aside className="border-b border-[#1E293B] bg-[#0F1623] md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:justify-between md:border-r md:border-b-0">
+    <aside className="border-b border-border bg-surface-rail md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:justify-between md:border-r md:border-b-0">
       <div className="p-4">
-        <Link
-          href="/"
-          className="flex items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#818CF8]"
-        >
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6366F1] font-mono text-sm font-bold text-white">
-            P
-          </span>
-          <div>
-            <div className="text-sm font-semibold tracking-tight text-white">Postline</div>
-            <div className="text-[11px] text-[#94A3B8]">Local Studio</div>
-          </div>
-        </Link>
+        <div className="flex items-center justify-between gap-2">
+          <Link
+            href="/"
+            className="flex min-h-[40px] items-center gap-2.5 rounded-lg pr-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent font-mono text-sm font-bold text-white">
+              P
+            </span>
+            <div>
+              <div className="text-sm font-semibold tracking-tight text-foreground">Postline</div>
+              <div className="text-xs text-muted">Local Studio</div>
+            </div>
+          </Link>
 
-        <nav aria-label="Main navigation" className="mt-4 md:mt-6">
-          <ul className="flex gap-1 overflow-x-auto pb-1 md:flex-col md:pb-0">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${themeMode === "dark" ? "light" : "dark"} theme`}
+            aria-pressed={themeMode === "light"}
+            className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring md:hidden"
+          >
+            {themeMode === "dark" ? "Light" : "Dark"}
+          </button>
+        </div>
+
+        <nav aria-label="Main navigation" className="mt-3 md:mt-6">
+          <ul className="flex gap-1.5 overflow-x-auto pb-1 md:flex-col md:gap-1 md:pb-0">
             {NAV_ITEMS.map(({ href, label }) => {
               const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
               return (
@@ -105,23 +149,29 @@ export default function Nav() {
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#818CF8] ${
+                    className={`flex min-h-[40px] items-center justify-between rounded-lg px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ${
                       active
-                        ? "bg-[#6366F1]/20 text-white ring-1 ring-[#6366F1]/50"
-                        : "text-[#94A3B8] hover:bg-[#162032] hover:text-white"
+                        ? "bg-accent-soft text-foreground ring-1 ring-accent/50"
+                        : "text-muted hover:bg-surface-elevated hover:text-foreground"
                     }`}
                   >
                     <span>{label}</span>
                     {href === "/voice" && status.voiceReady !== null && (
-                      <span
-                        className={`ml-2 h-2 w-2 rounded-full ${
-                          status.voiceReady ? "bg-[#10B981]" : "bg-[#F59E0B]"
-                        }`}
-                        title={status.voiceReady ? "voice.md loaded" : "voice.md not set"}
-                      />
+                      <span className="ml-2 inline-flex items-center">
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 rounded-full ${
+                            status.voiceReady ? "bg-success-text" : "bg-warning-text"
+                          }`}
+                          title={status.voiceReady ? "voice.md loaded" : "voice.md not set"}
+                        />
+                        <span className="sr-only">
+                          {status.voiceReady ? "(voice.md loaded)" : "(voice.md not set)"}
+                        </span>
+                      </span>
                     )}
                     {href === "/week" && status.latestWeek && (
-                      <span className="ml-2 rounded bg-[#1E293B] px-1.5 py-0.5 font-mono text-[10px] text-[#CBD5E1]">
+                      <span className="ml-2 rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-xs text-foreground">
                         {status.latestWeek}
                       </span>
                     )}
@@ -133,23 +183,43 @@ export default function Nav() {
         </nav>
       </div>
 
-      {/* Rail Footer: Local Health */}
-      <div className="hidden space-y-2 border-t border-[#1E293B] p-4 text-xs text-[#94A3B8] md:block">
+      {/* Rail Footer: Theme Switch & Local Health */}
+      <div className="hidden space-y-2.5 border-t border-border p-4 text-xs text-muted md:block">
+        <div className="flex items-center justify-between gap-2 pb-1">
+          <span>Theme</span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${themeMode === "dark" ? "light" : "dark"} theme`}
+            aria-pressed={themeMode === "light"}
+            className="inline-flex min-h-[32px] items-center rounded-md border border-border-strong bg-surface px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+          >
+            {themeMode === "dark" ? "Dark · Switch" : "Light · Switch"}
+          </button>
+        </div>
         <div className="flex items-center justify-between">
           <span>Voice guide</span>
-          <span className={status.voiceReady ? "font-medium text-[#34D399]" : "text-[#FBBF24]"}>
-            {status.voiceReady === null ? "…" : status.voiceReady ? "Loaded" : "Not set"}
+          <span
+            className={
+              status.voiceReady === true
+                ? "font-medium text-success-text"
+                : status.voiceReady === false
+                  ? "font-medium text-warning-text"
+                  : "text-muted"
+            }
+          >
+            {!status.loaded ? "Checking…" : status.voiceReady === null ? "Unavailable" : status.voiceReady ? "Loaded" : "Not set"}
           </span>
         </div>
         <div className="flex items-center justify-between">
           <span>Humanise</span>
-          <span className="text-[#E2E8F0]">
-            {status.humanise === null ? "…" : status.humanise ? "On" : "Off"}
+          <span className="text-foreground">
+            {!status.loaded ? "Checking…" : status.humanise === null ? "—" : status.humanise ? "On" : "Off"}
           </span>
         </div>
         <div className="flex items-center justify-between">
           <span>Storage</span>
-          <span className="font-mono text-[11px] text-[#818CF8]">content/</span>
+          <span className="font-mono text-xs text-accent-text">content/</span>
         </div>
       </div>
     </aside>
