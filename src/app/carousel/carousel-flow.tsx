@@ -68,7 +68,7 @@ const errText = (d: Json) =>
   typeof d.error === "string" ? d.error : typeof d.message === "string" ? d.message : "Something went wrong.";
 
 const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#131A26]";
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
 
 function Radios({
   legend,
@@ -85,17 +85,17 @@ function Radios({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">{legend}</legend>
+      <legend className="text-xs font-medium uppercase tracking-wider text-muted">{legend}</legend>
       <div className="mt-2 flex flex-wrap gap-2">
         {options.map(([id, label]) => {
           const active = value === id;
           return (
             <label
               key={id}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+              className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
                 active
-                  ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
-                  : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+                  ? "border-accent bg-accent-soft text-foreground"
+                  : "border-border-strong bg-background text-muted hover:border-accent/60 hover:text-foreground"
               }`}
             >
               <input
@@ -104,7 +104,7 @@ function Radios({
                 value={id}
                 checked={active}
                 onChange={() => onChange(id)}
-                className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
               {label}
             </label>
@@ -404,24 +404,24 @@ export default function CarouselFlow({
         : "none",
   };
 
-  const cardPanel = "rounded-xl border border-[#1E293B] bg-[#131A26] p-5";
-  const btn = `rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5558E6] disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
-  const btn2 = `rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#334155] hover:bg-[#1E293B]/60 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
-  const input = `w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] placeholder:text-[#64748B] ${focusRing}`;
+  const cardPanel = "rounded-xl border border-border bg-surface p-5";
+  const btn = `min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+  const btn2 = `min-h-[38px] rounded-lg border border-border-strong bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+  const input = `min-h-[38px] w-full rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted ${focusRing}`;
 
   return (
     <div className="mt-6 flex flex-col gap-6">
       {(initialFormat === "carousel" || initialTopic !== "" || initialAngle !== "") && (
         <p
           role="status"
-          className="rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/10 px-4 py-3 text-sm text-[#E2E8F0]"
+          className="rounded-lg border border-accent/30 bg-accent-soft px-4 py-3 text-sm text-foreground"
         >
           Prefilled from your selected carousel angle.
         </p>
       )}
       <div role="alert" aria-live="assertive">
         {error && (
-          <p className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</p>
+          <p className="rounded-lg border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-text">{error}</p>
         )}
       </div>
 
@@ -430,61 +430,61 @@ export default function CarouselFlow({
         <div className="flex flex-col gap-6 lg:col-span-7">
           <section aria-labelledby="sw" className={cardPanel}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 id="sw" className="text-base font-semibold text-[#E2E8F0]">
+              <h2 id="sw" className="text-base font-semibold text-foreground">
                 1. Switches and look
               </h2>
-              <span className="text-xs text-[#94A3B8]">Saved defaults</span>
+              <span className="text-xs text-muted">Saved defaults</span>
             </div>
 
             {loaded && !render && (
-              <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-950/40 px-3 py-2.5 text-sm text-amber-200">
+              <p className="mt-3 rounded-lg border border-warning-border bg-warning-bg px-3 py-2.5 text-sm text-warning-text">
                 Rendering is off. Turn it on to make slide images.
               </p>
             )}
 
             <div className="mt-4 flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] hover:border-[#334155]">
+                <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground hover:border-accent/60">
                   <input
                     type="checkbox"
                     checked={render}
                     onChange={(e) => setRender(e.target.checked)}
-                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                    className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   />
                   Carousel rendering on
                 </label>
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] hover:border-[#334155]">
+                <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground hover:border-accent/60">
                   <input
                     type="checkbox"
                     checked={icons}
                     onChange={(e) => setIcons(e.target.checked)}
-                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                    className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   />
                   Icons on
                 </label>
-                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] hover:border-[#334155]">
+                <label className="flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground hover:border-accent/60">
                   <input
                     type="checkbox"
                     checked={logoOn}
                     onChange={(e) => setLogoOn(e.target.checked)}
-                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                    className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                   />
                   Logo on
                 </label>
               </div>
 
               <fieldset className="min-w-0">
-                <legend className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Theme</legend>
+                <legend className="text-xs font-medium uppercase tracking-wider text-muted">Theme</legend>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {THEMES.map((t) => {
                     const active = theme === t.id;
                     return (
                       <label
                         key={t.id}
-                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                        className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
                           active
-                            ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
-                            : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+                            ? "border-accent bg-accent-soft text-foreground"
+                            : "border-border-strong bg-background text-muted hover:border-accent/60 hover:text-foreground"
                         }`}
                       >
                         <input
@@ -493,9 +493,9 @@ export default function CarouselFlow({
                           value={t.id}
                           checked={active}
                           onChange={() => setTheme(t.id)}
-                          className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                          className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
                         />
-                        <span aria-hidden="true" className="flex overflow-hidden rounded border border-[#334155]">
+                        <span aria-hidden="true" className="flex overflow-hidden rounded border border-border-strong">
                           {t.swatch.map((c) => (
                             <span key={c} className="inline-block h-3.5 w-3.5" style={{ background: c }} />
                           ))}
@@ -517,7 +517,7 @@ export default function CarouselFlow({
                 <button type="button" onClick={saveSwitches} disabled={busy !== "" || !loaded} className={btn}>
                   {busy === "save" ? "Saving..." : "Save these choices"}
                 </button>
-                <p role="status" className="text-sm text-[#10B981]">
+                <p role="status" className="text-sm text-success-text">
                   {saveMsg}
                 </p>
               </div>
@@ -525,19 +525,19 @@ export default function CarouselFlow({
           </section>
 
           <section aria-labelledby="dk" className={cardPanel}>
-            <h2 id="dk" className="text-base font-semibold text-[#E2E8F0]">
+            <h2 id="dk" className="text-base font-semibold text-foreground">
               2. Make the slides
             </h2>
             <form onSubmit={makeSlides} className="mt-4 flex flex-col gap-3">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="c-date" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                  <label htmlFor="c-date" className="mb-1 block text-xs font-medium text-muted">
                     Date
                   </label>
                   <input id="c-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="c-topic" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                  <label htmlFor="c-topic" className="mb-1 block text-xs font-medium text-muted">
                     Topic
                   </label>
                   <input
@@ -552,7 +552,7 @@ export default function CarouselFlow({
               </div>
 
               <div>
-                <label htmlFor="c-angle" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                <label htmlFor="c-angle" className="mb-1 block text-xs font-medium text-muted">
                   Angle title
                 </label>
                 <input
@@ -568,7 +568,7 @@ export default function CarouselFlow({
               <Radios legend="Channel" name="channel" options={CHANNELS} value={channel} onChange={setChannel} />
 
               <fieldset className="min-w-0 pt-1">
-                <legend className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">
+                <legend className="text-xs font-medium uppercase tracking-wider text-muted">
                   Colour overrides (optional, like #1a2b3c)
                 </legend>
                 <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -576,13 +576,13 @@ export default function CarouselFlow({
                     const invalid = colors[k] !== "" && !HEX.test(colors[k]);
                     return (
                       <div key={k}>
-                        <label htmlFor={`c-${k}`} className="mb-1 block text-xs text-[#94A3B8]">
+                        <label htmlFor={`c-${k}`} className="mb-1 block text-xs text-muted">
                           {label}
                         </label>
                         <div className="flex items-center gap-2">
                           <span
                             aria-hidden="true"
-                            className="h-8 w-8 shrink-0 rounded-md border border-[#1E293B]"
+                            className="h-9 w-9 shrink-0 rounded-md border border-border-strong"
                             style={{ backgroundColor: HEX.test(colors[k]) ? colors[k] : previewColors[k] }}
                           />
                           <input
@@ -597,7 +597,7 @@ export default function CarouselFlow({
                           />
                         </div>
                         {invalid && (
-                          <p id={`c-${k}-err`} className="mt-1 text-xs text-red-400">
+                          <p id={`c-${k}-err`} className="mt-1 text-xs text-danger-text">
                             Use six characters after the #, like #1a2b3c.
                           </p>
                         )}
@@ -618,17 +618,17 @@ export default function CarouselFlow({
               </div>
             </form>
 
-            <p role="status" className="mt-3 text-sm text-[#94A3B8]">
+            <p role="status" className="mt-3 text-sm text-muted">
               {deckNote}
             </p>
 
             {slides.length > 0 && (
-              <div className="mt-4 border-t border-[#1E293B] pt-4">
+              <div className="mt-4 border-t border-border pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs text-[#94A3B8]">
-                    Saved on this computer: <span className="font-mono text-[#E2E8F0]">content/{deckPath}</span>
+                  <p className="text-xs text-muted">
+                    Saved on this computer: <span className="font-mono text-foreground">content/{deckPath}</span>
                   </p>
-                  <span className="text-xs text-[#10B981]">{slides.length} slides ready</span>
+                  <span className="text-xs text-success-text">{slides.length} slides ready</span>
                 </div>
                 <ol className="mt-3 flex flex-col gap-2.5">
                   {slides.map((s, i) => {
@@ -640,22 +640,22 @@ export default function CarouselFlow({
                           onClick={() => setActiveSlideIdx(i)}
                           className={`w-full rounded-lg border p-3 text-left transition-colors ${focusRing} ${
                             selected
-                              ? "border-[#6366F1] bg-[#6366F1]/10"
-                              : "border-[#1E293B] bg-[#0B0F17] hover:border-[#334155]"
+                              ? "border-accent bg-accent-soft"
+                              : "border-border-strong bg-background hover:border-accent/60"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <p className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">
+                            <p className="text-xs font-medium uppercase tracking-wider text-muted">
                               Slide {i + 1} ({s.type})
                             </p>
                             {selected && (
-                              <span className="rounded bg-[#6366F1]/20 px-1.5 py-0.5 text-[11px] font-medium text-[#818CF8]">
+                              <span className="rounded bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent-text">
                                 Previewing
                               </span>
                             )}
                           </div>
-                          <p className="mt-1 font-medium text-[#E2E8F0]">{s.title}</p>
-                          {s.body && <p className="mt-1 whitespace-pre-line text-sm text-[#94A3B8]">{s.body}</p>}
+                          <p className="mt-1 font-medium text-foreground">{s.title}</p>
+                          {s.body && <p className="mt-1 whitespace-pre-line text-sm text-muted">{s.body}</p>}
                         </button>
                       </li>
                     );
@@ -666,10 +666,10 @@ export default function CarouselFlow({
           </section>
 
           <section aria-labelledby="rd" className={cardPanel}>
-            <h2 id="rd" className="text-base font-semibold text-[#E2E8F0]">
+            <h2 id="rd" className="text-base font-semibold text-foreground">
               3. Render images
             </h2>
-            <p className="mt-1 text-sm text-[#94A3B8]">Uses the saved deck for the date and channel above.</p>
+            <p className="mt-1 text-sm text-muted">Uses the saved deck for the date and channel above.</p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <button type="button" onClick={renderImages} disabled={busy !== ""} className={btn}>
                 {busy === "render" ? "Rendering..." : "Render images"}
@@ -683,7 +683,7 @@ export default function CarouselFlow({
                   value={exportFormat}
                   onChange={(e) => setExportFormat(e.target.value as "zip" | "json")}
                   disabled={busy !== ""}
-                  className={`rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] ${focusRing}`}
+                  className={`min-h-[38px] rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground ${focusRing}`}
                 >
                   <option value="zip">ZIP (PNGs + PDF + alt.txt)</option>
                   <option value="json">JSON metadata</option>
@@ -693,26 +693,26 @@ export default function CarouselFlow({
                 </button>
               </div>
             </div>
-            <p role="status" className="mt-3 text-sm text-[#94A3B8]">
+            <p role="status" className="mt-3 text-sm text-muted">
               {renderNote}
             </p>
             {exportError && (
               <p
                 role="alert"
-                className="mt-2 rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-200"
+                className="mt-2 rounded-lg border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-text"
               >
                 {exportError}
               </p>
             )}
             {exportNote && (
-              <p role="status" className="mt-2 text-sm text-[#10B981]">
+              <p role="status" className="mt-2 text-sm text-success-text">
                 {exportNote}
               </p>
             )}
             {exportedDeck && (
-              <div className="mt-3 rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-sm">
-                <p className="font-medium text-[#E2E8F0]">Deck export summary</p>
-                <ul className="mt-1 list-disc pl-5 text-[#94A3B8]">
+              <div className="mt-3 rounded-lg border border-border bg-background p-3 text-sm">
+                <p className="font-medium text-foreground">Deck export summary</p>
+                <ul className="mt-1 list-disc pl-5 text-muted">
                   {exportedDeck.deckPath && <li>Deck JSON: content/{exportedDeck.deckPath}</li>}
                   <li>PNG slides: {exportedDeck.pngs.length}</li>
                   <li>PDF: {exportedDeck.pdf ? `content/${exportedDeck.pdf}` : "None"}</li>
@@ -721,19 +721,19 @@ export default function CarouselFlow({
                   </li>
                 </ul>
                 {exportedDeck.altText && (
-                  <pre className="mt-2 whitespace-pre-wrap break-words rounded-md border border-[#1E293B] bg-[#131A26] p-2.5 text-xs text-[#E2E8F0]">
+                  <pre className="mt-2 whitespace-pre-wrap break-words rounded-md border border-border bg-surface p-2.5 text-xs text-foreground">
                     {exportedDeck.altText}
                   </pre>
                 )}
               </div>
             )}
             {files.length > 0 && (
-              <div className="mt-3 rounded-lg border border-[#10B981]/30 bg-[#10B981]/5 p-3">
-                <p className="text-sm text-[#94A3B8]">
+              <div className="mt-3 rounded-lg border border-success-border bg-success-bg p-3">
+                <p className="text-sm text-muted">
                   The images are saved on this computer, in the folder shown below. The browser cannot open them from
                   here, so open that folder in File Explorer.
                 </p>
-                <ul className="mt-2 list-disc break-all pl-5 font-mono text-xs text-[#10B981]">
+                <ul className="mt-2 list-disc break-all pl-5 font-mono text-xs text-success-text">
                   {files.map((f) => (
                     <li key={f}>content/{f}</li>
                   ))}
@@ -744,13 +744,13 @@ export default function CarouselFlow({
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
             <section aria-labelledby="ic" className={cardPanel}>
-              <h2 id="ic" className="text-base font-semibold text-[#E2E8F0]">
+              <h2 id="ic" className="text-base font-semibold text-foreground">
                 4. Icon finder
               </h2>
-              <p className="mt-1 text-xs text-[#94A3B8]">Shows icon names only. Use the name in a slide.</p>
+              <p className="mt-1 text-xs text-muted">Shows icon names only. Use the name in a slide.</p>
               <form onSubmit={searchIcons} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex-1">
-                  <label htmlFor="i-q" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                  <label htmlFor="i-q" className="mb-1 block text-xs font-medium text-muted">
                     Search icons
                   </label>
                   <input id="i-q" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} className={input} />
@@ -759,7 +759,7 @@ export default function CarouselFlow({
                   Search
                 </button>
               </form>
-              <p role="status" className="mt-2 text-xs text-[#94A3B8]">
+              <p role="status" className="mt-2 text-xs text-muted">
                 {iconNote}
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -772,19 +772,19 @@ export default function CarouselFlow({
             </section>
 
             <section aria-labelledby="lg" className={cardPanel}>
-              <h2 id="lg" className="text-base font-semibold text-[#E2E8F0]">
+              <h2 id="lg" className="text-base font-semibold text-foreground">
                 5. Logo
               </h2>
-              <p className="mt-2 text-sm text-[#E2E8F0]">
+              <p className="mt-2 text-sm text-foreground">
                 {logo.present ? (
-                  <span className="inline-flex items-center gap-1.5 text-[#10B981]">
+                  <span className="inline-flex items-center gap-1.5 text-success-text">
                     A {String(logo.kind).toUpperCase()} logo is in place.
                   </span>
                 ) : (
-                  <span className="text-[#94A3B8]">No logo yet.</span>
+                  <span className="text-muted">No logo yet.</span>
                 )}
               </p>
-              <label htmlFor="l-file" className="mt-3 block text-xs font-medium text-[#94A3B8]">
+              <label htmlFor="l-file" className="mt-3 block text-xs font-medium text-muted">
                 Choose a PNG or SVG file (up to 2 MB)
               </label>
               <input
@@ -793,10 +793,10 @@ export default function CarouselFlow({
                 accept=".png,.svg"
                 onChange={uploadLogo}
                 disabled={busy !== ""}
-                className={`mt-1.5 block w-full text-xs text-[#94A3B8] file:mr-3 file:rounded-md file:border file:border-[#1E293B] file:bg-[#0B0F17] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#E2E8F0] hover:file:bg-[#1E293B] ${focusRing}`}
+                className={`mt-1.5 block w-full text-xs text-muted file:mr-3 file:min-h-[34px] file:rounded-md file:border file:border-border-strong file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface-elevated ${focusRing}`}
               />
-              <p className="mt-2 text-xs text-[#94A3B8]">Uploading a new logo replaces the old one.</p>
-              <p role="status" className="mt-2 text-xs text-[#E2E8F0]">
+              <p className="mt-2 text-xs text-muted">Uploading a new logo replaces the old one.</p>
+              <p role="status" className="mt-2 text-xs text-foreground">
                 {logoMsg}
               </p>
             </section>
@@ -808,14 +808,14 @@ export default function CarouselFlow({
           <div className={cardPanel}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-semibold text-[#E2E8F0]">Live 4:5 Slide Preview</h2>
-                <p className="text-xs text-[#94A3B8]">Updates in real time from your theme &amp; styling controls</p>
+                <h2 className="text-base font-semibold text-foreground">Live 4:5 Slide Preview</h2>
+                <p className="text-xs text-muted">Updates in real time from your theme &amp; styling controls</p>
               </div>
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                   isSample
-                    ? "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"
-                    : "border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]"
+                    ? "border-border bg-background text-muted"
+                    : "border-success-border bg-success-bg text-success-text"
                 }`}
               >
                 {isSample ? "Sample preview" : "Generated deck"}
@@ -823,7 +823,7 @@ export default function CarouselFlow({
             </div>
 
             {/* 4:5 Editorial Stage */}
-            <div className="mt-4 flex items-center justify-center rounded-xl border border-[#1E293B] bg-[#0B0F17] p-4 sm:p-6">
+            <div className="mt-4 flex items-center justify-center rounded-xl border border-border bg-background p-4 sm:p-6">
               <div
                 className={`flex aspect-[4/5] w-full max-w-[340px] flex-col justify-between transition-all duration-200 ${radiusClass} ${paddingClass}`}
                 style={cardStyleObj}
@@ -904,7 +904,7 @@ export default function CarouselFlow({
               >
                 Prev slide
               </button>
-              <span className="font-mono text-xs text-[#94A3B8]">
+              <span className="font-mono text-xs text-muted">
                 Slide {safeSlideIdx + 1} of {displaySlides.length}
               </span>
               <button
@@ -919,22 +919,22 @@ export default function CarouselFlow({
             </div>
 
             {/* Active style tokens readout */}
-            <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-[#1E293B] pt-4 text-xs sm:grid-cols-4">
-              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
-                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Theme</dt>
-                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{theme}</dd>
+            <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4 text-xs sm:grid-cols-4">
+              <div className="rounded-md bg-background px-2.5 py-2">
+                <dt className="text-xs uppercase tracking-wider text-muted">Theme</dt>
+                <dd className="mt-0.5 truncate font-medium text-foreground">{theme}</dd>
               </div>
-              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
-                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Corners</dt>
-                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{corner}</dd>
+              <div className="rounded-md bg-background px-2.5 py-2">
+                <dt className="text-xs uppercase tracking-wider text-muted">Corners</dt>
+                <dd className="mt-0.5 truncate font-medium text-foreground">{corner}</dd>
               </div>
-              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
-                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Card</dt>
-                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{card}</dd>
+              <div className="rounded-md bg-background px-2.5 py-2">
+                <dt className="text-xs uppercase tracking-wider text-muted">Card</dt>
+                <dd className="mt-0.5 truncate font-medium text-foreground">{card}</dd>
               </div>
-              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
-                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Padding</dt>
-                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{padding}</dd>
+              <div className="rounded-md bg-background px-2.5 py-2">
+                <dt className="text-xs uppercase tracking-wider text-muted">Padding</dt>
+                <dd className="mt-0.5 truncate font-medium text-foreground">{padding}</dd>
               </div>
             </dl>
           </div>
