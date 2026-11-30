@@ -35,12 +35,14 @@ async function postJson(
   }
 }
 
-export default function DailyFlow() {
+export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string }) {
   const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
+  const [humaniseOn, setHumaniseOn] = useState<boolean | null>(null);
   const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
+  const [savingFeature, setSavingFeature] = useState<"" | "trend_mode" | "humanise" | "length">("");
   const [perfInsights, setPerfInsights] = useState<PerfInsights | null>(null);
 
-  const [topic, setTopic] = useState("");
+  const [topic, setTopic] = useState(initialTopic);
   const [date, setDate] = useState("");
   const [usedTopic, setUsedTopic] = useState("");
   const [ideasPath, setIdeasPath] = useState("");
@@ -61,6 +63,7 @@ export default function DailyFlow() {
         const typed = rows as FeatureRow[];
         const get = (k: string) => typed.find((r) => r.key === k)?.currentValue;
         setTrendModeOn(get("trend_mode") === true);
+        setHumaniseOn(get("humanise") === true);
         const len = get("length");
         if (len === "short" || len === "medium" || len === "long") {
           setDefaultLength(len);
@@ -87,6 +90,55 @@ export default function DailyFlow() {
       cancelled = true;
     };
   }, []);
+
+  async function patchFeature(
+    key: "trend_mode" | "humanise" | "length",
+    patch: Record<string, unknown>,
+    rollback: () => void,
+  ) {
+    setError("");
+    setSavingFeature(key);
+    try {
+      const res = await fetch("/api/features", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        rollback();
+        setError(typeof data.error === "string" ? data.error : "Could not save workspace setting.");
+      }
+    } catch {
+      rollback();
+      setError("Could not reach the app. Is it still running?");
+    } finally {
+      setSavingFeature("");
+    }
+  }
+
+  function handleToggleTrendMode() {
+    if (savingFeature !== "") return;
+    const prev = trendModeOn;
+    const next = !(trendModeOn === true);
+    setTrendModeOn(next);
+    void patchFeature("trend_mode", { trend_mode: next }, () => setTrendModeOn(prev));
+  }
+
+  function handleToggleHumanise() {
+    if (savingFeature !== "") return;
+    const prev = humaniseOn;
+    const next = !(humaniseOn === true);
+    setHumaniseOn(next);
+    void patchFeature("humanise", { humanise: next }, () => setHumaniseOn(prev));
+  }
+
+  function handleLengthChange(next: PostLength) {
+    if (savingFeature !== "") return;
+    const prev = defaultLength;
+    setDefaultLength(next);
+    void patchFeature("length", { length: next }, () => setDefaultLength(prev));
+  }
 
   async function getAngles(e: React.FormEvent) {
     e.preventDefault();
@@ -152,54 +204,92 @@ export default function DailyFlow() {
     setResults(normalized);
   }
 
+  const activeStage = results.length > 0 ? 3 : angles.length > 0 ? 2 : 1;
+
+  function jumpToSection(id: string) {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  const pipelineSteps = [
+    { num: 1, label: "1. Topic", targetId: "step1", enabled: true },
+    { num: 2, label: "2. Pick Angle", targetId: "step2", enabled: angles.length > 0 },
+    { num: 3, label: "3. 3-Channel Drafts", targetId: "step3", enabled: results.length > 0 },
+  ] as const;
+
   return (
-    <div className="mt-4 flex flex-col gap-10">
-      {trendModeOn === false && (
-        <p className="text-sm text-neutral-500">
-          Trend mode is off. Angles come from your topic only, not from live trends.
-        </p>
-      )}
-      {trendModeOn === true && (
-        <p className="text-sm text-neutral-600">
-          Trend mode is on.
-        </p>
-      )}
+    <div className="mt-6 flex flex-col gap-8">
+      {/* 3-step pipeline header */}
+      <nav
+        aria-label="Daily pipeline"
+        className="flex flex-wrap items-center gap-2 rounded-xl border border-[#1E293B] bg-[#131A26] px-4 py-3"
+      >
+        {pipelineSteps.map((step, index) => {
+          const isActive = activeStage === step.num;
+          const isCompleted = activeStage > step.num;
+          return (
+            <div key={step.num} className="flex items-center gap-2">
+              {index > 0 && (
+                <span aria-hidden="true" className="text-xs text-[#64748B]">
+                  →
+                </span>
+              )}
+              <button
+                type="button"
+                disabled={!step.enabled}
+                onClick={() => jumpToSection(step.targetId)}
+                aria-current={isActive ? "step" : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] ${
+                  isActive
+                    ? "border-[#6366F1]/60 bg-[#6366F1]/15 text-[#E2E8F0]"
+                    : isCompleted
+                      ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#34D399] hover:bg-[#10B981]/15"
+                      : step.enabled
+                        ? "border-[#1E293B] bg-[#0B0F17] text-[#E2E8F0] hover:border-[#6366F1]/50"
+                        : "cursor-not-allowed border-transparent bg-transparent text-[#64748B]"
+                }`}
+              >
+                {step.label}
+              </button>
+            </div>
+          );
+        })}
+      </nav>
 
       {perfInsights && (
         <section
           aria-labelledby="whats-working"
-          className="rounded-md border border-neutral-200 bg-neutral-50 p-4"
+          className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="whats-working" className="text-sm font-semibold text-neutral-900">
+            <h2 id="whats-working" className="text-sm font-semibold text-[#E2E8F0]">
               What&apos;s Working
             </h2>
-            <span className="text-xs text-neutral-500">
+            <span className="text-xs text-[#94A3B8]">
               Based on {perfInsights.loggedCount} logged posts
             </span>
           </div>
-          <ul className="mt-2.5 flex flex-col gap-2">
+          <ul className="mt-3 flex flex-col gap-2">
             {perfInsights.ranked.slice(0, 5).map((item, idx) => (
               <li
                 key={`${item.topic}-${item.format}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-neutral-200 bg-white px-3 py-2 text-sm"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#1E293B] bg-[#0B0F17]/70 px-3.5 py-2.5 text-sm"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-neutral-900">{item.topic}</span>
-                    <span className="rounded-full border bg-neutral-50 px-2 py-0.5 text-xs text-neutral-700">
+                    <span className="font-medium text-[#E2E8F0]">{item.topic}</span>
+                    <span className="rounded-full border border-[#1E293B] bg-[#131A26] px-2.5 py-0.5 text-xs text-[#94A3B8]">
                       {item.format}
                     </span>
                   </div>
                   {item.reason && (
-                    <p className="mt-0.5 text-xs text-neutral-600">{item.reason}</p>
+                    <p className="mt-0.5 text-xs text-[#94A3B8]">{item.reason}</p>
                   )}
                 </div>
                 {item.topic && (
                   <button
                     type="button"
                     onClick={() => setTopic(item.topic.slice(0, 300))}
-                    className="rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-neutral-100"
+                    className="rounded-lg border border-[#1E293B] bg-[#131A26] px-2.5 py-1 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                   >
                     Use topic
                   </button>
@@ -210,28 +300,113 @@ export default function DailyFlow() {
         </section>
       )}
 
-      <section aria-labelledby="step1">
-        <h2 id="step1" className="text-lg font-semibold">
-          Step 1. Your topic
-        </h2>
-        <form onSubmit={getAngles} className="mt-3 flex flex-col gap-3">
-          <label htmlFor="topic" className="text-sm font-medium">
-            What do you want to post about?
-          </label>
-          <textarea
-            id="topic"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            maxLength={300}
-            rows={3}
-            className="w-full rounded-md border p-3 text-base"
-          />
-          <p className="text-xs text-neutral-500">{topic.length} of 300 characters</p>
-          <div>
+      <section
+        aria-labelledby="step1"
+        className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="step1" className="text-lg font-semibold text-[#E2E8F0]">
+            Step 1. Your topic
+          </h2>
+          {trendModeOn === false && (
+            <span className="text-xs text-[#94A3B8]">
+              Trend mode off — angles come from your topic only
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={getAngles} className="mt-4 flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="topic" className="text-sm font-medium text-[#E2E8F0]">
+              What do you want to post about?
+            </label>
+            <textarea
+              id="topic"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+              maxLength={300}
+              rows={3}
+              placeholder="e.g. Why most onboarding checklists fail in week two..."
+              className="w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-base text-[#E2E8F0] placeholder:text-[#64748B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+            />
+            <p className="text-xs text-[#94A3B8]">{topic.length} of 300 characters</p>
+          </div>
+
+          {/* Inline workspace controls + Submit */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#1E293B] pt-4">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  id="ws-trend-mode"
+                  aria-checked={trendModeOn === true}
+                  disabled={savingFeature !== "" || trendModeOn === null}
+                  onClick={handleToggleTrendMode}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:cursor-not-allowed disabled:opacity-50 ${
+                    trendModeOn === true
+                      ? "border-[#6366F1] bg-[#6366F1]"
+                      : "border-[#334155] bg-[#0B0F17]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                      trendModeOn === true ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+                <label htmlFor="ws-trend-mode" className="cursor-pointer text-xs font-medium text-[#E2E8F0]">
+                  Trend mode
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  id="ws-humanise"
+                  aria-checked={humaniseOn === true}
+                  disabled={savingFeature !== "" || humaniseOn === null}
+                  onClick={handleToggleHumanise}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:cursor-not-allowed disabled:opacity-50 ${
+                    humaniseOn === true
+                      ? "border-[#6366F1] bg-[#6366F1]"
+                      : "border-[#334155] bg-[#0B0F17]"
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                      humaniseOn === true ? "translate-x-4" : "translate-x-0.5"
+                    }`}
+                  />
+                </button>
+                <label htmlFor="ws-humanise" className="cursor-pointer text-xs font-medium text-[#E2E8F0]">
+                  Humanise
+                </label>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <label htmlFor="ws-length" className="text-xs font-medium text-[#94A3B8]">
+                  Length
+                </label>
+                <select
+                  id="ws-length"
+                  value={defaultLength}
+                  disabled={savingFeature !== ""}
+                  onChange={(e) => handleLengthChange(e.target.value as PostLength)}
+                  className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1 text-xs font-medium text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                >
+                  <option value="short">Short</option>
+                  <option value="medium">Medium</option>
+                  <option value="long">Long</option>
+                </select>
+              </div>
+            </div>
+
             <button
               type="submit"
               disabled={busy !== "" || topic.trim() === ""}
-              className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
             >
               {busy === "angles" ? "Getting angles..." : "Get angles"}
             </button>
@@ -240,46 +415,55 @@ export default function DailyFlow() {
       </section>
 
       <div role="alert" aria-live="assertive">
-        {error && <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {error && (
+          <p className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-3 text-sm text-[#FCA5A5]">
+            {error}
+          </p>
+        )}
       </div>
 
       {angles.length > 0 && (
         <section aria-labelledby="step2">
-          <h2 id="step2" className="text-lg font-semibold">
+          <h2 id="step2" className="text-lg font-semibold text-[#E2E8F0]">
             Step 2. Pick an angle
           </h2>
           <ul className="mt-3 flex flex-col gap-4">
             {angles.map((a) => {
               const isCarousel = a.format === "carousel";
               return (
-                <li key={a.title} className="rounded-md border p-4">
+                <li
+                  key={a.title}
+                  className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-medium">{a.title}</h3>
+                    <h3 className="font-medium text-[#E2E8F0]">{a.title}</h3>
                     <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
                         isCarousel
-                          ? "border border-neutral-900 bg-neutral-900 text-white"
-                          : "border bg-neutral-50 text-neutral-700"
+                          ? "border-[#6366F1]/50 bg-[#6366F1]/15 text-[#A5B4FC]"
+                          : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"
                       }`}
                     >
                       {a.format}
                     </span>
                   </div>
                   {a.why_it_could_travel && (
-                    <p className="mt-1.5 text-sm text-neutral-600">{a.why_it_could_travel}</p>
+                    <p className="mt-1.5 text-sm text-[#94A3B8]">{a.why_it_could_travel}</p>
                   )}
-                  <p className="mt-2 text-sm font-medium text-neutral-700">Opening lines to try</p>
-                  <ol className="mt-1 list-decimal pl-5 text-sm text-neutral-700">
+                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-[#94A3B8]">
+                    Opening lines to try
+                  </p>
+                  <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm text-[#E2E8F0]">
                     {a.hooks.map((h) => (
                       <li key={h}>{h}</li>
                     ))}
                   </ol>
-                  <div className="mt-3">
+                  <div className="mt-4">
                     {isCarousel ? (
                       <Link
                         href={buildCarouselHref({ date, topic: usedTopic, angle: a.title })}
                         onClick={() => recordCarouselPick(a)}
-                        className="inline-flex items-center rounded-md bg-neutral-900 px-3 py-2 text-sm font-medium text-white hover:bg-neutral-800"
+                        className="inline-flex items-center rounded-lg bg-[#6366F1] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                       >
                         Open in Carousel Studio
                       </Link>
@@ -288,7 +472,7 @@ export default function DailyFlow() {
                         type="button"
                         onClick={() => draft(a)}
                         disabled={busy !== ""}
-                        className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
+                        className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3.5 py-2 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
                       >
                         {busy === "draft" && picked === a.title ? "Drafting..." : "Draft this angle"}
                       </button>
@@ -303,10 +487,12 @@ export default function DailyFlow() {
 
       {results.length > 0 && (
         <section aria-labelledby="step3">
-          <h2 id="step3" className="text-lg font-semibold">
+          <h2 id="step3" className="text-lg font-semibold text-[#E2E8F0]">
             Step 3. Your drafts
           </h2>
-          <p className="mt-1 text-sm text-neutral-600">Saved on this computer. Nothing is posted anywhere.</p>
+          <p className="mt-1 text-sm text-[#94A3B8]">
+            Saved on this computer. Nothing is posted anywhere.
+          </p>
           <ul className="mt-3 flex flex-col gap-4">
             {results.map((r) => (
               <ResultCard

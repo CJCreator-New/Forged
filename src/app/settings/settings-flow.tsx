@@ -281,6 +281,9 @@ function errMessage(data: unknown, fallback: string): string {
   return fallback;
 }
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#131A26]";
+
 export default function SettingsFlow() {
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -457,103 +460,121 @@ export default function SettingsFlow() {
     ...Object.keys(settings.models).filter((t) => !TASK_ORDER.includes(t)),
   ];
 
-  const btnPrimary = "rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50";
-  const btnSecondary = "rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50";
+  const cardSurface = "rounded-xl border border-[#1E293B] bg-[#131A26] p-4";
+  const inputSurface = `mt-1 w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-1.5 text-sm text-[#E2E8F0] ${focusRing}`;
+  const btnPrimary = `rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5558E6] disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+  const btnSecondary = `rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3.5 py-2 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#334155] hover:bg-[#1E293B]/60 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
+    <div className="mt-6 flex flex-col gap-8">
       <div role="alert" aria-live="assertive">
-        {error && <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {error && (
+          <p className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</p>
+        )}
       </div>
 
       {!loaded && (
-        <p role="status" className="text-sm text-neutral-600">
+        <p role="status" className="text-sm text-[#94A3B8]">
           Loading settings...
         </p>
       )}
 
-      <form onSubmit={handleSave} className="flex flex-col gap-8">
+      <form onSubmit={handleSave} className="flex flex-col gap-6">
         <section aria-labelledby="switches-heading" className="flex flex-col gap-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="switches-heading" className="text-lg font-semibold">
+            <h2 id="switches-heading" className="text-lg font-semibold text-[#E2E8F0]">
               1. Feature switches
             </h2>
-            <span className="text-xs text-neutral-500">Saved in config/features.json</span>
+            <span className="font-mono text-xs text-[#94A3B8]">Saved in config/features.json</span>
           </div>
 
           <div className="flex flex-col gap-3">
             {BOOLEAN_SWITCHES.map(({ key, label, description }) => (
-              <div key={key} className="rounded-md border p-3">
+              <div key={key} className={cardSurface}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-center gap-2 text-sm font-medium">
+                  <label className="flex cursor-pointer items-center gap-2.5 text-sm font-medium text-[#E2E8F0]">
                     <input
                       type="checkbox"
                       checked={form[key]}
                       disabled={!loaded || busy}
                       onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
+                      className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                     />
                     {label}
                   </label>
-                  <span className="text-xs text-neutral-500">
-                    Default: <span className="font-mono">{formatBool(defaults[key])}</span> · Current:{" "}
-                    <span className="font-mono">{formatBool(saved[key])}</span>
+                  <span className="text-xs text-[#94A3B8]">
+                    Default: <span className="font-mono text-[#E2E8F0]">{formatBool(defaults[key])}</span> · Current:{" "}
+                    <span className={`font-mono ${saved[key] ? "text-[#10B981]" : "text-[#E2E8F0]"}`}>
+                      {formatBool(saved[key])}
+                    </span>
                   </span>
                 </div>
-                <p className="mt-1 pl-5 text-xs text-neutral-600">{description}</p>
+                <p className="mt-1.5 pl-6 text-xs text-[#94A3B8]">{description}</p>
               </div>
             ))}
           </div>
 
-          <fieldset className="rounded-md border p-3">
+          <fieldset className={cardSurface}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium">Theme (theme)</legend>
-              <span className="text-xs text-neutral-500">
-                Default: <span className="font-mono">{defaults.theme}</span> · Current:{" "}
-                <span className="font-mono">{saved.theme}</span>
+              <legend className="px-1 text-sm font-medium text-[#E2E8F0]">Theme (theme)</legend>
+              <span className="text-xs text-[#94A3B8]">
+                Default: <span className="font-mono text-[#E2E8F0]">{defaults.theme}</span> · Current:{" "}
+                <span className="font-mono text-[#818CF8]">{saved.theme}</span>
               </span>
             </div>
-            <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
-              {THEMES.map((t) => (
-                <label key={t.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="theme"
-                    value={t.id}
-                    checked={form.theme === t.id}
-                    disabled={!loaded || busy}
-                    onChange={() => setForm({ ...form, theme: t.id })}
-                  />
-                  <span aria-hidden="true" className="flex">
-                    {t.swatch.map((c) => (
-                      <span key={c} className="inline-block h-4 w-4 border" style={{ background: c }} />
-                    ))}
-                  </span>
-                  {t.label}
-                </label>
-              ))}
+            <div className="mt-3 flex flex-wrap gap-2.5">
+              {THEMES.map((t) => {
+                const active = form.theme === t.id;
+                return (
+                  <label
+                    key={t.id}
+                    className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                      active
+                        ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
+                        : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="theme"
+                      value={t.id}
+                      checked={active}
+                      disabled={!loaded || busy}
+                      onChange={() => setForm({ ...form, theme: t.id })}
+                      className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                    />
+                    <span aria-hidden="true" className="flex overflow-hidden rounded border border-[#334155]">
+                      {t.swatch.map((c) => (
+                        <span key={c} className="inline-block h-3.5 w-3.5" style={{ background: c }} />
+                      ))}
+                    </span>
+                    {t.label}
+                  </label>
+                );
+              })}
             </div>
           </fieldset>
 
-          <fieldset className="rounded-md border p-3">
+          <fieldset className={cardSurface}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium">Carousel styling (styling)</legend>
-              <span className="text-xs text-neutral-500">
+              <legend className="px-1 text-sm font-medium text-[#E2E8F0]">Carousel styling (styling)</legend>
+              <span className="text-xs text-[#94A3B8]">
                 Default:{" "}
-                <span className="font-mono">
+                <span className="font-mono text-[#E2E8F0]">
                   {defaults.styling.corner}/{defaults.styling.card}/{defaults.styling.padding}
                 </span>{" "}
                 · Current:{" "}
-                <span className="font-mono">
+                <span className="font-mono text-[#818CF8]">
                   {saved.styling.corner}/{saved.styling.card}/{saved.styling.padding}
                 </span>
               </span>
             </div>
-            <div className="mt-2 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div>
-                <p className="text-xs font-medium text-neutral-700">Corner</p>
-                <div className="mt-1 flex flex-col gap-1">
+            <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3">
+                <p className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Corner</p>
+                <div className="mt-2 flex flex-col gap-1.5">
                   {CORNERS.map((opt) => (
-                    <label key={opt.id} className="flex items-center gap-2 text-sm">
+                    <label key={opt.id} className="flex cursor-pointer items-center gap-2 text-sm text-[#E2E8F0]">
                       <input
                         type="radio"
                         name="styling-corner"
@@ -561,17 +582,18 @@ export default function SettingsFlow() {
                         checked={form.styling.corner === opt.id}
                         disabled={!loaded || busy}
                         onChange={() => setForm({ ...form, styling: { ...form.styling, corner: opt.id } })}
+                        className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                       />
                       {opt.label}
                     </label>
                   ))}
                 </div>
               </div>
-              <div>
-                <p className="text-xs font-medium text-neutral-700">Card</p>
-                <div className="mt-1 flex flex-col gap-1">
+              <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3">
+                <p className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Card</p>
+                <div className="mt-2 flex flex-col gap-1.5">
                   {CARDS.map((opt) => (
-                    <label key={opt.id} className="flex items-center gap-2 text-sm">
+                    <label key={opt.id} className="flex cursor-pointer items-center gap-2 text-sm text-[#E2E8F0]">
                       <input
                         type="radio"
                         name="styling-card"
@@ -579,17 +601,18 @@ export default function SettingsFlow() {
                         checked={form.styling.card === opt.id}
                         disabled={!loaded || busy}
                         onChange={() => setForm({ ...form, styling: { ...form.styling, card: opt.id } })}
+                        className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                       />
                       {opt.label}
                     </label>
                   ))}
                 </div>
               </div>
-              <div>
-                <p className="text-xs font-medium text-neutral-700">Padding</p>
-                <div className="mt-1 flex flex-col gap-1">
+              <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3">
+                <p className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Padding</p>
+                <div className="mt-2 flex flex-col gap-1.5">
                   {PADDINGS.map((opt) => (
-                    <label key={opt.id} className="flex items-center gap-2 text-sm">
+                    <label key={opt.id} className="flex cursor-pointer items-center gap-2 text-sm text-[#E2E8F0]">
                       <input
                         type="radio"
                         name="styling-padding"
@@ -597,6 +620,7 @@ export default function SettingsFlow() {
                         checked={form.styling.padding === opt.id}
                         disabled={!loaded || busy}
                         onChange={() => setForm({ ...form, styling: { ...form.styling, padding: opt.id } })}
+                        className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                       />
                       {opt.label}
                     </label>
@@ -606,46 +630,48 @@ export default function SettingsFlow() {
             </div>
           </fieldset>
 
-          <fieldset className="rounded-md border p-3">
+          <fieldset className={cardSurface}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium">Logo overlay (logo)</legend>
-              <span className="text-xs text-neutral-500">
+              <legend className="px-1 text-sm font-medium text-[#E2E8F0]">Logo overlay (logo)</legend>
+              <span className="text-xs text-[#94A3B8]">
                 Default:{" "}
-                <span className="font-mono">
+                <span className="font-mono text-[#E2E8F0]">
                   {formatBool(defaults.logo.enabled)}, {defaults.logo.corner}, {defaults.logo.size}, opacity{" "}
                   {defaults.logo.opacity}, all_slides {formatBool(defaults.logo.all_slides)}
                 </span>{" "}
                 · Current:{" "}
-                <span className="font-mono">
+                <span className="font-mono text-[#818CF8]">
                   {formatBool(saved.logo.enabled)}, {saved.logo.corner}, {saved.logo.size}, opacity {saved.logo.opacity}
                   , all_slides {formatBool(saved.logo.all_slides)}
                 </span>
               </span>
             </div>
-            <div className="mt-2 flex flex-col gap-4">
+            <div className="mt-3 flex flex-col gap-4">
               <div className="flex flex-wrap gap-6">
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-[#E2E8F0]">
                   <input
                     type="checkbox"
                     checked={form.logo.enabled}
                     disabled={!loaded || busy}
                     onChange={(e) => setForm({ ...form, logo: { ...form.logo, enabled: e.target.checked } })}
+                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                   />
                   Logo enabled
                 </label>
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex cursor-pointer items-center gap-2 text-sm text-[#E2E8F0]">
                   <input
                     type="checkbox"
                     checked={form.logo.all_slides}
                     disabled={!loaded || busy}
                     onChange={(e) => setForm({ ...form, logo: { ...form.logo, all_slides: e.target.checked } })}
+                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                   />
                   Show on all slides
                 </label>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <div>
-                  <label htmlFor="logo-corner" className="block text-xs font-medium text-neutral-700">
+                  <label htmlFor="logo-corner" className="block text-xs font-medium text-[#94A3B8]">
                     Corner
                   </label>
                   <select
@@ -653,7 +679,7 @@ export default function SettingsFlow() {
                     value={form.logo.corner}
                     disabled={!loaded || busy}
                     onChange={(e) => setForm({ ...form, logo: { ...form.logo, corner: e.target.value as LogoCorner } })}
-                    className="mt-1 w-full rounded-md border px-2 py-1.5 text-sm"
+                    className={inputSurface}
                   >
                     {LOGO_CORNERS.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -663,7 +689,7 @@ export default function SettingsFlow() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="logo-size" className="block text-xs font-medium text-neutral-700">
+                  <label htmlFor="logo-size" className="block text-xs font-medium text-[#94A3B8]">
                     Size
                   </label>
                   <select
@@ -671,7 +697,7 @@ export default function SettingsFlow() {
                     value={form.logo.size}
                     disabled={!loaded || busy}
                     onChange={(e) => setForm({ ...form, logo: { ...form.logo, size: e.target.value as LogoSize } })}
-                    className="mt-1 w-full rounded-md border px-2 py-1.5 text-sm"
+                    className={inputSurface}
                   >
                     {LOGO_SIZES.map((opt) => (
                       <option key={opt.id} value={opt.id}>
@@ -681,8 +707,8 @@ export default function SettingsFlow() {
                   </select>
                 </div>
                 <div>
-                  <label htmlFor="logo-opacity" className="block text-xs font-medium text-neutral-700">
-                    Opacity ({form.logo.opacity.toFixed(2)})
+                  <label htmlFor="logo-opacity" className="block text-xs font-medium text-[#94A3B8]">
+                    Opacity (<span className="font-mono text-[#E2E8F0]">{form.logo.opacity.toFixed(2)}</span>)
                   </label>
                   <input
                     id="logo-opacity"
@@ -696,9 +722,9 @@ export default function SettingsFlow() {
                       const nextOpacity = Math.round(Number.parseFloat(e.target.value) * 100) / 100;
                       setForm({ ...form, logo: { ...form.logo, opacity: nextOpacity } });
                     }}
-                    className="mt-2 w-full"
+                    className={`mt-2.5 w-full accent-[#6366F1] ${focusRing}`}
                   />
-                  <div className="flex justify-between text-[11px] text-neutral-500">
+                  <div className="flex justify-between font-mono text-[11px] text-[#94A3B8]">
                     <span>0.60</span>
                     <span>1.00</span>
                   </div>
@@ -708,75 +734,97 @@ export default function SettingsFlow() {
           </fieldset>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <fieldset className="rounded-md border p-3">
+            <fieldset className={cardSurface}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <legend className="px-1 text-sm font-medium">Variants per post (variants)</legend>
-                <span className="text-xs text-neutral-500">
-                  Default: <span className="font-mono">{defaults.variants}</span> · Current:{" "}
-                  <span className="font-mono">{saved.variants}</span>
+                <legend className="px-1 text-sm font-medium text-[#E2E8F0]">Variants per post (variants)</legend>
+                <span className="text-xs text-[#94A3B8]">
+                  Default: <span className="font-mono text-[#E2E8F0]">{defaults.variants}</span> · Current:{" "}
+                  <span className="font-mono text-[#818CF8]">{saved.variants}</span>
                 </span>
               </div>
-              <div className="mt-2 flex flex-wrap gap-4">
-                {VARIANTS_OPTIONS.map((opt) => (
-                  <label key={opt.value} className="flex items-center gap-1.5 text-sm">
-                    <input
-                      type="radio"
-                      name="variants"
-                      value={opt.value}
-                      checked={form.variants === opt.value}
-                      disabled={!loaded || busy}
-                      onChange={() => setForm({ ...form, variants: opt.value })}
-                    />
-                    {opt.label}
-                  </label>
-                ))}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {VARIANTS_OPTIONS.map((opt) => {
+                  const active = form.variants === opt.value;
+                  return (
+                    <label
+                      key={opt.value}
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                        active
+                          ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
+                          : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="variants"
+                        value={opt.value}
+                        checked={active}
+                        disabled={!loaded || busy}
+                        onChange={() => setForm({ ...form, variants: opt.value })}
+                        className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                      />
+                      {opt.label}
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
 
-            <fieldset className="rounded-md border p-3">
+            <fieldset className={cardSurface}>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <legend className="px-1 text-sm font-medium">Default length tier (length)</legend>
-                <span className="text-xs text-neutral-500">
-                  Default: <span className="font-mono">{defaults.length}</span> · Current:{" "}
-                  <span className="font-mono">{saved.length}</span>
+                <legend className="px-1 text-sm font-medium text-[#E2E8F0]">Default length tier (length)</legend>
+                <span className="text-xs text-[#94A3B8]">
+                  Default: <span className="font-mono text-[#E2E8F0]">{defaults.length}</span> · Current:{" "}
+                  <span className="font-mono text-[#818CF8]">{saved.length}</span>
                 </span>
               </div>
-              <div className="mt-2 flex flex-wrap gap-4">
-                {LENGTH_OPTIONS.map((opt) => (
-                  <label key={opt.value} className="flex items-center gap-1.5 text-sm">
-                    <input
-                      type="radio"
-                      name="length"
-                      value={opt.value}
-                      checked={form.length === opt.value}
-                      disabled={!loaded || busy}
-                      onChange={() => setForm({ ...form, length: opt.value })}
-                    />
-                    {opt.label}
-                  </label>
-                ))}
+              <div className="mt-3 flex flex-wrap gap-2">
+                {LENGTH_OPTIONS.map((opt) => {
+                  const active = form.length === opt.value;
+                  return (
+                    <label
+                      key={opt.value}
+                      className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                        active
+                          ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
+                          : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="length"
+                        value={opt.value}
+                        checked={active}
+                        disabled={!loaded || busy}
+                        onChange={() => setForm({ ...form, length: opt.value })}
+                        className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                      />
+                      {opt.label}
+                    </label>
+                  );
+                })}
               </div>
             </fieldset>
           </div>
 
-          <fieldset className="rounded-md border p-3">
+          <fieldset className={cardSurface}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium">Performance loop (performance_loop)</legend>
-              <span className="text-xs text-neutral-500">
+              <legend className="px-1 text-sm font-medium text-[#E2E8F0]">Performance loop (performance_loop)</legend>
+              <span className="text-xs text-[#94A3B8]">
                 Default:{" "}
-                <span className="font-mono">
+                <span className="font-mono text-[#E2E8F0]">
                   {formatBool(defaults.performance_loop.enabled)}, min_posts {defaults.performance_loop.min_posts},
                   min_group {defaults.performance_loop.min_group}
                 </span>{" "}
                 · Current:{" "}
-                <span className="font-mono">
+                <span className="font-mono text-[#818CF8]">
                   {formatBool(saved.performance_loop.enabled)}, min_posts {saved.performance_loop.min_posts}, min_group{" "}
                   {saved.performance_loop.min_group}
                 </span>
               </span>
             </div>
-            <div className="mt-2 flex flex-col gap-3">
-              <label className="flex items-center gap-2 text-sm">
+            <div className="mt-3 flex flex-col gap-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-[#E2E8F0]">
                 <input
                   type="checkbox"
                   checked={form.performance_loop.enabled}
@@ -784,12 +832,13 @@ export default function SettingsFlow() {
                   onChange={(e) =>
                     setForm({ ...form, performance_loop: { ...form.performance_loop, enabled: e.target.checked } })
                   }
+                  className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                 />
                 Performance ranking enabled
               </label>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="perf-min-posts" className="block text-xs font-medium text-neutral-700">
+                  <label htmlFor="perf-min-posts" className="block text-xs font-medium text-[#94A3B8]">
                     Minimum logged posts (min_posts)
                   </label>
                   <input
@@ -800,11 +849,11 @@ export default function SettingsFlow() {
                     value={minPostsInput}
                     disabled={!loaded || busy}
                     onChange={(e) => setMinPostsInput(e.target.value)}
-                    className="mt-1 w-full rounded-md border px-2 py-1.5 text-sm"
+                    className={inputSurface}
                   />
                 </div>
                 <div>
-                  <label htmlFor="perf-min-group" className="block text-xs font-medium text-neutral-700">
+                  <label htmlFor="perf-min-group" className="block text-xs font-medium text-[#94A3B8]">
                     Minimum posts per topic/format group (min_group)
                   </label>
                   <input
@@ -815,21 +864,21 @@ export default function SettingsFlow() {
                     value={minGroupInput}
                     disabled={!loaded || busy}
                     onChange={(e) => setMinGroupInput(e.target.value)}
-                    className="mt-1 w-full rounded-md border px-2 py-1.5 text-sm"
+                    className={inputSurface}
                   />
                 </div>
               </div>
             </div>
           </fieldset>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <button type="submit" disabled={!loaded || busy} className={btnPrimary}>
               {busy ? "Saving..." : "Save settings"}
             </button>
             <button type="button" onClick={handleResetDefaults} disabled={!loaded || busy} className={btnSecondary}>
               Reset to defaults
             </button>
-            <p role="status" className="text-sm text-green-800">
+            <p role="status" className="text-sm text-[#10B981]">
               {status}
             </p>
           </div>
@@ -838,36 +887,36 @@ export default function SettingsFlow() {
 
       <section aria-labelledby="keys-heading" className="flex flex-col gap-3">
         <div>
-          <h2 id="keys-heading" className="text-lg font-semibold">
+          <h2 id="keys-heading" className="text-lg font-semibold text-[#E2E8F0]">
             2. API keys status
           </h2>
-          <p className="mt-1 text-xs text-neutral-600">
-            Read from <span className="font-mono">.env.local</span> on this computer. Only presence (Configured or Not
-            set) is exposed.
+          <p className="mt-1 text-xs text-[#94A3B8]">
+            Read from <span className="font-mono text-[#E2E8F0]">.env.local</span> on this computer. Only presence
+            (Configured or Not set) is exposed.
           </p>
         </div>
-        <div className="overflow-x-auto rounded-md border">
+        <div className="overflow-x-auto rounded-xl border border-[#1E293B] bg-[#131A26]">
           <table className="w-full border-collapse text-sm">
             <thead>
-              <tr className="border-b bg-neutral-50 text-left">
-                <th className="px-3 py-2 font-medium">Environment variable</th>
-                <th className="px-3 py-2 font-medium">Purpose</th>
-                <th className="px-3 py-2 font-medium">Status</th>
+              <tr className="border-b border-[#1E293B] bg-[#0B0F17]/70 text-left text-xs uppercase tracking-wider text-[#94A3B8]">
+                <th className="px-4 py-2.5 font-medium">Environment variable</th>
+                <th className="px-4 py-2.5 font-medium">Purpose</th>
+                <th className="px-4 py-2.5 font-medium">Status</th>
               </tr>
             </thead>
             <tbody>
               {KEY_LABELS.map(({ field, envName, purpose }) => {
                 const configured = settings.keys[field];
                 return (
-                  <tr key={field} className="border-b last:border-b-0">
-                    <td className="px-3 py-2 font-mono text-xs">{envName}</td>
-                    <td className="px-3 py-2 text-neutral-700">{purpose}</td>
-                    <td className="px-3 py-2">
+                  <tr key={field} className="border-b border-[#1E293B] last:border-b-0">
+                    <td className="px-4 py-3 font-mono text-xs text-[#E2E8F0]">{envName}</td>
+                    <td className="px-4 py-3 text-[#94A3B8]">{purpose}</td>
+                    <td className="px-4 py-3">
                       <span
                         className={
                           configured
-                            ? "inline-block rounded border border-green-300 bg-green-50 px-2 py-0.5 text-xs font-medium text-green-800"
-                            : "inline-block rounded border border-neutral-300 bg-neutral-100 px-2 py-0.5 text-xs font-medium text-neutral-700"
+                            ? "inline-flex items-center rounded-full border border-[#10B981]/30 bg-[#10B981]/10 px-2.5 py-0.5 text-xs font-medium text-[#10B981]"
+                            : "inline-flex items-center rounded-full border border-[#1E293B] bg-[#0B0F17] px-2.5 py-0.5 text-xs font-medium text-[#94A3B8]"
                         }
                       >
                         {configured ? "Configured" : "Not set"}
@@ -883,33 +932,35 @@ export default function SettingsFlow() {
 
       <section aria-labelledby="models-heading" className="flex flex-col gap-3">
         <div>
-          <h2 id="models-heading" className="text-lg font-semibold">
+          <h2 id="models-heading" className="text-lg font-semibold text-[#E2E8F0]">
             3. Task-to-model routing
           </h2>
-          <p className="mt-1 text-xs text-neutral-600">
-            Loaded dynamically from <span className="font-mono">config/models.json</span>.
+          <p className="mt-1 text-xs text-[#94A3B8]">
+            Loaded dynamically from <span className="font-mono text-[#E2E8F0]">config/models.json</span>.
           </p>
         </div>
         {orderedModelTasks.length === 0 ? (
-          <p className="rounded-md border p-3 text-sm text-neutral-600">No model routes found in config/models.json.</p>
+          <p className="rounded-xl border border-[#1E293B] bg-[#131A26] p-4 text-sm text-[#94A3B8]">
+            No model routes found in config/models.json.
+          </p>
         ) : (
-          <div className="overflow-x-auto rounded-md border">
+          <div className="overflow-x-auto rounded-xl border border-[#1E293B] bg-[#131A26]">
             <table className="w-full border-collapse text-sm">
               <thead>
-                <tr className="border-b bg-neutral-50 text-left">
-                  <th className="px-3 py-2 font-medium">Task</th>
-                  <th className="px-3 py-2 font-medium">Primary model</th>
-                  <th className="px-3 py-2 font-medium">Fallbacks</th>
+                <tr className="border-b border-[#1E293B] bg-[#0B0F17]/70 text-left text-xs uppercase tracking-wider text-[#94A3B8]">
+                  <th className="px-4 py-2.5 font-medium">Task</th>
+                  <th className="px-4 py-2.5 font-medium">Primary model</th>
+                  <th className="px-4 py-2.5 font-medium">Fallbacks</th>
                 </tr>
               </thead>
               <tbody>
                 {orderedModelTasks.map((task) => {
                   const route = settings.models[task];
                   return (
-                    <tr key={task} className="border-b align-top last:border-b-0">
-                      <td className="px-3 py-2 font-mono text-xs font-medium">{task}</td>
-                      <td className="px-3 py-2 font-mono text-xs break-all">{route.primary}</td>
-                      <td className="px-3 py-2 font-mono text-xs break-all text-neutral-600">
+                    <tr key={task} className="border-b border-[#1E293B] align-top last:border-b-0">
+                      <td className="px-4 py-3 font-mono text-xs font-medium text-[#818CF8]">{task}</td>
+                      <td className="px-4 py-3 font-mono text-xs break-all text-[#E2E8F0]">{route.primary}</td>
+                      <td className="px-4 py-3 font-mono text-xs break-all text-[#94A3B8]">
                         {route.fallback.length > 0 ? route.fallback.join(", ") : "None"}
                       </td>
                     </tr>
@@ -923,25 +974,25 @@ export default function SettingsFlow() {
 
       <section aria-labelledby="search-calls-heading" className="flex flex-col gap-3">
         <div>
-          <h2 id="search-calls-heading" className="text-lg font-semibold">
+          <h2 id="search-calls-heading" className="text-lg font-semibold text-[#E2E8F0]">
             4. Session search &amp; scrape calls
           </h2>
-          <p className="mt-1 text-xs text-neutral-600">
+          <p className="mt-1 text-xs text-[#94A3B8]">
             Counts external Trend Mode lookups made during this server session. Stays at 0 when Trend Mode is off.
           </p>
         </div>
-        <div className="grid grid-cols-3 gap-3">
-          <div className="rounded-md border p-3">
-            <p className="text-xs text-neutral-500">Tavily</p>
-            <p className="mt-1 font-mono text-xl font-semibold">{settings.searchCalls.tavily}</p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className={cardSurface}>
+            <p className="text-xs uppercase tracking-wider text-[#94A3B8]">Tavily</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-[#E2E8F0]">{settings.searchCalls.tavily}</p>
           </div>
-          <div className="rounded-md border p-3">
-            <p className="text-xs text-neutral-500">Firecrawl</p>
-            <p className="mt-1 font-mono text-xl font-semibold">{settings.searchCalls.firecrawl}</p>
+          <div className={cardSurface}>
+            <p className="text-xs uppercase tracking-wider text-[#94A3B8]">Firecrawl</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-[#E2E8F0]">{settings.searchCalls.firecrawl}</p>
           </div>
-          <div className="rounded-md border p-3">
-            <p className="text-xs text-neutral-500">Total</p>
-            <p className="mt-1 font-mono text-xl font-semibold">{settings.searchCalls.total}</p>
+          <div className={cardSurface}>
+            <p className="text-xs uppercase tracking-wider text-[#94A3B8]">Total</p>
+            <p className="mt-1 font-mono text-2xl font-semibold text-[#10B981]">{settings.searchCalls.total}</p>
           </div>
         </div>
       </section>

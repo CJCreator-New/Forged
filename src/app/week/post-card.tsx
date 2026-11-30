@@ -17,10 +17,10 @@ const PLATFORM_LABELS: Record<Channel, string> = {
 };
 
 const STATUS_BADGE_CLASS: Record<PostStatus, string> = {
-  draft: "border bg-neutral-50 text-neutral-700",
-  reviewed: "border border-blue-200 bg-blue-50 text-blue-800",
-  rendered: "border border-purple-200 bg-purple-50 text-purple-800",
-  exported: "border border-green-200 bg-green-50 text-green-800",
+  draft: "border border-[#334155] bg-[#1E293B] text-[#CBD5E1]",
+  reviewed: "border border-[#6366F1]/40 bg-[#6366F1]/15 text-[#A5B4FC]",
+  rendered: "border border-purple-500/40 bg-purple-500/15 text-purple-300",
+  exported: "border border-[#10B981]/40 bg-[#10B981]/15 text-[#6EE7B7]",
 };
 
 const RATING_OPTIONS: Array<{ value: number; label: string }> = [
@@ -77,14 +77,14 @@ export default function WeekPostCard({
 
   if (!post) {
     return (
-      <div className="flex flex-col justify-between rounded-md border border-dashed bg-neutral-50/50 p-3 text-sm text-neutral-500">
+      <div className="flex flex-col justify-between rounded-xl border border-dashed border-[#1E293B] bg-[#0B0F17]/60 p-3.5 text-sm text-[#94A3B8]">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-neutral-700">{PLATFORM_LABELS[channel]}</span>
-          <span className="rounded-full border bg-white px-2 py-0.5 text-xs text-neutral-500">
+          <span className="font-medium text-[#E2E8F0]">{PLATFORM_LABELS[channel]}</span>
+          <span className="rounded-full border border-[#1E293B] bg-[#131A26] px-2 py-0.5 text-xs text-[#94A3B8]">
             empty
           </span>
         </div>
-        <p className="mt-3 text-xs text-neutral-400">
+        <p className="mt-3 text-xs text-[#64748B]">
           No post generated for this slot yet.
         </p>
       </div>
@@ -224,15 +224,17 @@ export default function WeekPostCard({
   }
 
   return (
-    <div className="flex flex-col justify-between gap-3 rounded-md border bg-white p-3">
-      <div className="flex flex-col gap-2">
+    <div className="flex flex-col justify-between gap-3 rounded-xl border border-[#1E293B] bg-[#131A26] p-3.5 text-[#E2E8F0]">
+      <div className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-semibold">{PLATFORM_LABELS[channel]}</span>
-            <span className="rounded-full border bg-neutral-50 px-2 py-0.5 text-[11px] text-neutral-600">
+            <span className="text-sm font-semibold text-[#E2E8F0]">
+              {PLATFORM_LABELS[channel]}
+            </span>
+            <span className="rounded-full border border-[#1E293B] bg-[#0B0F17] px-2 py-0.5 text-[11px] text-[#94A3B8]">
               {format}
             </span>
-            <span className="rounded-full border bg-neutral-50 px-2 py-0.5 text-[11px] text-neutral-600">
+            <span className="rounded-full border border-[#1E293B] bg-[#0B0F17] px-2 py-0.5 text-[11px] text-[#94A3B8]">
               {length}
             </span>
           </div>
@@ -243,14 +245,14 @@ export default function WeekPostCard({
           </span>
         </div>
 
-        <div className="rounded border bg-neutral-50 p-2 text-xs leading-relaxed text-neutral-800 whitespace-pre-wrap">
-          {previewText || <span className="text-neutral-400">(Empty body)</span>}
+        <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-2.5 text-xs leading-relaxed text-[#E2E8F0] whitespace-pre-wrap">
+          {previewText || <span className="text-[#64748B]">(Empty body)</span>}
         </div>
         {isLong && (
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="self-start text-xs text-neutral-600 underline hover:text-neutral-900"
+            className="self-start rounded text-xs font-medium text-[#818CF8] underline hover:text-[#A5B4FC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
           >
             {expanded ? "Show less" : "Show full post"}
           </button>
@@ -258,26 +260,26 @@ export default function WeekPostCard({
 
         <div className="flex flex-col gap-1 text-xs">
           <div className="flex items-center gap-1.5">
-            <span className="text-neutral-500">Lint:</span>
+            <span className="text-[#94A3B8]">Lint:</span>
             {lintPassed ? (
-              <span className="font-medium text-green-700">
+              <span className="font-medium text-[#10B981]">
                 Passed{softWarnings.length > 0 ? ` (${softWarnings.length} warning${softWarnings.length > 1 ? "s" : ""})` : ""}
               </span>
             ) : (
-              <span className="font-medium text-red-700">
+              <span className="font-medium text-red-400">
                 {hardFails.length} hard fail{hardFails.length > 1 ? "s" : ""}
               </span>
             )}
           </div>
           {hardFails.length > 0 && (
-            <ul className="list-disc pl-4 text-red-700">
+            <ul className="list-disc pl-4 text-red-300">
               {hardFails.map((msg) => (
                 <li key={msg}>{msg}</li>
               ))}
             </ul>
           )}
           {softWarnings.length > 0 && (
-            <ul className="list-disc pl-4 text-amber-800">
+            <ul className="list-disc pl-4 text-amber-300">
               {softWarnings.map((msg) => (
                 <li key={msg}>{msg}</li>
               ))}
@@ -286,9 +288,9 @@ export default function WeekPostCard({
         </div>
       </div>
 
-      <div className="flex flex-col gap-2 border-t pt-2.5 text-xs">
+      <div className="flex flex-col gap-2.5 border-t border-[#1E293B] pt-3 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex items-center gap-1.5 text-neutral-700">
+          <label className="inline-flex items-center gap-1.5 text-[#94A3B8]">
             <input
               type="checkbox"
               checked={reviewRequired}
@@ -299,6 +301,7 @@ export default function WeekPostCard({
                   e.target.checked ? "Review required." : "Review optional.",
                 )
               }
+              className="h-3.5 w-3.5 rounded border-[#1E293B] bg-[#0B0F17] accent-[#6366F1] focus:ring-2 focus:ring-[#818CF8]"
             />
             <span>review_required</span>
           </label>
@@ -308,14 +311,14 @@ export default function WeekPostCard({
               type="button"
               disabled={busy !== ""}
               onClick={() => void patchPost({ status: "reviewed" }, "Marked reviewed.")}
-              className="rounded border px-2 py-0.5 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50"
+              className="rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-0.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
             >
               Mark reviewed
             </button>
           )}
         </div>
 
-        <label className="flex items-center justify-between gap-2 text-neutral-700">
+        <label className="flex items-center justify-between gap-2 text-[#94A3B8]">
           <span>edit_rating</span>
           <select
             value={ratingValue}
@@ -332,7 +335,7 @@ export default function WeekPostCard({
                 `Saved rating (${num}/5).`,
               );
             }}
-            className="rounded border bg-white px-2 py-1 text-xs"
+            className="rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-xs text-[#E2E8F0] focus:border-[#818CF8] focus:outline-none focus:ring-2 focus:ring-[#818CF8]/40"
           >
             <option value="">Rate 1–5...</option>
             {RATING_OPTIONS.map((opt) => (
@@ -351,7 +354,7 @@ export default function WeekPostCard({
               onChange={(e) => setFeedback(e.target.value)}
               placeholder="Optional regeneration note..."
               maxLength={300}
-              className="w-full rounded border px-2 py-1 text-xs"
+              className="w-full rounded-md border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1.5 text-xs text-[#E2E8F0] placeholder:text-[#64748B] focus:border-[#818CF8] focus:outline-none focus:ring-2 focus:ring-[#818CF8]/40"
             />
           </div>
         )}
@@ -361,7 +364,7 @@ export default function WeekPostCard({
             type="button"
             disabled={busy !== ""}
             onClick={() => void handleRegenerate()}
-            className="rounded border px-2.5 py-1 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50"
+            className="rounded-md border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1 text-xs font-medium text-[#E2E8F0] transition-colors hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
           >
             {busy === "regen" ? "Regenerating..." : "Regenerate"}
           </button>
@@ -369,7 +372,7 @@ export default function WeekPostCard({
             type="button"
             disabled={busy !== ""}
             onClick={() => setShowFeedback((v) => !v)}
-            className="rounded border px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-100 disabled:opacity-50"
+            className="rounded-md border border-[#1E293B] bg-[#0B0F17] px-2 py-1 text-xs text-[#94A3B8] transition-colors hover:bg-[#1E293B] hover:text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
             title="Add regeneration feedback"
           >
             {showFeedback ? "Hide note" : "+ Note"}
@@ -378,19 +381,19 @@ export default function WeekPostCard({
             type="button"
             disabled={busy !== ""}
             onClick={() => void handleExport()}
-            className="ml-auto rounded bg-neutral-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
+            className="ml-auto rounded-md bg-[#6366F1] px-2.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
           >
             {busy === "export" ? "Exporting..." : "Export"}
           </button>
         </div>
 
         {error && (
-          <p className="rounded border border-red-200 bg-red-50 p-1.5 text-xs text-red-800">
+          <p className="rounded-md border border-red-500/40 bg-red-950/50 p-2 text-xs text-red-200">
             {error}
           </p>
         )}
         {note && !error && (
-          <p className="text-xs text-neutral-600">{note}</p>
+          <p className="text-xs text-[#6EE7B7]">{note}</p>
         )}
       </div>
     </div>

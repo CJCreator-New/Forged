@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 import CarouselFlow from "./carousel-flow";
 
@@ -28,15 +27,16 @@ async function CarouselWithParams({ searchParams }: { searchParams: SearchParams
 
 export default function CarouselPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main className="mx-auto w-full max-w-3xl px-4 py-8">
-      <Link href="/" className="text-sm text-neutral-600 underline">
-        Back to start
-      </Link>
-      <h1 className="mt-4 text-2xl font-semibold tracking-tight">Carousel slides</h1>
-      <p className="mt-1 text-neutral-600">
-        Make a slide deck from an angle, then turn it into images. Everything stays on this computer.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-neutral-500">Loading carousel studio...</p>}>
+    <main className="mx-auto w-full max-w-6xl px-4 py-8 text-[#E2E8F0] sm:px-6">
+      <div className="border-b border-[#1E293B] pb-5">
+        <p className="text-xs font-medium uppercase tracking-wider text-[#6366F1]">Carousel Studio</p>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#E2E8F0]">Carousel slides</h1>
+        <p className="mt-1 text-sm text-[#94A3B8]">
+          Make a slide deck from an angle, preview it live in 4:5, and turn it into images. Everything stays on this
+          computer.
+        </p>
+      </div>
+      <Suspense fallback={<p className="mt-8 text-sm text-[#94A3B8]">Loading carousel studio...</p>}>
         <CarouselWithParams searchParams={searchParams} />
       </Suspense>
     </main>

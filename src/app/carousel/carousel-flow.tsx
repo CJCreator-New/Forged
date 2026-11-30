@@ -11,6 +11,11 @@ const THEMES = [
   { id: "dark-tech", label: "Dark tech", swatch: ["#0b1220", "#f5f7fa", "#4fd1c5"] },
   { id: "warm-paper", label: "Warm paper", swatch: ["#f7f1e3", "#2b2118", "#c2410c"] },
 ];
+const THEME_PALETTES: Record<string, { bg: string; text: string; accent: string; muted: string }> = {
+  "clean-light": { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#52525b" },
+  "dark-tech": { bg: "#0b1220", text: "#f5f7fa", accent: "#4fd1c5", muted: "#94a3b8" },
+  "warm-paper": { bg: "#f7f1e3", text: "#2b2118", accent: "#c2410c", muted: "#78685a" },
+};
 const CORNERS = [
   ["square", "Square"],
   ["rounded", "Rounded"],
@@ -62,6 +67,9 @@ async function call(url: string, method: string, body?: unknown): Promise<{ ok: 
 const errText = (d: Json) =>
   typeof d.error === "string" ? d.error : typeof d.message === "string" ? d.message : "Something went wrong.";
 
+const focusRing =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] focus-visible:ring-offset-2 focus-visible:ring-offset-[#131A26]";
+
 function Radios({
   legend,
   name,
@@ -77,14 +85,31 @@ function Radios({
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className="text-sm font-medium">{legend}</legend>
-      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-        {options.map(([id, label]) => (
-          <label key={id} className="flex items-center gap-1 text-sm">
-            <input type="radio" name={name} value={id} checked={value === id} onChange={() => onChange(id)} />
-            {label}
-          </label>
-        ))}
+      <legend className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">{legend}</legend>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {options.map(([id, label]) => {
+          const active = value === id;
+          return (
+            <label
+              key={id}
+              className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                active
+                  ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
+                  : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+              }`}
+            >
+              <input
+                type="radio"
+                name={name}
+                value={id}
+                checked={active}
+                onChange={() => onChange(id)}
+                className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+              />
+              {label}
+            </label>
+          );
+        })}
       </div>
     </fieldset>
   );
@@ -123,6 +148,7 @@ export default function CarouselFlow({
   const [channel, setChannel] = useState("linkedin");
   const [colors, setColors] = useState<Record<string, string>>({ bg: "", text: "", accent: "", muted: "" });
   const [slides, setSlides] = useState<Slide[]>([]);
+  const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [deckPath, setDeckPath] = useState("");
   const [deckNote, setDeckNote] = useState("");
 
@@ -202,6 +228,7 @@ export default function CarouselFlow({
     setBusy("deck");
     setError("");
     setSlides([]);
+    setActiveSlideIdx(0);
     setDeckPath("");
     setDeckNote("");
     setFiles([]);
@@ -228,6 +255,7 @@ export default function CarouselFlow({
     }
     const deck = r.data.deck as { slides: Slide[] };
     setSlides(deck.slides);
+    setActiveSlideIdx(0);
     setDeckPath(String(r.data.path ?? ""));
   }
 
@@ -331,273 +359,587 @@ export default function CarouselFlow({
     }
   }
 
-  const btn = "rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white disabled:opacity-50";
-  const btn2 = "rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50";
-  const input = "w-full rounded-md border p-2 text-base";
+  // Live 4:5 preview computation
+  const sampleSlides: Slide[] = [
+    {
+      type: "hook",
+      title: angle.trim() || "Why repeatable systems beat bursts of inspiration",
+      body: topic.trim()
+        ? `Topic: ${topic.trim()}\nSwipe through to see the framework.`
+        : "A clean 4:5 editorial frame updates live as you adjust theme, corners, card style, padding, and hex overrides.",
+    },
+    {
+      type: "point",
+      title: "1. Start with one sharp angle",
+      body: "Focused decks keep one idea per slide so readers scan effortlessly on mobile.",
+    },
+    {
+      type: "cta",
+      title: "Save this framework for your next post",
+      body: `Formatted for ${channel === "linkedin" ? "LinkedIn" : channel === "instagram" ? "Instagram" : "Facebook"} 4:5 portrait export.`,
+    },
+  ];
+  const isSample = slides.length === 0;
+  const displaySlides = isSample ? sampleSlides : slides;
+  const safeSlideIdx = Math.min(Math.max(0, activeSlideIdx), displaySlides.length - 1);
+  const currentSlide = displaySlides[safeSlideIdx];
+
+  const basePalette = THEME_PALETTES[theme] ?? THEME_PALETTES["clean-light"];
+  const previewColors = {
+    bg: HEX.test(colors.bg) ? colors.bg : basePalette.bg,
+    text: HEX.test(colors.text) ? colors.text : basePalette.text,
+    accent: HEX.test(colors.accent) ? colors.accent : basePalette.accent,
+    muted: HEX.test(colors.muted) ? colors.muted : basePalette.muted,
+  };
+
+  const radiusClass = corner === "square" ? "rounded-none" : corner === "very-rounded" ? "rounded-3xl" : "rounded-xl";
+  const paddingClass = padding === "small" ? "p-4" : padding === "large" ? "p-8" : "p-6";
+  const cardStyleObj: React.CSSProperties = {
+    backgroundColor: previewColors.bg,
+    color: previewColors.text,
+    border: card === "outlined" ? `2px solid ${previewColors.accent}` : "1px solid transparent",
+    boxShadow:
+      card === "shadow"
+        ? "0 20px 45px -12px rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.35)"
+        : "none",
+  };
+
+  const cardPanel = "rounded-xl border border-[#1E293B] bg-[#131A26] p-5";
+  const btn = `rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#5558E6] disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+  const btn2 = `rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#334155] hover:bg-[#1E293B]/60 disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+  const input = `w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] placeholder:text-[#64748B] ${focusRing}`;
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
+    <div className="mt-6 flex flex-col gap-6">
       {(initialFormat === "carousel" || initialTopic !== "" || initialAngle !== "") && (
-        <p role="status" className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-700">
+        <p
+          role="status"
+          className="rounded-lg border border-[#6366F1]/30 bg-[#6366F1]/10 px-4 py-3 text-sm text-[#E2E8F0]"
+        >
           Prefilled from your selected carousel angle.
         </p>
       )}
       <div role="alert" aria-live="assertive">
-        {error && <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {error && (
+          <p className="rounded-lg border border-red-500/40 bg-red-950/50 px-4 py-3 text-sm text-red-200">{error}</p>
+        )}
       </div>
 
-      <section aria-labelledby="sw">
-        <h2 id="sw" className="text-lg font-semibold">
-          1. Switches and look
-        </h2>
-        {loaded && !render && (
-          <p className="mt-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-            Rendering is off. Turn it on to make slide images.
-          </p>
-        )}
-        <div className="mt-3 flex flex-col gap-3">
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={render} onChange={(e) => setRender(e.target.checked)} />
-            Carousel rendering on
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={icons} onChange={(e) => setIcons(e.target.checked)} />
-            Icons on
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={logoOn} onChange={(e) => setLogoOn(e.target.checked)} />
-            Logo on
-          </label>
-          <fieldset className="min-w-0">
-            <legend className="text-sm font-medium">Theme</legend>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-2">
-              {THEMES.map((t) => (
-                <label key={t.id} className="flex items-center gap-2 text-sm">
-                  <input type="radio" name="theme" value={t.id} checked={theme === t.id} onChange={() => setTheme(t.id)} />
-                  <span aria-hidden="true" className="flex">
-                    {t.swatch.map((c) => (
-                      <span key={c} className="inline-block h-4 w-4 border" style={{ background: c }} />
-                    ))}
-                  </span>
-                  {t.label}
-                </label>
-              ))}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        {/* Left column: Controls, deck form, slide list, render/export, icons & logo */}
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          <section aria-labelledby="sw" className={cardPanel}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="sw" className="text-base font-semibold text-[#E2E8F0]">
+                1. Switches and look
+              </h2>
+              <span className="text-xs text-[#94A3B8]">Saved defaults</span>
             </div>
-          </fieldset>
-          <Radios legend="Corners" name="corner" options={CORNERS} value={corner} onChange={setCorner} />
-          <Radios legend="Card style" name="card" options={CARDS} value={card} onChange={setCard} />
-          <Radios legend="Padding" name="padding" options={PADDINGS} value={padding} onChange={setPadding} />
-          <div>
-            <button type="button" onClick={saveSwitches} disabled={busy !== "" || !loaded} className={btn}>
-              {busy === "save" ? "Saving..." : "Save these choices"}
-            </button>
-          </div>
-          <p role="status" className="text-sm text-green-800">
-            {saveMsg}
-          </p>
-        </div>
-      </section>
 
-      <section aria-labelledby="dk">
-        <h2 id="dk" className="text-lg font-semibold">
-          2. Make the slides
-        </h2>
-        <form onSubmit={makeSlides} className="mt-3 flex flex-col gap-3">
-          <label htmlFor="c-date" className="text-sm font-medium">
-            Date
-          </label>
-          <input id="c-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
-          <label htmlFor="c-topic" className="text-sm font-medium">
-            Topic
-          </label>
-          <input id="c-topic" value={topic} maxLength={300} onChange={(e) => setTopic(e.target.value)} className={input} />
-          <label htmlFor="c-angle" className="text-sm font-medium">
-            Angle title
-          </label>
-          <input id="c-angle" value={angle} maxLength={300} onChange={(e) => setAngle(e.target.value)} className={input} />
-          <Radios legend="Channel" name="channel" options={CHANNELS} value={channel} onChange={setChannel} />
-          <fieldset className="min-w-0">
-            <legend className="text-sm font-medium">Colour overrides (optional, like #1a2b3c)</legend>
-            <div className="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              {COLOR_FIELDS.map(([k, label]) => {
-                const invalid = colors[k] !== "" && !HEX.test(colors[k]);
-                return (
-                  <div key={k}>
-                    <label htmlFor={`c-${k}`} className="text-sm">
-                      {label}
-                    </label>
-                    <input
-                      id={`c-${k}`}
-                      value={colors[k]}
-                      maxLength={7}
-                      placeholder="#000000"
-                      aria-invalid={invalid}
-                      aria-describedby={invalid ? `c-${k}-err` : undefined}
-                      onChange={(e) => setColors({ ...colors, [k]: e.target.value })}
-                      className={input}
-                    />
-                    {invalid && (
-                      <p id={`c-${k}-err`} className="text-xs text-red-800">
-                        Use six characters after the #, like #1a2b3c.
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </fieldset>
-          <div>
-            <button
-              type="submit"
-              className={btn}
-              disabled={busy !== "" || topic.trim() === "" || angle.trim() === "" || badColors.length > 0}
-            >
-              {busy === "deck" ? "Making slides..." : "Make the slides"}
-            </button>
-          </div>
-        </form>
-        <p role="status" className="mt-2 text-sm text-neutral-700">
-          {deckNote}
-        </p>
-        {slides.length > 0 && (
-          <div className="mt-4">
-            <p className="text-sm text-neutral-600">Saved on this computer: content/{deckPath}</p>
-            <ol className="mt-2 flex flex-col gap-3">
-              {slides.map((s, i) => (
-                <li key={i} className="rounded-md border p-3">
-                  <p className="text-xs uppercase text-neutral-500">
-                    Slide {i + 1} ({s.type})
-                  </p>
-                  <p className="font-medium">{s.title}</p>
-                  {s.body && <p className="whitespace-pre-line text-sm text-neutral-700">{s.body}</p>}
-                </li>
-              ))}
-            </ol>
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby="rd">
-        <h2 id="rd" className="text-lg font-semibold">
-          3. Render images
-        </h2>
-        <p className="mt-1 text-sm text-neutral-600">Uses the saved deck for the date and channel above.</p>
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={renderImages} disabled={busy !== ""} className={btn}>
-            {busy === "render" ? "Rendering..." : "Render images"}
-          </button>
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="export-format" className="sr-only">
-              Export format
-            </label>
-            <select
-              id="export-format"
-              value={exportFormat}
-              onChange={(e) => setExportFormat(e.target.value as "zip" | "json")}
-              disabled={busy !== ""}
-              className="rounded-md border px-2.5 py-2 text-sm"
-            >
-              <option value="zip">ZIP (PNGs + PDF + alt.txt)</option>
-              <option value="json">JSON metadata</option>
-            </select>
-            <button
-              type="button"
-              onClick={exportDeckFiles}
-              disabled={busy !== "" || !date}
-              className={btn2}
-            >
-              {busy === "export" ? "Exporting..." : "Export Deck"}
-            </button>
-          </div>
-        </div>
-        <p role="status" className="mt-2 text-sm text-neutral-700">
-          {renderNote}
-        </p>
-        {exportError && (
-          <p role="alert" className="mt-1 rounded-md border border-red-300 bg-red-50 p-2.5 text-sm text-red-800">
-            {exportError}
-          </p>
-        )}
-        {exportNote && (
-          <p role="status" className="mt-1 text-sm text-green-800">
-            {exportNote}
-          </p>
-        )}
-        {exportedDeck && (
-          <div className="mt-3 rounded-md border bg-neutral-50 p-3 text-sm">
-            <p className="font-medium text-neutral-900">Deck export summary</p>
-            <ul className="mt-1 list-disc pl-5 text-neutral-700">
-              {exportedDeck.deckPath && <li>Deck JSON: content/{exportedDeck.deckPath}</li>}
-              <li>PNG slides: {exportedDeck.pngs.length}</li>
-              <li>PDF: {exportedDeck.pdf ? `content/${exportedDeck.pdf}` : "None"}</li>
-              <li>Alt text file: {exportedDeck.altPath ? `content/${exportedDeck.altPath}` : "Generated from slides"}</li>
-            </ul>
-            {exportedDeck.altText && (
-              <pre className="mt-2 whitespace-pre-wrap break-words rounded border bg-white p-2 text-xs text-neutral-700">
-                {exportedDeck.altText}
-              </pre>
+            {loaded && !render && (
+              <p className="mt-3 rounded-lg border border-amber-500/30 bg-amber-950/40 px-3 py-2.5 text-sm text-amber-200">
+                Rendering is off. Turn it on to make slide images.
+              </p>
             )}
-          </div>
-        )}
-        {files.length > 0 && (
-          <div className="mt-3">
-            <p className="text-sm text-neutral-600">
-              The images are saved on this computer, in the folder shown below. The browser cannot open them from
-              here, so open that folder in File Explorer.
+
+            <div className="mt-4 flex flex-col gap-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] hover:border-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={render}
+                    onChange={(e) => setRender(e.target.checked)}
+                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                  />
+                  Carousel rendering on
+                </label>
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] hover:border-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={icons}
+                    onChange={(e) => setIcons(e.target.checked)}
+                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                  />
+                  Icons on
+                </label>
+                <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] hover:border-[#334155]">
+                  <input
+                    type="checkbox"
+                    checked={logoOn}
+                    onChange={(e) => setLogoOn(e.target.checked)}
+                    className="h-4 w-4 accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                  />
+                  Logo on
+                </label>
+              </div>
+
+              <fieldset className="min-w-0">
+                <legend className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">Theme</legend>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {THEMES.map((t) => {
+                    const active = theme === t.id;
+                    return (
+                      <label
+                        key={t.id}
+                        className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+                          active
+                            ? "border-[#6366F1] bg-[#6366F1]/15 text-[#E2E8F0]"
+                            : "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8] hover:border-[#334155] hover:text-[#E2E8F0]"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="theme"
+                          value={t.id}
+                          checked={active}
+                          onChange={() => setTheme(t.id)}
+                          className="accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
+                        />
+                        <span aria-hidden="true" className="flex overflow-hidden rounded border border-[#334155]">
+                          {t.swatch.map((c) => (
+                            <span key={c} className="inline-block h-3.5 w-3.5" style={{ background: c }} />
+                          ))}
+                        </span>
+                        {t.label}
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Radios legend="Corners" name="corner" options={CORNERS} value={corner} onChange={setCorner} />
+                <Radios legend="Card style" name="card" options={CARDS} value={card} onChange={setCard} />
+              </div>
+              <Radios legend="Padding" name="padding" options={PADDINGS} value={padding} onChange={setPadding} />
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button type="button" onClick={saveSwitches} disabled={busy !== "" || !loaded} className={btn}>
+                  {busy === "save" ? "Saving..." : "Save these choices"}
+                </button>
+                <p role="status" className="text-sm text-[#10B981]">
+                  {saveMsg}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <section aria-labelledby="dk" className={cardPanel}>
+            <h2 id="dk" className="text-base font-semibold text-[#E2E8F0]">
+              2. Make the slides
+            </h2>
+            <form onSubmit={makeSlides} className="mt-4 flex flex-col gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="c-date" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                    Date
+                  </label>
+                  <input id="c-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} className={input} />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="c-topic" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                    Topic
+                  </label>
+                  <input
+                    id="c-topic"
+                    value={topic}
+                    maxLength={300}
+                    onChange={(e) => setTopic(e.target.value)}
+                    placeholder="e.g. Shipping AI workflows locally"
+                    className={input}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="c-angle" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                  Angle title
+                </label>
+                <input
+                  id="c-angle"
+                  value={angle}
+                  maxLength={300}
+                  onChange={(e) => setAngle(e.target.value)}
+                  placeholder="e.g. 5 lessons from building without cloud lock-in"
+                  className={input}
+                />
+              </div>
+
+              <Radios legend="Channel" name="channel" options={CHANNELS} value={channel} onChange={setChannel} />
+
+              <fieldset className="min-w-0 pt-1">
+                <legend className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">
+                  Colour overrides (optional, like #1a2b3c)
+                </legend>
+                <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {COLOR_FIELDS.map(([k, label]) => {
+                    const invalid = colors[k] !== "" && !HEX.test(colors[k]);
+                    return (
+                      <div key={k}>
+                        <label htmlFor={`c-${k}`} className="mb-1 block text-xs text-[#94A3B8]">
+                          {label}
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <span
+                            aria-hidden="true"
+                            className="h-8 w-8 shrink-0 rounded-md border border-[#1E293B]"
+                            style={{ backgroundColor: HEX.test(colors[k]) ? colors[k] : previewColors[k] }}
+                          />
+                          <input
+                            id={`c-${k}`}
+                            value={colors[k]}
+                            maxLength={7}
+                            placeholder={basePalette[k]}
+                            aria-invalid={invalid}
+                            aria-describedby={invalid ? `c-${k}-err` : undefined}
+                            onChange={(e) => setColors({ ...colors, [k]: e.target.value })}
+                            className={`${input} font-mono`}
+                          />
+                        </div>
+                        {invalid && (
+                          <p id={`c-${k}-err`} className="mt-1 text-xs text-red-400">
+                            Use six characters after the #, like #1a2b3c.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </fieldset>
+
+              <div className="pt-1">
+                <button
+                  type="submit"
+                  className={btn}
+                  disabled={busy !== "" || topic.trim() === "" || angle.trim() === "" || badColors.length > 0}
+                >
+                  {busy === "deck" ? "Making slides..." : "Make the slides"}
+                </button>
+              </div>
+            </form>
+
+            <p role="status" className="mt-3 text-sm text-[#94A3B8]">
+              {deckNote}
             </p>
-            <ul className="mt-2 list-disc break-all pl-5 text-sm">
-              {files.map((f) => (
-                <li key={f}>content/{f}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </section>
 
-      <section aria-labelledby="ic">
-        <h2 id="ic" className="text-lg font-semibold">
-          4. Icon finder
-        </h2>
-        <p className="mt-1 text-sm text-neutral-600">Shows icon names only. Use the name in a slide.</p>
-        <form onSubmit={searchIcons} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
-          <div className="flex-1">
-            <label htmlFor="i-q" className="text-sm font-medium">
-              Search icons
-            </label>
-            <input id="i-q" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} className={input} />
+            {slides.length > 0 && (
+              <div className="mt-4 border-t border-[#1E293B] pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-[#94A3B8]">
+                    Saved on this computer: <span className="font-mono text-[#E2E8F0]">content/{deckPath}</span>
+                  </p>
+                  <span className="text-xs text-[#10B981]">{slides.length} slides ready</span>
+                </div>
+                <ol className="mt-3 flex flex-col gap-2.5">
+                  {slides.map((s, i) => {
+                    const selected = i === safeSlideIdx;
+                    return (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSlideIdx(i)}
+                          className={`w-full rounded-lg border p-3 text-left transition-colors ${focusRing} ${
+                            selected
+                              ? "border-[#6366F1] bg-[#6366F1]/10"
+                              : "border-[#1E293B] bg-[#0B0F17] hover:border-[#334155]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-medium uppercase tracking-wider text-[#94A3B8]">
+                              Slide {i + 1} ({s.type})
+                            </p>
+                            {selected && (
+                              <span className="rounded bg-[#6366F1]/20 px-1.5 py-0.5 text-[11px] font-medium text-[#818CF8]">
+                                Previewing
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-1 font-medium text-[#E2E8F0]">{s.title}</p>
+                          {s.body && <p className="mt-1 whitespace-pre-line text-sm text-[#94A3B8]">{s.body}</p>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="rd" className={cardPanel}>
+            <h2 id="rd" className="text-base font-semibold text-[#E2E8F0]">
+              3. Render images
+            </h2>
+            <p className="mt-1 text-sm text-[#94A3B8]">Uses the saved deck for the date and channel above.</p>
+            <div className="mt-4 flex flex-wrap items-center gap-3">
+              <button type="button" onClick={renderImages} disabled={busy !== ""} className={btn}>
+                {busy === "render" ? "Rendering..." : "Render images"}
+              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <label htmlFor="export-format" className="sr-only">
+                  Export format
+                </label>
+                <select
+                  id="export-format"
+                  value={exportFormat}
+                  onChange={(e) => setExportFormat(e.target.value as "zip" | "json")}
+                  disabled={busy !== ""}
+                  className={`rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm text-[#E2E8F0] ${focusRing}`}
+                >
+                  <option value="zip">ZIP (PNGs + PDF + alt.txt)</option>
+                  <option value="json">JSON metadata</option>
+                </select>
+                <button type="button" onClick={exportDeckFiles} disabled={busy !== "" || !date} className={btn2}>
+                  {busy === "export" ? "Exporting..." : "Export Deck"}
+                </button>
+              </div>
+            </div>
+            <p role="status" className="mt-3 text-sm text-[#94A3B8]">
+              {renderNote}
+            </p>
+            {exportError && (
+              <p
+                role="alert"
+                className="mt-2 rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-sm text-red-200"
+              >
+                {exportError}
+              </p>
+            )}
+            {exportNote && (
+              <p role="status" className="mt-2 text-sm text-[#10B981]">
+                {exportNote}
+              </p>
+            )}
+            {exportedDeck && (
+              <div className="mt-3 rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3 text-sm">
+                <p className="font-medium text-[#E2E8F0]">Deck export summary</p>
+                <ul className="mt-1 list-disc pl-5 text-[#94A3B8]">
+                  {exportedDeck.deckPath && <li>Deck JSON: content/{exportedDeck.deckPath}</li>}
+                  <li>PNG slides: {exportedDeck.pngs.length}</li>
+                  <li>PDF: {exportedDeck.pdf ? `content/${exportedDeck.pdf}` : "None"}</li>
+                  <li>
+                    Alt text file: {exportedDeck.altPath ? `content/${exportedDeck.altPath}` : "Generated from slides"}
+                  </li>
+                </ul>
+                {exportedDeck.altText && (
+                  <pre className="mt-2 whitespace-pre-wrap break-words rounded-md border border-[#1E293B] bg-[#131A26] p-2.5 text-xs text-[#E2E8F0]">
+                    {exportedDeck.altText}
+                  </pre>
+                )}
+              </div>
+            )}
+            {files.length > 0 && (
+              <div className="mt-3 rounded-lg border border-[#10B981]/30 bg-[#10B981]/5 p-3">
+                <p className="text-sm text-[#94A3B8]">
+                  The images are saved on this computer, in the folder shown below. The browser cannot open them from
+                  here, so open that folder in File Explorer.
+                </p>
+                <ul className="mt-2 list-disc break-all pl-5 font-mono text-xs text-[#10B981]">
+                  {files.map((f) => (
+                    <li key={f}>content/{f}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </section>
+
+          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <section aria-labelledby="ic" className={cardPanel}>
+              <h2 id="ic" className="text-base font-semibold text-[#E2E8F0]">
+                4. Icon finder
+              </h2>
+              <p className="mt-1 text-xs text-[#94A3B8]">Shows icon names only. Use the name in a slide.</p>
+              <form onSubmit={searchIcons} className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label htmlFor="i-q" className="mb-1 block text-xs font-medium text-[#94A3B8]">
+                    Search icons
+                  </label>
+                  <input id="i-q" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} className={input} />
+                </div>
+                <button type="submit" className={btn2}>
+                  Search
+                </button>
+              </form>
+              <p role="status" className="mt-2 text-xs text-[#94A3B8]">
+                {iconNote}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {names.map((n) => (
+                  <button key={n} type="button" className={`${btn2} px-2.5 py-1 text-xs`} onClick={() => setQ(n)}>
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section aria-labelledby="lg" className={cardPanel}>
+              <h2 id="lg" className="text-base font-semibold text-[#E2E8F0]">
+                5. Logo
+              </h2>
+              <p className="mt-2 text-sm text-[#E2E8F0]">
+                {logo.present ? (
+                  <span className="inline-flex items-center gap-1.5 text-[#10B981]">
+                    A {String(logo.kind).toUpperCase()} logo is in place.
+                  </span>
+                ) : (
+                  <span className="text-[#94A3B8]">No logo yet.</span>
+                )}
+              </p>
+              <label htmlFor="l-file" className="mt-3 block text-xs font-medium text-[#94A3B8]">
+                Choose a PNG or SVG file (up to 2 MB)
+              </label>
+              <input
+                id="l-file"
+                type="file"
+                accept=".png,.svg"
+                onChange={uploadLogo}
+                disabled={busy !== ""}
+                className={`mt-1.5 block w-full text-xs text-[#94A3B8] file:mr-3 file:rounded-md file:border file:border-[#1E293B] file:bg-[#0B0F17] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[#E2E8F0] hover:file:bg-[#1E293B] ${focusRing}`}
+              />
+              <p className="mt-2 text-xs text-[#94A3B8]">Uploading a new logo replaces the old one.</p>
+              <p role="status" className="mt-2 text-xs text-[#E2E8F0]">
+                {logoMsg}
+              </p>
+            </section>
           </div>
-          <button type="submit" className={btn2}>
-            Search
-          </button>
-        </form>
-        <p role="status" className="mt-2 text-sm text-neutral-700">
-          {iconNote}
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {names.map((n) => (
-            <button key={n} type="button" className={btn2} onClick={() => setQ(n)}>
-              {n}
-            </button>
-          ))}
         </div>
-      </section>
 
-      <section aria-labelledby="lg">
-        <h2 id="lg" className="text-lg font-semibold">
-          5. Logo
-        </h2>
-        <p className="mt-2 text-sm">
-          {logo.present ? `A ${String(logo.kind).toUpperCase()} logo is in place.` : "No logo yet."}
-        </p>
-        <label htmlFor="l-file" className="mt-3 block text-sm font-medium">
-          Choose a PNG or SVG file (up to 2 MB)
-        </label>
-        <input id="l-file" type="file" accept=".png,.svg" onChange={uploadLogo} disabled={busy !== ""} className="mt-1 text-sm" />
-        <p className="mt-2 text-sm text-neutral-600">Uploading a new logo replaces the old one.</p>
-        <p role="status" className="mt-2 text-sm text-neutral-800">
-          {logoMsg}
-        </p>
-      </section>
+        {/* Right column: Live 4:5 Slide Preview Canvas */}
+        <aside aria-label="Live 4:5 slide preview" className="lg:sticky lg:top-6 lg:col-span-5">
+          <div className={cardPanel}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-[#E2E8F0]">Live 4:5 Slide Preview</h2>
+                <p className="text-xs text-[#94A3B8]">Updates in real time from your theme &amp; styling controls</p>
+              </div>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  isSample
+                    ? "border-[#1E293B] bg-[#0B0F17] text-[#94A3B8]"
+                    : "border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]"
+                }`}
+              >
+                {isSample ? "Sample preview" : "Generated deck"}
+              </span>
+            </div>
+
+            {/* 4:5 Editorial Stage */}
+            <div className="mt-4 flex items-center justify-center rounded-xl border border-[#1E293B] bg-[#0B0F17] p-4 sm:p-6">
+              <div
+                className={`flex aspect-[4/5] w-full max-w-[340px] flex-col justify-between transition-all duration-200 ${radiusClass} ${paddingClass}`}
+                style={cardStyleObj}
+              >
+                {/* Slide top bar */}
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="rounded px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: `${previewColors.accent}1f`,
+                      color: previewColors.accent,
+                    }}
+                  >
+                    {currentSlide.type}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    {logoOn && (
+                      <span
+                        className="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                        style={{
+                          borderColor: `${previewColors.muted}55`,
+                          color: previewColors.muted,
+                        }}
+                      >
+                        {logo.present && logo.kind ? `${String(logo.kind).toUpperCase()} Logo` : "Logo"}
+                      </span>
+                    )}
+                    <span className="font-mono text-[11px]" style={{ color: previewColors.muted }}>
+                      {safeSlideIdx + 1}/{displaySlides.length}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Slide main body */}
+                <div className="my-auto py-3">
+                  <div className="mb-3 h-1 w-10 rounded-full" style={{ backgroundColor: previewColors.accent }} />
+                  <h3 className="text-lg font-bold leading-snug tracking-tight sm:text-xl">{currentSlide.title}</h3>
+                  {currentSlide.body && (
+                    <p
+                      className="mt-3 whitespace-pre-line text-xs leading-relaxed sm:text-sm"
+                      style={{ color: previewColors.muted }}
+                    >
+                      {currentSlide.body}
+                    </p>
+                  )}
+                </div>
+
+                {/* Slide footer */}
+                <div
+                  className="flex items-center justify-between border-t pt-3 text-[11px]"
+                  style={{ borderColor: `${previewColors.muted}33`, color: previewColors.muted }}
+                >
+                  <span className="capitalize">{channel}</span>
+                  <div className="flex items-center gap-1" aria-hidden="true">
+                    {displaySlides.map((_, idx) => (
+                      <span
+                        key={idx}
+                        className="h-1.5 rounded-full transition-all"
+                        style={{
+                          width: idx === safeSlideIdx ? "14px" : "6px",
+                          backgroundColor: idx === safeSlideIdx ? previewColors.accent : `${previewColors.muted}55`,
+                        }}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Prev / Next slide navigation */}
+            <div className="mt-4 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                aria-label="Previous slide"
+                onClick={() => setActiveSlideIdx((i) => Math.max(0, i - 1))}
+                disabled={safeSlideIdx === 0}
+                className={btn2}
+              >
+                Prev slide
+              </button>
+              <span className="font-mono text-xs text-[#94A3B8]">
+                Slide {safeSlideIdx + 1} of {displaySlides.length}
+              </span>
+              <button
+                type="button"
+                aria-label="Next slide"
+                onClick={() => setActiveSlideIdx((i) => Math.min(displaySlides.length - 1, i + 1))}
+                disabled={safeSlideIdx >= displaySlides.length - 1}
+                className={btn2}
+              >
+                Next slide
+              </button>
+            </div>
+
+            {/* Active style tokens readout */}
+            <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-[#1E293B] pt-4 text-xs sm:grid-cols-4">
+              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
+                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Theme</dt>
+                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{theme}</dd>
+              </div>
+              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
+                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Corners</dt>
+                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{corner}</dd>
+              </div>
+              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
+                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Card</dt>
+                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{card}</dd>
+              </div>
+              <div className="rounded-md bg-[#0B0F17] px-2.5 py-2">
+                <dt className="text-[10px] uppercase tracking-wider text-[#94A3B8]">Padding</dt>
+                <dd className="mt-0.5 truncate font-medium text-[#E2E8F0]">{padding}</dd>
+              </div>
+            </dl>
+          </div>
+        </aside>
+      </div>
     </div>
   );
 }

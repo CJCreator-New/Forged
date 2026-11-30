@@ -100,6 +100,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
   const [currentBody, setCurrentBody] = useState(r.body);
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const [activeLength, setActiveLength] = useState<PostLength>(r.length ?? defaultLength);
   const [selectedLength, setSelectedLength] = useState<PostLength>(r.length ?? defaultLength);
@@ -189,6 +190,17 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     setHard(nextHard);
     setSoft(nextSoft);
     setPassed(nextPassed);
+  }
+
+  async function handleCopy() {
+    if (!currentBody) return;
+    try {
+      await navigator.clipboard.writeText(currentBody);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCardError("Could not copy to clipboard.");
+    }
   }
 
   async function runLint(bodyToLint: string, nextReviewRequired = reviewRequired) {
@@ -453,35 +465,48 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     variants.length >= 3 ? "grid grid-cols-1 gap-3 md:grid-cols-3" : "grid grid-cols-1 gap-3 md:grid-cols-2";
 
   const btnSecondary =
-    "rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50";
+    "rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-1.5 text-sm font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50";
 
   return (
-    <li className="rounded-md border p-4">
+    <li className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-medium">{PLATFORM_NAMES[r.platform] ?? r.platform}</h3>
-          <span className="rounded-full border bg-neutral-50 px-2 py-0.5 text-xs text-neutral-700">
+          <h3 className="font-semibold text-[#E2E8F0]">{PLATFORM_NAMES[r.platform] ?? r.platform}</h3>
+          <span className="rounded-full border border-[#1E293B] bg-[#0B0F17] px-2.5 py-0.5 text-xs text-[#94A3B8]">
             {activeLength}
           </span>
+          {r.path !== "" && (
+            <span className="rounded-full border border-[#1E293B] bg-[#0B0F17] px-2.5 py-0.5 text-xs tabular-nums text-[#94A3B8]">
+              {currentBody.length} chars
+            </span>
+          )}
           {reviewRequired && (
             <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                reviewed ? "bg-green-100 text-green-800" : "bg-amber-100 text-amber-900"
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                reviewed
+                  ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#34D399]"
+                  : "border-amber-500/30 bg-amber-500/10 text-amber-300"
               }`}
             >
               {reviewed ? "Reviewed" : "Needs review"}
             </span>
           )}
           {exported && (
-            <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-900">
+            <span className="rounded-full border border-[#6366F1]/40 bg-[#6366F1]/15 px-2.5 py-0.5 text-xs font-medium text-[#A5B4FC]">
               Exported
             </span>
           )}
         </div>
         {r.path !== "" && (
-          <p className="text-sm">
+          <p
+            className={`rounded-full border px-2.5 py-0.5 text-xs ${
+              passed
+                ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#34D399]"
+                : "border-[#EF4444]/40 bg-[#EF4444]/10 text-[#FCA5A5]"
+            }`}
+          >
             Check result:{" "}
-            <strong className={passed ? "text-green-800" : "text-red-800"}>
+            <strong className={passed ? "text-[#34D399]" : "text-[#FCA5A5]"}>
               {passed ? "Passed" : "Needs a fix"}
             </strong>
           </p>
@@ -489,29 +514,29 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
       </div>
 
       {r.path === "" ? (
-        <p className="mt-2 text-sm text-red-800">This draft could not be made.</p>
+        <p className="mt-2 text-sm text-[#FCA5A5]">This draft could not be made.</p>
       ) : (
         <>
           {hard.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-sm text-red-800">
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-[#FCA5A5]">
               {hard.map((i) => (
                 <li key={i.id + i.message}>{i.message}</li>
               ))}
             </ul>
           )}
           {soft.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-sm text-neutral-700">
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#94A3B8]">
               {soft.map((i) => (
                 <li key={i.id + i.message}>{i.message}</li>
               ))}
             </ul>
           )}
-          <p className="mt-2 text-sm text-neutral-600">Saved as content/{r.path}</p>
+          <p className="mt-2 text-xs text-[#94A3B8]">Saved as content/{r.path}</p>
         </>
       )}
 
       {r.notes.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-neutral-600">
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-[#94A3B8]">
           {r.notes.map((n) => (
             <li key={n}>{noteText(n)}</li>
           ))}
@@ -522,13 +547,21 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
         <div className="mt-4 flex flex-col gap-4">
           {/* Body display or inline edit */}
           <div>
-            <div className="mb-1 flex items-center justify-between gap-2">
-              <span className="text-xs font-medium uppercase tracking-wide text-neutral-500">Draft body</span>
-              <div className="flex flex-wrap gap-2">
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium uppercase tracking-wide text-[#94A3B8]">Draft body</span>
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  disabled={!currentBody}
+                  className="text-xs text-[#94A3B8] underline hover:text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+                >
+                  {copied ? "Copied" : "Copy"}
+                </button>
                 <button
                   type="button"
                   onClick={() => setEditing((v) => !v)}
-                  className="text-xs text-neutral-600 underline hover:text-neutral-900"
+                  className="text-xs text-[#94A3B8] underline hover:text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                 >
                   {editing ? "Done editing" : "Edit text"}
                 </button>
@@ -540,11 +573,11 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                 value={currentBody}
                 onChange={(e) => setCurrentBody(e.target.value)}
                 rows={8}
-                className="w-full rounded-md border p-3 font-mono text-sm"
+                className="w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3.5 font-mono text-sm text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
               />
             ) : (
               currentBody !== "" && (
-                <pre className="whitespace-pre-wrap break-words rounded-md bg-neutral-50 p-3 text-sm">
+                <pre className="whitespace-pre-wrap break-words rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3.5 text-sm text-[#E2E8F0]">
                   {currentBody}
                 </pre>
               )
@@ -552,7 +585,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
           </div>
 
           {/* Action bar: Humanise, Re-lint, Generate variants, Length switcher */}
-          <div className="flex flex-wrap items-end gap-3 border-t pt-3">
+          <div className="flex flex-wrap items-end gap-3 border-t border-[#1E293B] pt-4">
             <button type="button" onClick={handleHumanise} disabled={busy !== ""} className={btnSecondary}>
               {busy === "humanise" ? "Humanising..." : "Humanise"}
             </button>
@@ -565,7 +598,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <label htmlFor={`len-${r.platform}`} className="block text-xs font-medium text-neutral-600">
+                <label htmlFor={`len-${r.platform}`} className="mb-1 block text-xs font-medium text-[#94A3B8]">
                   Length
                 </label>
                 <select
@@ -573,7 +606,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                   value={selectedLength}
                   onChange={(e) => setSelectedLength(e.target.value as PostLength)}
                   disabled={busy !== ""}
-                  className="rounded-md border px-2.5 py-1.5 text-sm"
+                  className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1.5 text-sm text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                 >
                   {LENGTH_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -600,7 +633,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
               type="button"
               onClick={handleExportPost}
               disabled={busy !== "" || !date}
-              className="rounded-md bg-neutral-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
+              className="rounded-lg bg-[#6366F1] px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
             >
               {busy === "export" ? "Exporting..." : "Export Post"}
             </button>
@@ -608,69 +641,78 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
           {/* Informative notes & errors */}
           {cardError && (
-            <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-2.5 text-sm text-red-800">
+            <p
+              role="alert"
+              className="rounded-lg border border-[#EF4444]/40 bg-[#EF4444]/10 p-2.5 text-sm text-[#FCA5A5]"
+            >
               {cardError}
             </p>
           )}
           {humaniseNote && (
-            <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-900">
+            <p
+              role="status"
+              className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-sm text-amber-200"
+            >
               {humaniseNote}
             </p>
           )}
           {lengthNote && (
-            <p role="status" className="text-xs text-neutral-600">
+            <p role="status" className="text-xs text-[#94A3B8]">
               {lengthNote}
             </p>
           )}
           {variantNote && (
-            <p role="status" className="rounded-md border border-neutral-200 bg-neutral-50 p-2.5 text-sm text-neutral-700">
+            <p
+              role="status"
+              className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-2.5 text-sm text-[#94A3B8]"
+            >
               {variantNote}
             </p>
           )}
           {cardStatus && (
-            <p role="status" className="text-xs text-green-800">
+            <p role="status" className="text-xs text-[#34D399]">
               {cardStatus}
             </p>
           )}
           {exportPath && (
-            <p className="text-xs text-neutral-600">
-              Exported file: <code>{exportPath}</code>
+            <p className="text-xs text-[#94A3B8]">
+              Exported file: <code className="text-[#E2E8F0]">{exportPath}</code>
             </p>
           )}
 
           {/* S3.3 Humanise Before vs After Diff */}
           {showDiff && beforeBody !== null && afterBody !== null && (
-            <div className="rounded-md border border-neutral-200 bg-neutral-50 p-3">
+            <div className="rounded-lg border border-[#1E293B] bg-[#0B0F17] p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm font-medium">Humanise before vs after</h4>
+                <h4 className="text-sm font-medium text-[#E2E8F0]">Humanise before vs after</h4>
               </div>
               <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
                 <div>
-                  <p className="text-xs font-medium uppercase text-neutral-500">Before</p>
-                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-md border bg-white p-2.5 text-xs">
+                  <p className="text-xs font-medium uppercase text-[#94A3B8]">Before</p>
+                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-[#1E293B] bg-[#131A26] p-2.5 text-xs text-[#E2E8F0]">
                     {beforeBody}
                   </pre>
                 </div>
                 <div>
-                  <p className="text-xs font-medium uppercase text-neutral-500">After</p>
-                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-md border bg-white p-2.5 text-xs">
+                  <p className="text-xs font-medium uppercase text-[#94A3B8]">After</p>
+                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-[#1E293B] bg-[#131A26] p-2.5 text-xs text-[#E2E8F0]">
                     {afterBody}
                   </pre>
                 </div>
               </div>
               {diffLines.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs font-medium uppercase text-neutral-500">Line diff</p>
-                  <div className="mt-1 max-h-48 overflow-y-auto rounded-md border bg-white p-2 font-mono text-xs">
+                  <p className="text-xs font-medium uppercase text-[#94A3B8]">Line diff</p>
+                  <div className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-[#1E293B] bg-[#131A26] p-2 font-mono text-xs">
                     {diffLines.map((line, idx) => (
                       <div
                         key={idx}
                         className={
                           line.type === "removed"
-                            ? "bg-red-50 text-red-900"
+                            ? "bg-[#EF4444]/15 text-[#FCA5A5]"
                             : line.type === "added"
-                              ? "bg-green-50 text-green-900"
-                              : "text-neutral-700"
+                              ? "bg-[#10B981]/15 text-[#34D399]"
+                              : "text-[#94A3B8]"
                         }
                       >
                         <span className="mr-2 select-none font-semibold">
@@ -684,8 +726,8 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
               )}
               {humaniseChanges.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs font-medium uppercase text-neutral-500">Changes</p>
-                  <ul className="mt-1 list-disc pl-5 text-xs text-neutral-700">
+                  <p className="text-xs font-medium uppercase text-[#94A3B8]">Changes</p>
+                  <ul className="mt-1 list-disc pl-5 text-xs text-[#94A3B8]">
                     {humaniseChanges.map((c, idx) => (
                       <li key={idx}>{c}</li>
                     ))}
@@ -697,8 +739,8 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
           {/* E10 Side-by-side variants */}
           {variants.length > 0 && (
-            <div className="border-t pt-3">
-              <h4 className="text-sm font-medium">Variants comparison</h4>
+            <div className="border-t border-[#1E293B] pt-4">
+              <h4 className="text-sm font-medium text-[#E2E8F0]">Variants comparison</h4>
               <div className={`mt-2 ${variantColsClass}`}>
                 {variants.map((v) => {
                   const isSelected = selectedVariantIndex === v.variant_index;
@@ -707,43 +749,45 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                   return (
                     <div
                       key={v.variant_index}
-                      className={`flex flex-col justify-between rounded-md border p-3 ${
-                        isSelected ? "border-neutral-900 bg-neutral-50 ring-1 ring-neutral-900" : "bg-white"
+                      className={`flex flex-col justify-between rounded-lg border p-3.5 ${
+                        isSelected
+                          ? "border-[#6366F1] bg-[#6366F1]/10 ring-1 ring-[#6366F1]"
+                          : "border-[#1E293B] bg-[#0B0F17]"
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold uppercase text-neutral-600">
+                          <span className="text-xs font-semibold uppercase text-[#94A3B8]">
                             Variant {v.variant_index}
                           </span>
                           {isSelected && (
-                            <span className="rounded bg-neutral-900 px-2 py-0.5 text-xs font-medium text-white">
+                            <span className="rounded bg-[#6366F1] px-2 py-0.5 text-xs font-medium text-white">
                               Selected
                             </span>
                           )}
                         </div>
                         {v.hook && (
-                          <p className="mt-1.5 text-xs font-medium text-neutral-800">Hook: {v.hook}</p>
+                          <p className="mt-1.5 text-xs font-medium text-[#E2E8F0]">Hook: {v.hook}</p>
                         )}
-                        <pre className="mt-2 whitespace-pre-wrap break-words rounded border bg-white p-2 text-xs">
+                        <pre className="mt-2 whitespace-pre-wrap break-words rounded border border-[#1E293B] bg-[#131A26] p-2.5 text-xs text-[#E2E8F0]">
                           {v.body}
                         </pre>
                         <div className="mt-2 text-xs">
-                          <span className={vHard.length === 0 ? "text-green-800" : "text-red-800"}>
+                          <span className={vHard.length === 0 ? "text-[#34D399]" : "text-[#FCA5A5]"}>
                             Hard issues: {vHard.length}
                           </span>
-                          {" · "}
-                          <span className="text-neutral-600">Soft warnings: {vSoft.length}</span>
+                          <span className="text-[#64748B]">{" · "}</span>
+                          <span className="text-[#94A3B8]">Soft warnings: {vSoft.length}</span>
                         </div>
                         {vHard.length > 0 && (
-                          <ul className="mt-1 list-disc pl-4 text-xs text-red-800">
+                          <ul className="mt-1 list-disc pl-4 text-xs text-[#FCA5A5]">
                             {vHard.map((issue) => (
                               <li key={issue.id + issue.message}>{issue.message}</li>
                             ))}
                           </ul>
                         )}
                         {vSoft.length > 0 && (
-                          <ul className="mt-1 list-disc pl-4 text-xs text-neutral-600">
+                          <ul className="mt-1 list-disc pl-4 text-xs text-[#94A3B8]">
                             {vSoft.map((issue) => (
                               <li key={issue.id + issue.message}>{issue.message}</li>
                             ))}
@@ -754,7 +798,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                         type="button"
                         onClick={() => handleSelectVariant(v)}
                         disabled={busy !== "" || isSelected}
-                        className="mt-3 rounded-md border px-2.5 py-1.5 text-xs font-medium hover:bg-neutral-100 disabled:opacity-50"
+                        className="mt-3 rounded-lg border border-[#1E293B] bg-[#131A26] px-2.5 py-1.5 text-xs font-medium text-[#E2E8F0] transition-colors hover:border-[#6366F1]/60 hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
                       >
                         {isSelected ? "Selected" : "Select variant"}
                       </button>
@@ -766,24 +810,26 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
           )}
 
           {/* S5.2 Review required & S5.3 Edit rating */}
-          <div className="flex flex-col gap-3 border-t pt-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-t border-[#1E293B] pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-4">
-              <label className="flex items-center gap-2 text-sm">
+              <label className="flex items-center gap-2 text-sm text-[#E2E8F0]">
                 <input
                   type="checkbox"
                   checked={reviewRequired}
                   disabled={busy !== ""}
                   onChange={(e) => handleReviewRequiredChange(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#334155] bg-[#0B0F17] accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                 />
                 Review required (HR / Healthcare check)
               </label>
               {reviewRequired && (
-                <label className="flex items-center gap-2 text-sm">
+                <label className="flex items-center gap-2 text-sm text-[#E2E8F0]">
                   <input
                     type="checkbox"
                     checked={reviewed}
                     disabled={busy !== ""}
                     onChange={(e) => handleReviewedChange(e.target.checked)}
+                    className="h-4 w-4 rounded border-[#334155] bg-[#0B0F17] accent-[#6366F1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
                   />
                   Mark as reviewed
                 </label>
@@ -791,7 +837,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
             </div>
 
             <div className="flex items-center gap-2">
-              <label htmlFor={`rating-${r.platform}`} className="text-sm font-medium">
+              <label htmlFor={`rating-${r.platform}`} className="text-sm font-medium text-[#E2E8F0]">
                 Edit rating
               </label>
               <select
@@ -804,7 +850,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                     void handleEditRatingChange(val);
                   }
                 }}
-                className="rounded-md border px-2.5 py-1.5 text-sm"
+                className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1.5 text-sm text-[#E2E8F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8]"
               >
                 <option value="" disabled>
                   Select 1–5

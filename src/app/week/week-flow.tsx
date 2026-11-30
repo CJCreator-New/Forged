@@ -18,6 +18,21 @@ import {
 import PerfPanel, { type PerfPostOption } from "./perf-panel";
 import WeekPostCard from "./post-card";
 
+type WeekTab = "brief" | "pillar" | "schedule" | "performance";
+
+const WEEK_TABS: Array<{ id: WeekTab; label: string }> = [
+  { id: "brief", label: "Brief" },
+  { id: "pillar", label: "Pillar" },
+  { id: "schedule", label: "Schedule (21)" },
+  { id: "performance", label: "Performance" },
+];
+
+const INPUT_CLASS =
+  "rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-sm font-normal text-[#E2E8F0] placeholder:text-[#64748B] focus:border-[#818CF8] focus:outline-none focus:ring-2 focus:ring-[#818CF8]/40";
+
+const SECONDARY_BTN_CLASS =
+  "rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-1.5 text-sm font-medium text-[#E2E8F0] transition-colors hover:bg-[#1E293B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50";
+
 function strField(data: Record<string, unknown> | undefined, key: string): string {
   const val = data?.[key];
   return typeof val === "string" ? val : "";
@@ -32,6 +47,7 @@ function keyPointsField(data: Record<string, unknown> | undefined): string {
 export default function WeekFlow() {
   const [week, setWeek] = useState<string>("");
   const [weekInput, setWeekInput] = useState<string>("");
+  const [activeTab, setActiveTab] = useState<WeekTab>("brief");
 
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -272,8 +288,8 @@ export default function WeekFlow() {
     }
   }
 
-  async function handleSavePillar(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleSavePillar(e?: React.FormEvent) {
+    e?.preventDefault();
     if (busy || pillarText.trim() === "") return;
     setError("");
     setStatus("");
@@ -401,25 +417,28 @@ export default function WeekFlow() {
   }, [weekState, topic]);
 
   return (
-    <div className="mt-6 flex flex-col gap-8">
-      {/* Week selector & Export ZIP */}
-      <section aria-labelledby="week-select-heading" className="rounded-md border bg-white p-4">
+    <div className="mt-6 flex flex-col gap-6">
+      {/* Top Bar: Week Selector & Primary Actions */}
+      <section
+        aria-labelledby="week-select-heading"
+        className="rounded-xl border border-[#1E293B] bg-[#131A26] p-4 shadow-sm"
+      >
         <div className="flex flex-wrap items-end justify-between gap-4">
           <form onSubmit={handleWeekSubmit} className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+            <label className="flex flex-col gap-1 text-xs font-medium text-[#94A3B8]">
               <span id="week-select-heading">ISO Week (YYYY-Www)</span>
               <input
                 type="text"
                 value={weekInput}
                 onChange={(e) => setWeekInput(e.target.value)}
                 placeholder="2026-W48"
-                className="w-32 rounded-md border px-2.5 py-1.5 text-sm font-normal"
+                className="w-32 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1.5 text-sm font-normal text-[#E2E8F0] placeholder:text-[#64748B] focus:border-[#818CF8] focus:outline-none focus:ring-2 focus:ring-[#818CF8]/40"
               />
             </label>
             <button
               type="submit"
               disabled={busy !== ""}
-              className="rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
+              className={SECONDARY_BTN_CLASS}
             >
               {busy === "load" ? "Loading..." : "Load"}
             </button>
@@ -427,7 +446,7 @@ export default function WeekFlow() {
               type="button"
               disabled={busy !== ""}
               onClick={() => selectWeek(shiftIsoWeek(week, -1))}
-              className="rounded-md border px-2.5 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-50"
+              className={SECONDARY_BTN_CLASS}
             >
               Prev
             </button>
@@ -435,20 +454,20 @@ export default function WeekFlow() {
               type="button"
               disabled={busy !== ""}
               onClick={() => selectWeek(shiftIsoWeek(week, 1))}
-              className="rounded-md border px-2.5 py-1.5 text-sm hover:bg-neutral-100 disabled:opacity-50"
+              className={SECONDARY_BTN_CLASS}
             >
               Next
             </button>
 
             {savedWeeks.length > 0 && (
-              <label className="flex flex-col gap-1 text-xs font-medium text-neutral-700">
+              <label className="flex flex-col gap-1 text-xs font-medium text-[#94A3B8]">
                 <span>Saved weeks</span>
                 <select
                   value={savedWeeks.includes(week) ? week : ""}
                   onChange={(e) => {
                     if (e.target.value) selectWeek(e.target.value);
                   }}
-                  className="rounded-md border bg-white px-2.5 py-1.5 text-sm font-normal"
+                  className="rounded-lg border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1.5 text-sm font-normal text-[#E2E8F0] focus:border-[#818CF8] focus:outline-none focus:ring-2 focus:ring-[#818CF8]/40"
                 >
                   <option value="">Select saved...</option>
                   {savedWeeks.map((w) => (
@@ -461,13 +480,31 @@ export default function WeekFlow() {
             )}
           </form>
 
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-neutral-500">{totalPosts} / 21 posts</span>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded-full border border-[#1E293B] bg-[#0B0F17] px-2.5 py-1 text-xs font-medium text-[#94A3B8]">
+              {totalPosts} / 21 posts
+            </span>
+            <button
+              type="button"
+              disabled={busy !== "" || goal.trim() === ""}
+              onClick={() => void runGenerate("all")}
+              className="rounded-lg bg-[#6366F1] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+            >
+              {busy === "all" ? "Generating..." : "Generate all"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== "" || pillarText.trim() === ""}
+              onClick={() => void handleSavePillar()}
+              className={SECONDARY_BTN_CLASS}
+            >
+              {busy === "save-pillar" ? "Saving..." : "Save"}
+            </button>
             <button
               type="button"
               disabled={busy !== "" || totalPosts === 0}
               onClick={() => void handleExportZip()}
-              className="rounded-md bg-neutral-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
+              className="rounded-lg bg-[#10B981] px-3.5 py-2 text-sm font-semibold text-[#052E16] transition-colors hover:bg-[#34D399] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
             >
               {busy === "zip" ? "Exporting ZIP..." : "Export ZIP"}
             </button>
@@ -477,252 +514,327 @@ export default function WeekFlow() {
 
       <div role="alert" aria-live="assertive">
         {error && (
-          <p className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+          <p className="rounded-lg border border-red-500/40 bg-red-950/50 p-3 text-sm text-red-200">
             {error}
           </p>
         )}
         {status && !error && (
-          <p className="rounded-md border border-neutral-200 bg-neutral-50 p-3 text-sm text-neutral-800">
+          <p className="rounded-lg border border-[#10B981]/40 bg-[#10B981]/10 p-3 text-sm text-[#6EE7B7]">
             {status}
           </p>
         )}
       </div>
 
-      {/* Performance Loop Banner & Insights */}
-      <PerfPanel postOptions={perfPostOptions} syncTrigger={perfSyncTrigger} />
-
-      {/* Campaign Brief Form */}
-      <section aria-labelledby="brief-heading" className="rounded-md border bg-white p-4">
-        <h2 id="brief-heading" className="text-lg font-semibold">
-          Campaign brief ({week})
-        </h2>
-        <p className="mt-1 text-sm text-neutral-600">
-          Generate a long-form pillar draft and adapt it into 7 days × 3 channels (21 posts).
-        </p>
-
-        <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <label className="flex flex-col gap-1 text-sm font-medium md:col-span-2">
-            <span>Campaign goal *</span>
-            <input
-              type="text"
-              value={goal}
-              onChange={(e) => setGoal(e.target.value)}
-              placeholder="e.g. Help ops leaders spot where workflow automation fails in handoffs"
-              className="rounded-md border px-3 py-2 text-sm font-normal"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>Audience</span>
-            <input
-              type="text"
-              value={audience}
-              onChange={(e) => setAudience(e.target.value)}
-              placeholder="e.g. Ops managers, product leaders"
-              className="rounded-md border px-3 py-2 text-sm font-normal"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>Topic / theme</span>
-            <input
-              type="text"
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              placeholder="e.g. AI Ops"
-              className="rounded-md border px-3 py-2 text-sm font-normal"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>Angle</span>
-            <input
-              type="text"
-              value={angle}
-              onChange={(e) => setAngle(e.target.value)}
-              placeholder="Optional core angle"
-              className="rounded-md border px-3 py-2 text-sm font-normal"
-            />
-          </label>
-
-          <div className="grid grid-cols-2 gap-3">
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              <span>Format</span>
-              <select
-                value={format}
-                onChange={(e) => setFormat(e.target.value === "carousel" ? "carousel" : "text")}
-                className="rounded-md border bg-white px-3 py-2 text-sm font-normal"
+      {/* Segmented Tab Bar */}
+      <div className="flex items-center justify-between gap-4">
+        <div
+          role="tablist"
+          aria-label="Week planner sections"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-[#1E293B] bg-[#131A26] p-1"
+        >
+          {WEEK_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                id={`tab-${tab.id}`}
+                role="tab"
+                type="button"
+                aria-selected={isActive}
+                aria-controls={`panel-${tab.id}`}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] ${
+                  isActive
+                    ? "bg-[#6366F1] text-white shadow-sm"
+                    : "text-[#94A3B8] hover:bg-[#1E293B]/70 hover:text-[#E2E8F0]"
+                }`}
               >
-                <option value="text">Text</option>
-                <option value="carousel">Carousel</option>
-              </select>
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Tab 1: Campaign Brief Form */}
+      {activeTab === "brief" && (
+        <section
+          id="panel-brief"
+          role="tabpanel"
+          aria-labelledby="tab-brief"
+          className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+        >
+          <h2 id="brief-heading" className="text-lg font-semibold text-[#E2E8F0]">
+            Campaign brief ({week})
+          </h2>
+          <p className="mt-1 text-sm text-[#94A3B8]">
+            Generate a long-form pillar draft and adapt it into 7 days × 3 channels (21 posts).
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0] md:col-span-2">
+              <span>Campaign goal *</span>
+              <input
+                type="text"
+                value={goal}
+                onChange={(e) => setGoal(e.target.value)}
+                placeholder="e.g. Help ops leaders spot where workflow automation fails in handoffs"
+                className={INPUT_CLASS}
+              />
             </label>
 
-            <label className="flex flex-col gap-1 text-sm font-medium">
-              <span>Length</span>
-              <select
-                value={length}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  if (v === "short" || v === "medium" || v === "long") setLength(v);
-                }}
-                className="rounded-md border bg-white px-3 py-2 text-sm font-normal"
-              >
-                <option value="short">Short</option>
-                <option value="medium">Medium</option>
-                <option value="long">Long</option>
-              </select>
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+              <span>Audience</span>
+              <input
+                type="text"
+                value={audience}
+                onChange={(e) => setAudience(e.target.value)}
+                placeholder="e.g. Ops managers, product leaders"
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+              <span>Topic / theme</span>
+              <input
+                type="text"
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                placeholder="e.g. AI Ops"
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+              <span>Angle</span>
+              <input
+                type="text"
+                value={angle}
+                onChange={(e) => setAngle(e.target.value)}
+                placeholder="Optional core angle"
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+                <span>Format</span>
+                <select
+                  value={format}
+                  onChange={(e) => setFormat(e.target.value === "carousel" ? "carousel" : "text")}
+                  className={INPUT_CLASS}
+                >
+                  <option value="text">Text</option>
+                  <option value="carousel">Carousel</option>
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+                <span>Length</span>
+                <select
+                  value={length}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v === "short" || v === "medium" || v === "long") setLength(v);
+                  }}
+                  className={INPUT_CLASS}
+                >
+                  <option value="short">Short</option>
+                  <option value="medium">Medium</option>
+                  <option value="long">Long</option>
+                </select>
+              </label>
+            </div>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0] md:col-span-2">
+              <span>Key points (one per line)</span>
+              <textarea
+                rows={3}
+                value={keyPoints}
+                onChange={(e) => setKeyPoints(e.target.value)}
+                placeholder="- Most automation breaks at human handoffs&#10;- Measure exception rate before speed"
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+              <span>CTA</span>
+              <input
+                type="text"
+                value={cta}
+                onChange={(e) => setCta(e.target.value)}
+                placeholder="Optional closing question"
+                className={INPUT_CLASS}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-[#E2E8F0]">
+              <span>Link</span>
+              <input
+                type="text"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="Optional reference URL"
+                className={INPUT_CLASS}
+              />
             </label>
           </div>
 
-          <label className="flex flex-col gap-1 text-sm font-medium md:col-span-2">
-            <span>Key points (one per line)</span>
-            <textarea
-              rows={3}
-              value={keyPoints}
-              onChange={(e) => setKeyPoints(e.target.value)}
-              placeholder="- Most automation breaks at human handoffs&#10;- Measure exception rate before speed"
-              className="rounded-md border p-2.5 text-sm font-normal"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>CTA</span>
+          <label className="mt-4 inline-flex items-center gap-2 text-sm text-[#94A3B8]">
             <input
-              type="text"
-              value={cta}
-              onChange={(e) => setCta(e.target.value)}
-              placeholder="Optional closing question"
-              className="rounded-md border px-3 py-2 text-sm font-normal"
+              type="checkbox"
+              checked={reviewRequired}
+              onChange={(e) => setReviewRequired(e.target.checked)}
+              className="h-4 w-4 rounded border-[#1E293B] bg-[#0B0F17] accent-[#6366F1] focus:ring-2 focus:ring-[#818CF8]"
             />
+            <span>Require manual review before export (healthcare / HR topics)</span>
           </label>
 
-          <label className="flex flex-col gap-1 text-sm font-medium">
-            <span>Link</span>
-            <input
-              type="text"
-              value={link}
-              onChange={(e) => setLink(e.target.value)}
-              placeholder="Optional reference URL"
-              className="rounded-md border px-3 py-2 text-sm font-normal"
-            />
-          </label>
-        </div>
-
-        <label className="mt-3 inline-flex items-center gap-2 text-sm text-neutral-700">
-          <input
-            type="checkbox"
-            checked={reviewRequired}
-            onChange={(e) => setReviewRequired(e.target.checked)}
-          />
-          <span>Require manual review before export (healthcare / HR topics)</span>
-        </label>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={busy !== "" || goal.trim() === ""}
-            onClick={() => void runGenerate("all")}
-            className="rounded-md bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-800 disabled:opacity-50"
-          >
-            {busy === "all" ? "Generating week..." : "Generate pillar & 21 posts"}
-          </button>
-          <button
-            type="button"
-            disabled={busy !== "" || goal.trim() === ""}
-            onClick={() => void runGenerate("pillar")}
-            className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
-          >
-            {busy === "pillar" ? "Generating pillar..." : "Generate pillar only"}
-          </button>
-          <button
-            type="button"
-            disabled={busy !== "" || pillarText.trim() === ""}
-            onClick={() => void runGenerate("posts")}
-            className="rounded-md border px-3 py-2 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
-          >
-            {busy === "posts" ? "Generating posts..." : "Generate 21 posts from pillar"}
-          </button>
-        </div>
-      </section>
-
-      {/* Editable pillar.md */}
-      <section aria-labelledby="pillar-heading" className="rounded-md border bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 id="pillar-heading" className="text-lg font-semibold">
-              Pillar draft (pillar.md)
-            </h2>
-            <p className="text-xs text-neutral-500">
-              {weekState?.pillar
-                ? `Saved at content/${weekState.pillar.path}`
-                : "No pillar.md saved for this week yet. Generate one above or write it below."}
-            </p>
-          </div>
-          {typeof weekState?.pillar?.data?.model === "string" && (
-            <span className="rounded-full border bg-neutral-50 px-2.5 py-0.5 text-xs text-neutral-600">
-              {weekState.pillar.data.model}
-            </span>
-          )}
-        </div>
-
-        <form onSubmit={handleSavePillar} className="mt-3 flex flex-col gap-3">
-          <textarea
-            rows={8}
-            value={pillarText}
-            onChange={(e) => setPillarText(e.target.value)}
-            placeholder="Your long-form pillar draft appears here..."
-            className="w-full rounded-md border p-3 text-sm leading-relaxed"
-          />
-          <div>
+          <div className="mt-5 flex flex-wrap gap-2.5 border-t border-[#1E293B] pt-4">
             <button
-              type="submit"
-              disabled={busy !== "" || pillarText.trim() === ""}
-              className="rounded-md border px-3.5 py-1.5 text-sm font-medium hover:bg-neutral-100 disabled:opacity-50"
+              type="button"
+              disabled={busy !== "" || goal.trim() === ""}
+              onClick={() => void runGenerate("all")}
+              className="rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
             >
-              {busy === "save-pillar" ? "Saving..." : "Save pillar.md"}
+              {busy === "all" ? "Generating week..." : "Generate pillar & 21 posts"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== "" || goal.trim() === ""}
+              onClick={() => void runGenerate("pillar")}
+              className={SECONDARY_BTN_CLASS}
+            >
+              {busy === "pillar" ? "Generating pillar..." : "Generate pillar only"}
+            </button>
+            <button
+              type="button"
+              disabled={busy !== "" || pillarText.trim() === ""}
+              onClick={() => void runGenerate("posts")}
+              className={SECONDARY_BTN_CLASS}
+            >
+              {busy === "posts" ? "Generating posts..." : "Generate 21 posts from pillar"}
             </button>
           </div>
-        </form>
-      </section>
+        </section>
+      )}
 
-      {/* 7-day x 3-channel Grid */}
-      <section aria-labelledby="grid-heading" className="flex flex-col gap-4">
-        <div>
-          <h2 id="grid-heading" className="text-lg font-semibold">
-            7-day schedule ({week})
-          </h2>
-          <p className="text-sm text-neutral-600">
-            LinkedIn, Instagram, and Facebook posts for each day of the week.
-          </p>
-        </div>
-
-        <div className="flex flex-col gap-5">
-          {weekDates.map((dateStr, idx) => (
-            <div key={dateStr} className="rounded-md border bg-neutral-50/40 p-3">
-              <div className="mb-3 flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-neutral-800">
-                  Day {idx + 1} · {formatDayHeading(dateStr)} ({dateStr})
-                </h3>
-              </div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                {CHANNELS.map((ch) => (
-                  <WeekPostCard
-                    key={`${dateStr}-${ch}`}
-                    week={week}
-                    date={dateStr}
-                    channel={ch}
-                    post={postLookup.get(`${dateStr}|${ch}`) ?? null}
-                    onPostUpdated={handlePostUpdated}
-                    onRefreshWeek={() => loadWeek(week)}
-                    onRatingSaved={() => setPerfSyncTrigger((n) => n + 1)}
-                  />
-                ))}
-              </div>
+      {/* Tab 2: Editable pillar.md */}
+      {activeTab === "pillar" && (
+        <section
+          id="panel-pillar"
+          role="tabpanel"
+          aria-labelledby="tab-pillar"
+          className="rounded-xl border border-[#1E293B] bg-[#131A26] p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="pillar-heading" className="text-lg font-semibold text-[#E2E8F0]">
+                Pillar draft (pillar.md)
+              </h2>
+              <p className="mt-0.5 text-xs text-[#94A3B8]">
+                {weekState?.pillar
+                  ? `Saved at content/${weekState.pillar.path}`
+                  : "No pillar.md saved for this week yet. Generate one in Brief or write it below."}
+              </p>
             </div>
-          ))}
+            {typeof weekState?.pillar?.data?.model === "string" && (
+              <span className="rounded-full border border-[#1E293B] bg-[#0B0F17] px-2.5 py-0.5 text-xs text-[#94A3B8]">
+                {weekState.pillar.data.model}
+              </span>
+            )}
+          </div>
+
+          <form onSubmit={handleSavePillar} className="mt-4 flex flex-col gap-3">
+            <textarea
+              rows={12}
+              value={pillarText}
+              onChange={(e) => setPillarText(e.target.value)}
+              placeholder="Your long-form pillar draft appears here..."
+              className={`w-full leading-relaxed ${INPUT_CLASS}`}
+            />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="submit"
+                disabled={busy !== "" || pillarText.trim() === ""}
+                className="rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#4F46E5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#818CF8] disabled:opacity-50"
+              >
+                {busy === "save-pillar" ? "Saving..." : "Save pillar.md"}
+              </button>
+              <button
+                type="button"
+                disabled={busy !== "" || pillarText.trim() === ""}
+                onClick={() => void runGenerate("posts")}
+                className={SECONDARY_BTN_CLASS}
+              >
+                {busy === "posts" ? "Generating posts..." : "Generate 21 posts from pillar"}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {/* Tab 3: 7-day x 3-channel Grid */}
+      {activeTab === "schedule" && (
+        <section
+          id="panel-schedule"
+          role="tabpanel"
+          aria-labelledby="tab-schedule"
+          className="flex flex-col gap-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 id="grid-heading" className="text-lg font-semibold text-[#E2E8F0]">
+                7-day schedule ({week})
+              </h2>
+              <p className="text-sm text-[#94A3B8]">
+                LinkedIn, Instagram, and Facebook posts for each day of the week.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-5">
+            {weekDates.map((dateStr, idx) => (
+              <div
+                key={dateStr}
+                className="rounded-xl border border-[#1E293B] bg-[#131A26]/70 p-4"
+              >
+                <div className="mb-3 flex items-center justify-between border-b border-[#1E293B] pb-2.5">
+                  <h3 className="text-sm font-semibold text-[#E2E8F0]">
+                    Day {idx + 1} · {formatDayHeading(dateStr)}{" "}
+                    <span className="font-normal text-[#94A3B8]">({dateStr})</span>
+                  </h3>
+                </div>
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                  {CHANNELS.map((ch) => (
+                    <WeekPostCard
+                      key={`${dateStr}-${ch}`}
+                      week={week}
+                      date={dateStr}
+                      channel={ch}
+                      post={postLookup.get(`${dateStr}|${ch}`) ?? null}
+                      onPostUpdated={handlePostUpdated}
+                      onRefreshWeek={() => loadWeek(week)}
+                      onRatingSaved={() => setPerfSyncTrigger((n) => n + 1)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Tab 4: Performance Loop Banner & Insights */}
+      {activeTab === "performance" && (
+        <div
+          id="panel-performance"
+          role="tabpanel"
+          aria-labelledby="tab-performance"
+        >
+          <PerfPanel postOptions={perfPostOptions} syncTrigger={perfSyncTrigger} />
         </div>
-      </section>
+      )}
     </div>
   );
 }
