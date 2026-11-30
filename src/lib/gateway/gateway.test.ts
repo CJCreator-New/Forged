@@ -1,6 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import * as configMod from "../config";
 import { callJson, callModel, gatewayStatus } from "./index";
+
+vi.mock("../config", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../config")>();
+  return { ...actual };
+});
 
 const SECRET = "test-key-123";
 
@@ -85,6 +91,84 @@ describe("callModel", () => {
     const s = gatewayStatus();
     expect(s.openrouter).toBe(true);
     expect(JSON.stringify(s)).not.toContain(SECRET);
+  });
+
+  it("falls back from OpenRouter 429 to Anthropic adapter", async () => {
+    const antSecret = "sk-ant-test-secret-999";
+    process.env.ANTHROPIC_API_KEY = antSecret;
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["anthropic:claude-3-5-sonnet-latest"],
+    });
+
+    fetchMock
+      .mockResolvedValueOnce(status(429))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            content: [{ type: "text", text: "from anthropic" }],
+            usage: { input_tokens: 10, output_tokens: 5 },
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const res = await callModel("ideas", { system: "sys", user: "hi" });
+    delete process.env.ANTHROPIC_API_KEY;
+
+    expect(res).toEqual({
+      text: "from anthropic",
+      model: "claude-3-5-sonnet-latest",
+      usage: { promptTokens: 10, completionTokens: 5, totalTokens: 15 },
+      attempts: ["or/model", "claude-3-5-sonnet-latest"],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("https://api.anthropic.com/v1/messages");
+    expect((init.headers as Record<string, string>)["x-api-key"]).toBe(antSecret);
+    expect(allLogged()).not.toContain(antSecret);
+  });
+
+  it("falls back from OpenRouter 503 to OpenAI adapter", async () => {
+    const oaiSecret = "sk-openai-test-secret-888";
+    process.env.OPENAI_API_KEY = oaiSecret;
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["openai:gpt-4o-mini"],
+    });
+
+    fetchMock.mockResolvedValueOnce(status(503)).mockResolvedValueOnce(ok("from openai"));
+
+    const res = await callModel("ideas", { user: "hi" });
+    delete process.env.OPENAI_API_KEY;
+
+    expect(res).toEqual({
+      text: "from openai",
+      model: "gpt-4o-mini",
+      usage: { promptTokens: 3, completionTokens: 4, totalTokens: 7 },
+      attempts: ["or/model", "gpt-4o-mini"],
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const [url, init] = fetchMock.mock.calls[1] as [string, RequestInit];
+    expect(url).toBe("https://api.openai.com/v1/chat/completions");
+    expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${oaiSecret}`);
+    expect(allLogged()).not.toContain(oaiSecret);
+  });
+
+  it("throws naming ANTHROPIC_API_KEY or OPENAI_API_KEY when key is missing", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "anthropic:claude-3-5-sonnet-latest",
+      fallback: [],
+    });
+    await expect(callModel("ideas", { user: "hi" })).rejects.toThrow("ANTHROPIC_API_KEY");
+
+    delete process.env.OPENAI_API_KEY;
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openai:gpt-4o-mini",
+      fallback: [],
+    });
+    await expect(callModel("ideas", { user: "hi" })).rejects.toThrow("OPENAI_API_KEY");
   });
 });
 

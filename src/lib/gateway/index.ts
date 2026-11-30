@@ -5,6 +5,7 @@ import {
   type ModelsRoutingMap,
   type TaskModelRoute,
 } from "../config";
+import { stripFences } from "../pipeline/shared";
 
 export type { ModelsRoutingMap, TaskModelRoute };
 
@@ -33,6 +34,10 @@ interface TaskConfig {
 
 const DEFAULT_TIMEOUT_MS = 45_000;
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const OPENAI_URL = "https://api.openai.com/v1/chat/completions";
+const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
+const ANTHROPIC_VERSION = "2023-06-01";
+const ANTHROPIC_MAX_TOKENS = 4096;
 
 /** A failure that should move on to the next model in the list. */
 class RetryableError extends Error {}
@@ -58,26 +63,21 @@ function logLine(model: string, status: string, usage?: Usage): void {
   console.log(`[gateway] model=${model} status=${status}${tokens}`);
 }
 
-async function callOpenRouter(
-  modelId: string,
-  prompt: Prompt,
+async function postJsonWithTimeout(
+  url: string,
+  headers: Record<string, string>,
+  body: unknown,
+  providerLabel: string,
   timeoutMs: number,
-): Promise<{ text: string; usage: Usage }> {
-  const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error("OPENROUTER_API_KEY is not set");
-
-  const messages: { role: string; content: string }[] = [];
-  if (prompt.system) messages.push({ role: "system", content: prompt.system });
-  messages.push({ role: "user", content: prompt.user });
-
+): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetch(OPENROUTER_URL, {
+    res = await fetch(url, {
       method: "POST",
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: modelId, messages }),
+      headers,
+      body: JSON.stringify(body),
       signal: controller.signal,
     });
   } catch {
@@ -89,17 +89,41 @@ async function callOpenRouter(
   if (res.status === 429 || res.status >= 500) {
     throw new RetryableError(`HTTP ${res.status}`);
   }
-  if (!res.ok) throw new Error(`OpenRouter returned HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`${providerLabel} returned HTTP ${res.status}`);
 
-  let data: {
-    choices?: { message?: { content?: string | null } }[];
-    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
-  };
   try {
-    data = await res.json();
+    return await res.json();
   } catch {
     throw new RetryableError("unreadable response body");
   }
+}
+
+async function callChatCompletions(
+  url: string,
+  envKey: "OPENROUTER_API_KEY" | "OPENAI_API_KEY",
+  providerLabel: string,
+  modelId: string,
+  prompt: Prompt,
+  timeoutMs: number,
+): Promise<{ text: string; usage: Usage }> {
+  const key = process.env[envKey];
+  if (!key) throw new Error(`${envKey} is not set`);
+
+  const messages: { role: string; content: string }[] = [];
+  if (prompt.system) messages.push({ role: "system", content: prompt.system });
+  messages.push({ role: "user", content: prompt.user });
+
+  const data = (await postJsonWithTimeout(
+    url,
+    { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    { model: modelId, messages },
+    providerLabel,
+    timeoutMs,
+  )) as {
+    choices?: { message?: { content?: string | null } }[];
+    usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  };
+
   const text = data.choices?.[0]?.message?.content;
   if (!text) throw new RetryableError("empty response");
   const u = data.usage ?? {};
@@ -115,13 +139,46 @@ async function callOpenRouter(
   };
 }
 
-// Optional adapters. Stubs only: they never make a call.
-function callAnthropic(): never {
-  throw new RetryableError("anthropic adapter not configured");
-}
+async function callAnthropic(
+  modelId: string,
+  prompt: Prompt,
+  timeoutMs: number,
+): Promise<{ text: string; usage: Usage }> {
+  const key = process.env.ANTHROPIC_API_KEY;
+  if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
 
-function callOpenAI(): never {
-  throw new RetryableError("openai adapter not configured");
+  const data = (await postJsonWithTimeout(
+    ANTHROPIC_URL,
+    {
+      "x-api-key": key,
+      "anthropic-version": ANTHROPIC_VERSION,
+      "Content-Type": "application/json",
+    },
+    {
+      model: modelId,
+      max_tokens: ANTHROPIC_MAX_TOKENS,
+      ...(prompt.system ? { system: prompt.system } : {}),
+      messages: [{ role: "user", content: prompt.user }],
+    },
+    "Anthropic",
+    timeoutMs,
+  )) as {
+    content?: Array<{ type?: string; text?: string }>;
+    usage?: { input_tokens?: number; output_tokens?: number };
+  };
+
+  const text = data.content?.find((part) => part.type === "text" && typeof part.text === "string")?.text;
+  if (!text) throw new RetryableError("empty response");
+  const inTokens = data.usage?.input_tokens ?? 0;
+  const outTokens = data.usage?.output_tokens ?? 0;
+  return {
+    text,
+    usage: {
+      promptTokens: inTokens,
+      completionTokens: outTokens,
+      totalTokens: inTokens + outTokens,
+    },
+  };
 }
 
 export async function callModel(
@@ -143,15 +200,20 @@ export async function callModel(
 
   for (const entry of list) {
     const sep = entry.indexOf(":");
-    const provider = entry.slice(0, sep);
-    const modelId = entry.slice(sep + 1);
+    const provider = sep >= 0 ? entry.slice(0, sep) : "";
+    const modelId = sep >= 0 ? entry.slice(sep + 1) : entry;
     attempts.push(modelId);
     try {
       let out: { text: string; usage: Usage };
-      if (provider === "openrouter") out = await callOpenRouter(modelId, effective, timeoutMs);
-      else if (provider === "anthropic") out = callAnthropic();
-      else if (provider === "openai") out = callOpenAI();
-      else throw new RetryableError(`unknown provider ${provider}`);
+      if (provider === "openrouter") {
+        out = await callChatCompletions(OPENROUTER_URL, "OPENROUTER_API_KEY", "OpenRouter", modelId, effective, timeoutMs);
+      } else if (provider === "anthropic") {
+        out = await callAnthropic(modelId, effective, timeoutMs);
+      } else if (provider === "openai") {
+        out = await callChatCompletions(OPENAI_URL, "OPENAI_API_KEY", "OpenAI", modelId, effective, timeoutMs);
+      } else {
+        throw new RetryableError(`unknown provider ${provider}`);
+      }
       logLine(modelId, "ok", out.usage);
       return { text: out.text, model: modelId, usage: out.usage, attempts };
     } catch (err) {
@@ -163,12 +225,6 @@ export async function callModel(
     }
   }
   throw new Error(`All models failed for task "${task}". Tried: ${attempts.join(", ")}`);
-}
-
-function stripFences(text: string): string {
-  const t = text.trim();
-  const m = t.match(/^```[a-z]*\s*\n?([\s\S]*?)\n?```$/i);
-  return (m ? m[1] : t).trim();
 }
 
 /** Calls the model for JSON, validates with zod, retries once on parse or validation failure. */
