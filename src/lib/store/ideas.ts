@@ -11,7 +11,6 @@ export type SaveIdeasInput = {
   created?: string;
 };
 
-// Writes content/ideas/YYYY-MM-DD-<slug>.md. Returns the path relative to content/.
 export async function saveIdeas(input: SaveIdeasInput): Promise<string> {
   const date = assertDate(input.date);
   if (typeof input.topic !== "string" || input.topic.trim() === "") {

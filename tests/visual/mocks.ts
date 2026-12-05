@@ -1,8 +1,7 @@
-// Fixed API fixtures for the visual baseline. Deterministic: no dates from the clock, no random values.
 import type { Route } from "@playwright/test";
 import type { ApiTable } from "../e2e/helpers";
 
-export const FIXED_NOW = new Date("2026-11-30T09:00:00+05:30"); // Monday of ISO week 2026-W49
+export const FIXED_NOW = new Date("2026-11-30T09:00:00+05:30");
 export const WEEK = "2026-W49";
 export const DATE = "2026-11-30";
 
@@ -195,7 +194,6 @@ export const settingsOk = {
   searchCalls: { tavily: 3, firecrawl: 0, total: 3 },
 };
 
-/** Calls every page makes through the nav and home screen. */
 export function baseTable(opts: { voice?: unknown; weeks?: string[]; features?: unknown } = {}): ApiTable {
   const weeks = opts.weeks ?? [WEEK, "2026-W48"];
   return {

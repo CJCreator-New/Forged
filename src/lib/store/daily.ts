@@ -1,5 +1,3 @@
-// Shared rules and path builders for the daily flow. Everything here is relative to content/.
-
 export const PLATFORMS = ["linkedin", "instagram", "facebook"] as const;
 export type Platform = (typeof PLATFORMS)[number];
 
@@ -39,7 +37,6 @@ export function assertVariantIndex(value: unknown): number {
   return value;
 }
 
-// Lower case, hyphens, max 40 characters, never empty.
 export function slugify(topic: string): string {
   const slug = String(topic ?? "")
     .toLowerCase()

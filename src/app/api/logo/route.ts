@@ -5,7 +5,6 @@ import { logo } from "../../../lib/features/flags";
 import { resolveContentPath } from "../../../lib/store/paths";
 
 const KINDS = ["png", "svg"] as const;
-// Allow a little room for the multipart wrapper around a file of the maximum size.
 const BODY_LIMIT = LOGO_MAX_BYTES + 64 * 1024;
 const TOO_BIG = "Logo files must be 2 MB or smaller.";
 
@@ -14,7 +13,6 @@ function present(): "png" | "svg" | null {
     try {
       if (existsSync(resolveContentPath(`assets/logo.${k}`))) return k;
     } catch {
-      // treat as missing
     }
   }
   return null;
@@ -54,7 +52,6 @@ export async function POST(request: Request): Promise<Response> {
   if (!check.ok) return Response.json({ ok: false, message: check.message }, { status: 400 });
 
   try {
-    // Keep one logo only: remove the other kind, then write (replacing the same kind).
     for (const k of KINDS) {
       if (k !== check.kind) await fs.rm(resolveContentPath(`assets/logo.${k}`), { force: true });
     }

@@ -1,6 +1,3 @@
-// The app writes only inside content/, templates/ and config/, and never deletes user data silently.
-// Every module that touches the filesystem for writing is listed here. Adding one is a reviewed change:
-// route its paths through src/lib/store (resolveContentPath / writeFileAtomic) and add it below.
 import { describe, expect, it } from "vitest";
 import { isTest, listSource, read, rel } from "./scan";
 
@@ -8,10 +5,10 @@ const WRITE = /\b(?:fs|fsp|promises)\.(?:writeFile|appendFile|mkdir|rename|copyF
 const DELETE = /\b(?:fs|fsp|promises)\.(?:rm|rmdir|unlink)(?:Sync)?\(/;
 
 const WRITERS = new Set([
-  "src/app/api/features/route.ts", // config/features.json via writeFileAtomic
-  "src/app/api/logo/route.ts", // content/assets/ via resolveContentPath
-  "src/lib/pipeline/voice.ts", // content/voice.md
-  "src/lib/render/render.ts", // renders under content/
+  "src/app/api/features/route.ts",
+  "src/app/api/logo/route.ts",
+  "src/lib/pipeline/voice.ts",
+  "src/lib/render/render.ts",
   "src/lib/store/atomic.ts",
   "src/lib/store/decks.ts",
   "src/lib/store/log.ts",
@@ -19,9 +16,9 @@ const WRITERS = new Set([
   "src/lib/store/weeks.ts",
 ]);
 const DELETERS = new Set([
-  "src/app/api/logo/route.ts", // replacing logo.png with logo.svg (user action)
-  "src/lib/store/atomic.ts", // temp-file cleanup only
-  "src/lib/store/weeks.ts", // stale raw/ copy when a post is regenerated with humanise off
+  "src/app/api/logo/route.ts",
+  "src/lib/store/atomic.ts",
+  "src/lib/store/weeks.ts",
 ]);
 
 const files = listSource().filter((f) => !isTest(f) && !rel(f).startsWith("src/guardrails/"));

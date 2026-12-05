@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CONTENT_ROOT, resolveContentPath } from "./paths";
 import { listDailyPosts, readPost, savePost, saveVariant, type PostInput } from "./posts";
 
-// Tests write only under content/daily/2099-xx-xx, a date that never holds real data.
 const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
 const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
 const DATE = `2099-${month}-${day}`;

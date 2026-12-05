@@ -1,5 +1,3 @@
-// In-memory session counters for Tavily and Firecrawl API calls.
-
 export interface SearchCallCounts {
   tavily: number;
   firecrawl: number;

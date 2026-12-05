@@ -19,9 +19,7 @@ const DATE_1 = "2099-11-24";
 const DATE_2 = "2099-11-25";
 const WEEK = "2099-W48";
 
-/** Minimal ZIP reader for tests: parses local file headers (PK\x03\x04) and inflates stored/deflated entries. */
 function readZipEntries(buf: Buffer): Record<string, Buffer> {
-  // Find End of Central Directory (PK\x05\x06)
   let eocdOffset = -1;
   for (let i = buf.length - 22; i >= 0; i--) {
     if (buf.readUInt32LE(i) === 0x06054b50) {
@@ -223,7 +221,6 @@ describe("exportDeck", () => {
 
 describe("exportWeekZip", () => {
   it("builds a valid ZIP with README.md, exportable posts, renders, and excludes blocked posts", async () => {
-    // 1. Exportable LinkedIn post
     await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`, {
       data: {
         id: `${DATE_1}-linkedin`,
@@ -235,7 +232,6 @@ describe("exportWeekZip", () => {
       body: "\nValid LinkedIn post for the week.\n",
     });
 
-    // 2. Hard-lint blocked Instagram post (contains em dash)
     await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/instagram.md`, {
       data: {
         id: `${DATE_1}-instagram`,
@@ -247,7 +243,6 @@ describe("exportWeekZip", () => {
       body: "\nBlocked post \u2014 has an em dash.\n",
     });
 
-    // 3. Unreviewed review_required Facebook post
     await writeMarkdown(`weeks/${WEEK}/days/${DATE_2}/facebook.md`, {
       data: {
         id: `${DATE_2}-facebook`,
@@ -259,7 +254,6 @@ describe("exportWeekZip", () => {
       body: "\nNeeds review before export.\n",
     });
 
-    // 4. Rendered LinkedIn carousel on DATE_1
     const rendersDir = `weeks/${WEEK}/days/${DATE_1}/renders/linkedin`;
     await fs.mkdir(resolveContentPath(rendersDir), { recursive: true });
     await fs.writeFile(resolveContentPath(`${rendersDir}/slide-01.png`), Buffer.from("png-bytes"));
@@ -286,7 +280,6 @@ describe("exportWeekZip", () => {
     expect(readme).toContain(`${DATE_1} (instagram)`);
     expect(readme).toContain(`${DATE_2} (facebook)`);
 
-    // Strict mode rejects and does not mutate remaining draft
     await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`, {
       data: { id: `${DATE_1}-linkedin`, platform: "linkedin", status: "draft", review_required: false },
       body: "\nValid LinkedIn post for the week.\n",

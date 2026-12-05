@@ -1,5 +1,3 @@
-// Owner decision (2026-12-05): only (c) (r) TM and the two arrows count as text. Everything else Unicode
-// calls pictographic stays a hard emoji failure, because phones often render it as emoji.
 import { describe, expect, it } from "vitest";
 import { hasEmoji } from "./index";
 

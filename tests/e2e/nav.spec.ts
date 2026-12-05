@@ -2,7 +2,6 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { mockApi } from "./helpers";
 import { DEFAULTS, railTable } from "./mocks/settings";
 
-// Shared next dev server: first visits compile pages, so allow for load from other suites.
 const expect = baseExpect.configure({ timeout: 15_000 });
 
 const NAV = ["Studio", "Daily", "Week", "Carousel", "Voice", "Settings"] as const;
@@ -18,7 +17,6 @@ const HREF: Record<(typeof NAV)[number], string> = {
 const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main navigation" });
 const navLink = (page: Page, name: string) => mainNav(page).getByRole("link", { name: new RegExp(`^${name}`) });
 
-/** Rail + home mocks. Other pages' own calls get any JSON; only nav behaviour is asserted. */
 async function setup(page: Page, opts: Parameters<typeof railTable>[0] = {}) {
   const calls = await mockApi(page, railTable(opts));
   return calls;
@@ -190,7 +188,6 @@ test.describe("responsive", () => {
         client: document.documentElement.clientWidth,
       }));
       expect(scroll).toBeLessThanOrEqual(client);
-      // Wrapped onto more than one row: first and last links sit at different heights.
       const first = await navLink(page, "Studio").boundingBox();
       const last = await navLink(page, "Settings").boundingBox();
       expect(last!.y).toBeGreaterThan(first!.y);

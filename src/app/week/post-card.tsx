@@ -46,7 +46,6 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   const [expanded, setExpanded] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
-  // Optimistic review_required value while its PATCH is in flight; null means "show the saved value".
   const [pendingReview, setPendingReview] = useState<boolean | null>(null);
   const { busy, error, status: note, setError, setStatus: setNote, run } = useAction<"patch" | "regen" | "export">();
 
@@ -77,7 +76,6 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   const send = (key: "patch" | "regen" | "export", url: string, method: "POST" | "PATCH", extra: Record<string, unknown>) =>
     run(key, () => apiJson(url, { method, body: { week, date, channel, ...extra }, networkError: NET }));
 
-  /** Resolves "saved" when the server returned the updated post, "ok" on success without one, false otherwise. */
   async function patchPost(patch: Record<string, unknown>, successMsg: string): Promise<"saved" | "ok" | false> {
     const r = await send("patch", "/api/week", "PATCH", patch);
     if (!r) return false;
@@ -96,7 +94,6 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
     return saved ? "saved" : "ok";
   }
 
-  /** Flips the box at once; the saved value takes over when the PATCH settles, so a failure rolls it back. */
   async function handleReviewRequired(next: boolean) {
     if (locked) return;
     setPendingReview(next);

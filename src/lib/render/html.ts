@@ -62,7 +62,6 @@ function logoMarkup(deck: Deck, slideIndex: number, options: HtmlOptions): strin
     size: logo.size,
     logoAspect: logo.aspect,
   });
-  // Absolute offsets are measured from the slide edge, so the 60 px margin holds.
   const style = `left:${pos.x}px;top:${pos.y}px;width:${pos.width}px;height:${pos.height}px;opacity:${logoOpacity(logo.opacity)}`;
   return `<img class="logo" alt="" src="${escapeHtml(logo.dataUrl)}" style="${style}">`;
 }
@@ -97,7 +96,6 @@ export function buildSlideHtml(deck: Deck, slideIndex: number, options: HtmlOpti
   });
 }
 
-// One page holding every slide, for the PDF. Reuses the head of slide 1 and each slide's <main> block.
 export function buildDeckHtml(deck: Deck, options: HtmlOptions = {}): string {
   const pages = deck.slides.map((_s, i) => buildSlideHtml(deck, i, options));
   const mains = pages.map((p) => {

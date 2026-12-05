@@ -1,15 +1,13 @@
-// Agent-facing markdown must not cite repo paths that do not exist. Stale paths send agents to the wrong place.
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ROOT } from "./scan";
 
-const USER_DATA = new Set(["content/voice.md"]); // read by the app at runtime, not by agents
+const USER_DATA = new Set(["content/voice.md"]);
 const PATH_TOKEN = /`((?:src|config|content|templates|public|docs)\/[^`\s]*)`/g;
 const PLACEHOLDER = /[<>{}*]|YYYY|Www|\.\.\./;
 
-// Runtime data (git-ignored, e.g. content/log.md) need not exist in a fresh checkout.
 const ignored = (p: string) => {
   try {
     execSync(`git check-ignore -q --no-index ${JSON.stringify(p)}`, { cwd: ROOT });

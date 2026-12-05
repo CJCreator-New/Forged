@@ -5,7 +5,6 @@ const TONE = { accent: "text-accent-text", success: "text-success-text", foregro
 export type DefaultCurrentProps = {
   def: ReactNode;
   current: ReactNode;
-  /** "accent" for values (settings-flow.tsx:520 and 5 more); booleans use saved ? "success" : "foreground" (settings-flow.tsx:507). */
   tone?: keyof typeof TONE;
 };
 

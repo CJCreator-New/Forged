@@ -1,6 +1,3 @@
-// Re-introduces each historical bug and checks that its property test now fails.
-// A mutant that survives (tests still pass) means the regression test does not guard the bug.
-// Usage: npm run mutants            (all)   |   npm run mutants -- <id>   (one)
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,7 +16,6 @@ const run = (m) => {
 };
 
 for (const m of MUTANTS.filter((x) => !only || x.id === only)) {
-  // Baseline: the guarding test must exist and pass on the real code, or a "kill" proves nothing.
   const base = JSON.parse(run(m));
   if (base.numPassedTests === 0) throw new Error(`${m.id}: title "${m.title}" matches no passing test`);
   const originals = new Map();

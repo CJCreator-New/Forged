@@ -1,23 +1,15 @@
 "use client";
-// Studio overview data shared by the nav rail and the home page: voice profile, saved weeks, feature rows.
 import { useEffect, useState } from "react";
 
 export type FeatureRow = { key?: string; currentValue?: unknown };
 
 export interface StudioStatus {
   loaded: boolean;
-  /** null when /api/voice failed or was unreachable. */
   voiceReady: boolean | null;
-  /** null when /api/week failed or did not return a list. Raw entries, newest first (nav uses [0], home uses length). */
   weeks: unknown[] | null;
-  /** null when /api/features failed or did not return a list. */
   features: FeatureRow[] | null;
 }
 
-/**
- * Request order differs between callers and the e2e mocks record it, so it is kept:
- * nav: voice, features, week. Home page: voice, week, features. All three run in parallel either way.
- */
 export type StudioOrder = "nav" | "page";
 const ORDER: Record<StudioOrder, readonly ("voice" | "week" | "features")[]> = {
   nav: ["voice", "features", "week"],
@@ -29,7 +21,6 @@ async function readJson(res: Response | null, empty: unknown): Promise<unknown> 
   return res.json().catch(() => empty);
 }
 
-/** Pure loader, exported for tests. Never throws. */
 export async function loadStudioStatus(order: StudioOrder): Promise<Omit<StudioStatus, "loaded">> {
   const names = ORDER[order];
   const responses = await Promise.all(names.map((n) => fetch(`/api/${n}`).catch(() => null)));
@@ -52,7 +43,6 @@ export function featureValue(rows: FeatureRow[] | null, key: string): unknown {
 
 const EMPTY: StudioStatus = { loaded: false, voiceReady: null, weeks: null, features: null };
 
-/** Loads once per `reloadKey` change; `enabled: false` skips loading (the nav hides on /prototype). */
 export function useStudioStatus(order: StudioOrder, opts: { enabled?: boolean; reloadKey?: unknown } = {}): StudioStatus {
   const { enabled = true, reloadKey } = opts;
   const [status, setStatus] = useState<StudioStatus>(EMPTY);

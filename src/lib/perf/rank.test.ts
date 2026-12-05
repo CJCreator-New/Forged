@@ -64,15 +64,12 @@ describe("rankAngles", () => {
 
   it("excludes topic+format groups with fewer than 3 posts", () => {
     const entries = [
-      // Group A: AI carousel (4 posts, avg 1200) -> included
       ...Array.from({ length: 4 }, (_, i) =>
         makeEntry(i, { topic: "AI", format: "carousel", reach: 1200 }),
       ),
-      // Group B: Ops text (14 posts, avg 800) -> included
       ...Array.from({ length: 14 }, (_, i) =>
         makeEntry(i + 4, { topic: "Ops", format: "text", reach: 800 }),
       ),
-      // Group C: Hiring carousel (2 posts, avg 5000) -> excluded (< 3)
       ...Array.from({ length: 2 }, (_, i) =>
         makeEntry(i + 18, { topic: "Hiring", format: "carousel", reach: 5000 }),
       ),
@@ -88,19 +85,15 @@ describe("rankAngles", () => {
 
   it("breaks equal avgReach ties with avgEditRating descending, then alphabetically", () => {
     const entries = [
-      // 3x TopicB text: avgReach 1000, edit_rating "light" (2.0)
       ...Array.from({ length: 3 }, (_, i) =>
         makeEntry(i, { topic: "TopicB", format: "text", reach: 1000, edit_rating: "light" }),
       ),
-      // 3x TopicA text: avgReach 1000, edit_rating "as-is" (3.0) -> beats TopicB
       ...Array.from({ length: 3 }, (_, i) =>
         makeEntry(i + 3, { topic: "TopicA", format: "text", reach: 1000, edit_rating: "as-is" }),
       ),
-      // 3x TopicC text: avgReach 1000, edit_rating "light" (2.0) -> ties TopicB, loses alphabetically
       ...Array.from({ length: 3 }, (_, i) =>
         makeEntry(i + 6, { topic: "TopicC", format: "text", reach: 1000, edit_rating: "light" }),
       ),
-      // 11x Filler text: avgReach 500
       ...Array.from({ length: 11 }, (_, i) =>
         makeEntry(i + 9, { topic: "Filler", format: "text", reach: 500, edit_rating: "rewrite" }),
       ),

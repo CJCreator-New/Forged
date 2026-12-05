@@ -115,7 +115,6 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     else setCardError(errMsg(res.data));
   }
 
-  /** Request under a busy key that is released as soon as the response arrives. Returns data on success. */
   async function act(key: Busy, url: string, body: Json, opts: { method?: "PATCH"; before?: () => void; err?: (d: Json) => string } = {}) {
     const res = await run(key, () => {
       opts.before?.();
@@ -164,7 +163,6 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     const nextBody = str(data.body, currentBody);
     setActiveLength(nextLength);
     setCurrentBody(nextBody);
-    // Pass the new length: activeLength in this closure still holds the old one.
     if (data.lint) applyLint(data.lint);
     else await runLint(nextBody, reviewRequired, nextLength);
     if (typeof data.previousPath === "string" && data.previousPath !== "") {
@@ -195,7 +193,6 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     });
   }
 
-  /** Optimistic: the boxes flip before the PATCH and roll back if it fails. */
   async function handleReviewRequiredChange(nextRequired: boolean) {
     const prevRequired = reviewRequired;
     const prevReviewed = reviewed;

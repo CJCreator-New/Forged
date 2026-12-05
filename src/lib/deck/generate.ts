@@ -1,5 +1,3 @@
-// Carousel deck generation. Server only.
-// The model returns slides only. The rest of the deck is built here and validated as a whole.
 import { promises as fs } from "node:fs";
 import { z } from "zod";
 import { callModel } from "../gateway";
@@ -103,7 +101,6 @@ function stripFences(text: string): string {
     .trim();
 }
 
-/** Turns raw model text into a full deck, or a list of plain-English errors. */
 function build(text: string, input: GenerateDeckInput, source: string): { deck: Deck } | { errors: string[] } {
   let data: unknown;
   try {
@@ -142,11 +139,6 @@ function build(text: string, input: GenerateDeckInput, source: string): { deck: 
   return { deck: result.deck };
 }
 
-/**
- * Angle in, validated deck JSON out. One retry on invalid output.
- * Saved to content/daily/<date>/decks/<channel>-deck.json (path returned relative to content/).
- * Throws before any call if that file already exists.
- */
 export async function generateDeck(input: GenerateDeckInput): Promise<GenerateDeckResult> {
   if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
   if (await deckExists(input.date, input.channel)) {

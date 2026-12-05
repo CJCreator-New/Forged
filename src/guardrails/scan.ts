@@ -1,4 +1,3 @@
-// Shared helpers for the guardrail tests: walk source files and resolve local imports.
 import fs from "node:fs";
 import path from "node:path";
 
@@ -19,7 +18,6 @@ export const isTest = (file: string) => /\.test\.tsx?$/.test(file);
 export const rel = (file: string) => path.relative(ROOT, file).split(path.sep).join("/");
 export const read = (file: string) => fs.readFileSync(file, "utf8");
 
-/** Value imports only: `import type` and `export type` are erased at build time and cannot leak code. */
 export function localImports(file: string): string[] {
   const src = read(file);
   const specs = new Set<string>();

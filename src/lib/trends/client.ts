@@ -1,5 +1,3 @@
-// Tavily search client + optional Firecrawl page-scrape helper.
-// Guarded by trendMode(). Never logs or returns API key values.
 import { trendMode } from "../features/flags";
 import { recordFirecrawlCall, recordTavilyCall } from "./counter";
 
@@ -55,10 +53,6 @@ function cleanSnippet(text: unknown, maxLen = MAX_SNIPPET_LENGTH): string {
   return collapsed.slice(0, maxLen).trimEnd();
 }
 
-/**
- * Searches Tavily for recent articles matching `query` (capped at 5 results).
- * Returns [] with zero network calls when trend_mode is false or TAVILY_API_KEY is unset.
- */
 export async function searchTavily(
   query: string,
   opts: { maxResults?: number; timeoutMs?: number } = {},
@@ -135,10 +129,6 @@ export async function searchTavily(
   return items;
 }
 
-/**
- * Optional Firecrawl scrape helper for thin snippets.
- * Returns null with zero network calls when trend_mode is false or FIRECRAWL_API_KEY is unset.
- */
 export async function scrapeWithFirecrawl(
   url: string,
   opts: { timeoutMs?: number } = {},

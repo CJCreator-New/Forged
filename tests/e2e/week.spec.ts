@@ -1,4 +1,3 @@
-// Locks the current behaviour of the week planner (week-flow, post-card, perf-panel) before the UI refactor.
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { mockApi, type ApiTable } from "./helpers";
 import {
@@ -24,7 +23,6 @@ import {
 
 type Calls = Awaited<ReturnType<typeof mockApi>>;
 
-/** A promise the test resolves by hand, to hold a request open and observe loading states. */
 function gate() {
   let open!: () => void;
   const p = new Promise<void>((r) => (open = r));
@@ -39,7 +37,6 @@ async function setup(page: Page, table: ApiTable): Promise<Calls> {
   return calls;
 }
 
-/** Every request the page made must have been mocked: an unmocked call means the UI's API surface changed. */
 function expectOnlyMocked(calls: Calls, table: ApiTable) {
   expect(calls.map((c) => c.key).filter((k) => !(k in table))).toEqual([]);
 }
@@ -49,7 +46,6 @@ const bodiesOf = (calls: Calls, key: string) => calls.filter((c) => c.key === ke
 const tab = (page: Page, name: RegExp | string) => page.getByRole("tab", { name });
 const panelAlert = (page: Page) => page.getByRole("alert").filter({ hasText: /\S/ });
 
-/** The card for one slot: the deepest element holding both the post body and its rating select. */
 function card(page: Page, date: string, channel: (typeof CHANNELS)[number], tag = "v1"): Locator {
   return page
     .locator("div")
@@ -75,7 +71,7 @@ test.describe("week planner: brief and generation", () => {
     await expect(page.getByLabel("Saved weeks").locator("option")).toHaveText(["Select saved...", WEEK, PREV_WEEK]);
 
     await expect.poll(() => calls.map((c) => c.key)).toContain("GET /api/week");
-    expect(calls.some((c) => c.key === "GET /api/perf")).toBe(false); // perf panel not mounted on Brief
+    expect(calls.some((c) => c.key === "GET /api/perf")).toBe(false);
     expectOnlyMocked(calls, table);
   });
 
@@ -229,7 +225,7 @@ test.describe("week planner: week selector", () => {
     await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
 
     const before = weekGets();
-    await page.getByRole("button", { name: "Load" }).click(); // same week -> explicit reload
+    await page.getByRole("button", { name: "Load" }).click();
     await expect.poll(weekGets).toBeGreaterThan(before);
   });
 
@@ -258,7 +254,7 @@ test.describe("week planner: week selector", () => {
     await mockApi(page, table);
     await page.goto("/week");
     await expect(panelAlert(page)).toHaveText("Week folder is unreadable.");
-    await expect(page.getByLabel("Saved weeks")).toHaveCount(0); // no saved weeks -> no select
+    await expect(page.getByLabel("Saved weeks")).toHaveCount(0);
   });
 });
 
@@ -288,7 +284,6 @@ test.describe("week planner: pillar", () => {
 
     await editor.fill("Edited pillar text.");
     await page.getByRole("button", { name: "Save pillar.md" }).click();
-    // The success message is set after the reload (which clears status), so it stays visible.
     await expect.poll(() => bodiesOf(calls, "PATCH /api/week").length).toBe(1);
     await expect.poll(() => calls.filter((c) => c.key === "GET /api/week").length).toBeGreaterThanOrEqual(3);
     await expect(page.getByRole("button", { name: "Save pillar.md" })).toBeEnabled();
@@ -296,7 +291,6 @@ test.describe("week planner: pillar", () => {
     expect(bodiesOf(calls, "PATCH /api/week")).toEqual([{ week: WEEK, pillar: "Edited pillar text." }]);
     await expect(editor).toHaveValue("Edited pillar text.");
 
-    // The top-bar Save button saves the same draft.
     await editor.fill("Second edit.");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(() => bodiesOf(calls, "PATCH /api/week").length).toBe(2);
@@ -366,10 +360,9 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(warn.getByText("S3: Two questions.")).toBeVisible();
 
     const unknown = card(page, DATES[1], "instagram");
-    await expect(unknown.getByText("draft", { exact: true })).toBeVisible(); // unknown status reads as draft
+    await expect(unknown.getByText("draft", { exact: true })).toBeVisible();
     await expect(unknown.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
 
-    // Long body is truncated to 220 chars with a toggle.
     await expect(page.getByText(`${"x".repeat(220)}...`)).toBeVisible();
     await page.getByRole("button", { name: "Show full post" }).click();
     await expect(page.getByText(longBody, { exact: true })).toBeVisible();
@@ -402,7 +395,6 @@ test.describe("week planner: schedule and post cards", () => {
     expect(bodiesOf(calls, "POST /api/week/regenerate")).toEqual([
       { week: WEEK, date: target.date, channel: target.channel, feedback: "shorter hook" },
     ]);
-    // Every other slot still shows its original body.
     for (const date of DATES) {
       for (const ch of CHANNELS) {
         if (date === target.date && ch === target.channel) continue;
@@ -442,7 +434,6 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(c.getByRole("button", { name: "Export" })).toBeDisabled();
     await expect(c.getByLabel("edit_rating")).toBeDisabled();
     await expect(c.getByLabel("review_required")).toBeDisabled();
-    // Other cards stay usable.
     await expect(card(page, DATES[0], "facebook").getByRole("button", { name: "Regenerate" })).toBeEnabled();
     hold.open();
     await expect(c.getByRole("status")).toHaveText("Post regenerated.");
@@ -460,7 +451,7 @@ test.describe("week planner: schedule and post cards", () => {
     const calls = await setup(page, table);
     await tab(page, "Schedule (21)").click();
 
-    await expect(card(page, DATES[0], "linkedin").getByLabel("edit_rating")).toHaveValue("3"); // "light" -> 3
+    await expect(card(page, DATES[0], "linkedin").getByLabel("edit_rating")).toHaveValue("3");
 
     const c = card(page, target.date, target.channel);
     const select = c.getByLabel("edit_rating");
@@ -471,7 +462,7 @@ test.describe("week planner: schedule and post cards", () => {
 
     await select.selectOption("4");
     await expect(c.getByRole("status")).toHaveText("Saved rating (4/5).");
-    await expect(select).toHaveValue("5"); // stored "as-is" reads back as 5
+    await expect(select).toHaveValue("5");
     await select.selectOption("3");
     await expect(c.getByRole("status")).toHaveText("Saved rating (3/5).");
     await select.selectOption("1");
@@ -507,7 +498,6 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(c.getByText("reviewed", { exact: true })).toBeVisible();
     await expect(c.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
 
-    // Optimistic checkbox: it flips on click and the saved value takes over when the PATCH settles.
     await c.getByLabel("review_required").click();
     await expect(c.getByRole("status")).toHaveText("Review required.");
     await expect(c.getByLabel("review_required")).toBeChecked();
@@ -538,7 +528,7 @@ test.describe("week planner: schedule and post cards", () => {
 
     await expect(box).not.toBeChecked();
     await box.click();
-    await expect(box).toBeChecked(); // before the response
+    await expect(box).toBeChecked();
     await expect(box).toBeDisabled();
     await expect(c.getByRole("status")).toHaveCount(0);
     hold.open();
@@ -719,7 +709,7 @@ test.describe("week planner: performance panel", () => {
     await expect(page.getByText("1 more logged post needed before angle ranking turns on.")).toBeVisible();
     logged = 0;
     await tab(page, "Brief").click();
-    await perfTab(page).click(); // remount refetches
+    await perfTab(page).click();
     await expect(page.getByText("0 / 20 posts logged")).toBeVisible();
     await expect(page.getByRole("button", { name: "Reset Log" })).toBeDisabled();
   });
@@ -813,7 +803,7 @@ test.describe("week planner: performance panel", () => {
     const postSelect = page.getByLabel("Post (optional)");
     await expect(postSelect.locator("option")).toHaveCount(22);
     await postSelect.selectOption({ label: `${DATES[1]} · instagram (text)` });
-    await expect(page.getByLabel("Topic (for angle ranking)")).toHaveCount(0); // manual fields hidden
+    await expect(page.getByLabel("Topic (for angle ranking)")).toHaveCount(0);
     await page.getByLabel("Reach").fill("1200");
     await page.getByLabel("Followers").fill("540");
     await page.getByRole("button", { name: "Save metrics" }).click();
@@ -821,7 +811,6 @@ test.describe("week planner: performance panel", () => {
     await expect(page.getByRole("status").filter({ hasText: "Metrics logged." })).toBeVisible();
     await expect(page.getByText("3 / 20 posts logged")).toBeVisible();
     await expect(page.getByLabel("Reach")).toHaveValue("");
-    // Likes/Comments/Shares were collected but never sent; the inputs are gone.
     for (const dead of ["Likes", "Comments", "Shares"]) await expect(page.getByLabel(dead)).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
       { post_id: `${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
@@ -906,15 +895,15 @@ test.describe("week planner: tabs and keyboard", () => {
     await expectActive("Schedule (21)", "panel-schedule");
     await page.keyboard.press("ArrowRight");
     await expectActive("Performance", "panel-performance");
-    await page.keyboard.press("ArrowRight"); // wraps
+    await page.keyboard.press("ArrowRight");
     await expectActive("Brief", "panel-brief");
-    await page.keyboard.press("ArrowLeft"); // wraps back
+    await page.keyboard.press("ArrowLeft");
     await expectActive("Performance", "panel-performance");
     await page.keyboard.press("Home");
     await expectActive("Brief", "panel-brief");
     await page.keyboard.press("End");
     await expectActive("Performance", "panel-performance");
-    await page.keyboard.press("ArrowUp"); // not handled
+    await page.keyboard.press("ArrowUp");
     await expectActive("Performance", "panel-performance");
 
     await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "tab-performance");

@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-// Server-only: reads the bundled Lucide set from node_modules at runtime.
 const ICON_DIR = path.join(process.cwd(), "node_modules", "lucide-static", "icons");
 const MAX_LIMIT = 200;
 

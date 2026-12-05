@@ -824,7 +824,6 @@ export async function regenerateLength(input: {
         didHumanise = true;
       }
     } catch {
-      // Keep non-humanised text on failure.
     }
   }
 

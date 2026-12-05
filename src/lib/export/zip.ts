@@ -154,7 +154,6 @@ export async function exportWeekZip(
       const st = await fs.stat(resolveContentPath(`${daysDirRel}/${date}`));
       if (st.isDirectory()) dates.push(date);
     } catch {
-      // ignore non-date entries
     }
   }
   dates.sort();

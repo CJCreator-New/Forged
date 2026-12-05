@@ -54,10 +54,6 @@ export type PerfInsights = {
   ranked: RankedAngleInsight[];
 };
 
-/**
- * Parses `GET /api/perf` response defensively. Returns `null` if unavailable,
- * inactive (`active !== true`), or if `ranked` has no usable entries.
- */
 export function parsePerfInsights(data: unknown): PerfInsights | null {
   if (!data || typeof data !== "object") return null;
   const obj = data as Record<string, unknown>;
@@ -103,7 +99,6 @@ export function parsePerfInsights(data: unknown): PerfInsights | null {
   return { active: true, loggedCount, threshold, ranked };
 }
 
-/** Formats a clear validation error message from `POST /api/export/post`. */
 export function formatExportError(data: Record<string, unknown>): string {
   if (Array.isArray(data.reasons)) {
     const reasons = data.reasons.filter((x): x is string => typeof x === "string" && x.trim() !== "");
@@ -114,10 +109,6 @@ export function formatExportError(data: Record<string, unknown>): string {
     : "Could not export the post.";
 }
 
-/**
- * Extracts the topic slug from an ideas file path returned by `/api/ideas`
- * (e.g. `"ideas/2026-11-28-my-topic.md"` -> `"my-topic"`).
- */
 export function extractIdeaSlug(ideasPath: string): string {
   return ideasPath
     .replace(/^content\//, "")
@@ -125,7 +116,6 @@ export function extractIdeaSlug(ideasPath: string): string {
     .replace(/\.md$/, "");
 }
 
-/** Builds the `/carousel?...` handoff URL from a daily carousel angle. */
 export function buildCarouselHref(params: { date: string; topic: string; angle: string }): string {
   const qs = new URLSearchParams({
     date: params.date,
@@ -136,7 +126,6 @@ export function buildCarouselHref(params: { date: string; topic: string; angle: 
   return `/carousel?${qs.toString()}`;
 }
 
-/** Normalizes draft results from either `POST /api/pick` or `POST /api/draft`. */
 export function normalizeDraftResults(data: Record<string, unknown>): DraftResult[] | null {
   if (Array.isArray(data.draftResults)) {
     return data.draftResults as DraftResult[];
@@ -154,7 +143,6 @@ export function normalizeDraftResults(data: Record<string, unknown>): DraftResul
   return null;
 }
 
-/** Computes a line-by-line LCS diff between `before` and `after`. */
 export function computeLineDiff(before: string, after: string): DiffLine[] {
   const a = before.split(/\r?\n/);
   const b = after.split(/\r?\n/);
@@ -207,13 +195,11 @@ const NOTE_TEXT: Record<string, string> = {
   variants_failed: "Alternative versions could not be made.",
 };
 
-/** Plain-language text for a draft note code. */
 export function noteText(n: string): string {
   if (n.startsWith("error:")) return "This platform failed. Nothing was saved for it.";
   return NOTE_TEXT[n] ?? n;
 }
 
-/** Lint issues arrive as `"ID: message"` strings or `{ id, message }` objects. */
 export function parseIssues(items: unknown): Issue[] {
   if (!Array.isArray(items)) return [];
   const out: Issue[] = [];
@@ -237,7 +223,6 @@ export function parseIssues(items: unknown): Issue[] {
 
 export type LintState = { hard: Issue[]; soft: Issue[]; passed: boolean };
 
-/** Lint result from any route, or null when the value is not an object. */
 export function parseLint(lint: unknown): LintState | null {
   if (!lint || typeof lint !== "object") return null;
   const obj = lint as { hard?: unknown; soft?: unknown; passed?: unknown };
@@ -247,7 +232,6 @@ export function parseLint(lint: unknown): LintState | null {
 
 type SavedVariant = { variant_index: number; selected?: boolean; body: string; data?: { lint?: { hard?: unknown; soft?: unknown } } };
 
-/** Variants saved with a draft (`GET /api/pick`), mapped for the comparison grid. */
 export function mapSavedVariants(variants: SavedVariant[]): VariantItem[] {
   return variants.map((v) => {
     const hard = parseIssues(v.data?.lint?.hard);

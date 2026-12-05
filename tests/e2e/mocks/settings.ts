@@ -1,5 +1,3 @@
-// Response fixtures for the settings page, nav rail and home overview.
-// Shapes mirror src/app/api/{features,settings,voice,week}/route.ts.
 import type { ApiTable } from "../helpers";
 
 export type Features = {
@@ -30,7 +28,6 @@ export const DEFAULTS: Features = {
   linter_soft_warnings: true,
 };
 
-/** GET /api/features rows: [{ key, defaultValue, currentValue }], in defaults key order. */
 export function switchRows(current: Features = DEFAULTS, defaults: Features = DEFAULTS) {
   return (Object.keys(defaults) as (keyof Features)[]).map((key) => ({
     key,
@@ -39,7 +36,6 @@ export function switchRows(current: Features = DEFAULTS, defaults: Features = DE
   }));
 }
 
-/** The exact body the settings page PATCHes: the full feature state, keys in form order. */
 export function patchBody(f: Features) {
   return {
     trend_mode: f.trend_mode,
@@ -59,7 +55,6 @@ export function patchBody(f: Features) {
 export const SETTINGS = {
   keys: { openrouter: true, anthropic: false, openai: false, tavily: true, firecrawl: false },
   models: {
-    // Out of TASK_ORDER on purpose: the page must reorder known tasks and append unknown ones.
     variants: { primary: "openrouter:nvidia/nemotron-3.5-lightning:free", fallback: [] },
     custom_task: { primary: "anthropic:custom-model", fallback: ["openrouter:x/y:free"] },
     ideas: {
@@ -71,7 +66,6 @@ export const SETTINGS = {
   searchCallsScope: "session",
 };
 
-/** Calls the nav rail makes on every page. */
 export function railTable(opts: { voice?: boolean; weeks?: string[]; features?: Features } = {}): ApiTable {
   return {
     "GET /api/voice": { exists: opts.voice ?? true, content: "# Voice" },

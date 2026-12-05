@@ -2,14 +2,12 @@ import type { ReactNode } from "react";
 
 export type SwitchProps = {
   id: string;
-  /** null while loading: renders off. */
   on: boolean | null;
   label: ReactNode;
   disabled?: boolean;
   onToggle: () => void;
 };
 
-/** daily-flow.tsx:340-363 and 365-388. */
 export function Switch({ id, on, label, disabled, onToggle }: SwitchProps) {
   const checked = on === true;
   return (

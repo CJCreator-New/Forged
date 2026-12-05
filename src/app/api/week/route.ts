@@ -242,7 +242,6 @@ export async function PATCH(request: Request): Promise<Response> {
     );
   }
 
-  // Branch 1: Update pillar.md
   if (body.pillar !== undefined) {
     if (typeof body.pillar !== "string" || body.pillar.trim() === "") {
       return Response.json({ error: "pillar must be a non-empty string." }, { status: 400 });
@@ -267,7 +266,6 @@ export async function PATCH(request: Request): Promise<Response> {
     }
   }
 
-  // Branch 2: Update a post's frontmatter/body
   const channelInput = body.channel ?? body.platform;
   if (body.date !== undefined || channelInput !== undefined) {
     let date: string;

@@ -151,7 +151,6 @@ describe("log store", () => {
     expect(ids).toContain(`${DAILY_DATE}-linkedin`);
     expect(ids).toContain(`${WEEK_DATE}-instagram`);
 
-    // Log reach for the daily post before syncing
     await upsertLogEntry({
       post_id: `${DAILY_DATE}-linkedin`,
       reach: 950,

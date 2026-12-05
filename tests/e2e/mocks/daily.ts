@@ -1,4 +1,3 @@
-// Response fixtures for the daily and voice screens. Shapes follow src/app/api/** route handlers.
 import type { ApiTable } from "../helpers";
 
 export const DATE = "2026-12-05";
@@ -110,7 +109,6 @@ export const VARIANTS_OK = {
 
 export const VOICE_PROFILE = "# Voice\n\n## Tone\n- Clear, direct, curious.";
 
-/** Background calls every page makes (nav status + daily hydration). */
 export function baseTable(over: ApiTable = {}): ApiTable {
   return {
     "GET /api/voice": { exists: true, content: VOICE_PROFILE },

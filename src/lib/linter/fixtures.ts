@@ -1,5 +1,3 @@
-// Fixtures for the linter tests. Emoji and em dash characters are written as escapes.
-
 export interface Fixtures {
   good: string[];
   bad: string[];
@@ -58,7 +56,6 @@ export const H5_INSTAGRAM: Fixtures = {
   bad: ["a".repeat(2201), "a".repeat(3000), "a".repeat(2500)],
 };
 
-/** Length tier fixtures keyed by platform and tier. */
 export const LENGTH_GOOD: Record<string, string> = {
   "linkedin-short": "a".repeat(450),
   "linkedin-medium": "a".repeat(900),

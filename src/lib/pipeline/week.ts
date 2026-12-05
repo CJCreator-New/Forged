@@ -1,8 +1,3 @@
-// Week planner pipeline (Phase 2 — Agent 2B):
-//   1. generateWeekPillar(week, brief) -> P2 long-form pillar + brief.md + pillar.md
-//   2. generateWeekPosts(week, opts?) -> 7 days x 3 channels (21 posts) with bounded concurrency
-//   3. regenerateWeekPost(week, date, channel, opts?) -> single-post regeneration (S7.2)
-
 import { promises as fs } from "node:fs";
 import { z } from "zod";
 import {
@@ -104,7 +99,6 @@ function normalizeBrief(brief: WeekBriefInput | string): WeekBriefInput {
   return { ...brief, goal: brief.goal.trim() };
 }
 
-/** Bounded-concurrency runner preserving task order. */
 async function mapWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
@@ -131,8 +125,6 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-// ---------- 1. generateWeekPillar ----------
-
 export interface GenerateWeekPillarResult {
   week: string;
   briefPath: string;
@@ -143,9 +135,6 @@ export interface GenerateWeekPillarResult {
   notes: string[];
 }
 
-/**
- * Runs P2 pillar generation for a campaign brief and saves brief.md + pillar.md.
- */
 export async function generateWeekPillar(
   week: string,
   brief: WeekBriefInput | string,
@@ -197,8 +186,6 @@ export async function generateWeekPillar(
     notes,
   };
 }
-
-// ---------- shared single-post adapt + humanise + lint + deck ----------
 
 interface DraftPostContext {
   week: string;
@@ -437,8 +424,6 @@ async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResul
   };
 }
 
-// ---------- 2. generateWeekPosts ----------
-
 export interface GenerateWeekPostsOptions {
   concurrency?: number;
   length?: PostLength;
@@ -457,9 +442,6 @@ export interface GenerateWeekPostsResult {
   results: WeekPostResult[];
 }
 
-/**
- * Fans out 7 days x 3 channels (21 posts) from pillar.md with bounded concurrency.
- */
 export async function generateWeekPosts(
   week: string,
   opts: GenerateWeekPostsOptions = {},
@@ -553,8 +535,6 @@ export async function generateWeekPosts(
   };
 }
 
-// ---------- 3. regenerateWeekPost ----------
-
 export interface RegenerateWeekPostOptions {
   length?: PostLength;
   feedback?: string;
@@ -563,9 +543,6 @@ export interface RegenerateWeekPostOptions {
   voiceFile?: string;
 }
 
-/**
- * Regenerates a single post (date + channel) from pillar.md without touching any other post.
- */
 export async function regenerateWeekPost(
   week: string,
   date: string,

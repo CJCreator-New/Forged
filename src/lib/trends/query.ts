@@ -1,5 +1,3 @@
-// P8 Trend query builder: turns a topic/brief into a 3-6 word search query.
-// Guarded by trendMode() so zero model calls happen when trend_mode is false.
 import { trendMode } from "../features/flags";
 import { callModel } from "../gateway";
 
@@ -47,11 +45,6 @@ function cleanQueryOutput(raw: string): string {
   return words.slice(0, 6).join(" ");
 }
 
-/**
- * Generates a 3-6 word search query from a topic using P8 via callModel,
- * falling back to deterministic keyword extraction if the model call fails.
- * Returns "" without calling any model when trend_mode is false.
- */
 export async function buildTrendQuery(topic: string): Promise<string> {
   if (!trendMode()) return "";
   const trimmed = topic.trim();
@@ -64,7 +57,6 @@ export async function buildTrendQuery(topic: string): Promise<string> {
     const cleaned = cleanQueryOutput(res.text);
     if (cleaned) return cleaned;
   } catch {
-    // Fall back to deterministic query below.
   }
   return fallbackTrendQuery(trimmed);
 }

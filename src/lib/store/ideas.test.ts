@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { CONTENT_ROOT } from "./paths";
 import { readIdeas, saveIdeas } from "./ideas";
 
-// Tests write one file under content/ideas with a 2099 date and a random slug, then delete exactly that file.
 const SLUG = `test-${Math.random().toString(36).slice(2, 10)}`;
 const DATE = "2099-01-15";
 const FILE = path.join(CONTENT_ROOT, "ideas", `${DATE}-${SLUG}.md`);

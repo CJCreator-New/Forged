@@ -13,11 +13,6 @@ function runWithRequestContext<T>(requestId: string, fn: () => Promise<T>): Prom
 
 const SECRET_ENV_NAME = /(?:_API_KEY|_TOKEN|_SECRET)$/;
 
-/**
- * Replaces any secret env value (API keys, tokens) found in a log line with [redacted].
- * Also matches the JSON-escaped form, because log lines are JSON. Longest first, so a secret that
- * starts with another secret is not left half-redacted.
- */
 export function redactSecrets(line: string): string {
   const forms = new Set<string>();
   for (const [name, value] of Object.entries(process.env)) {
@@ -27,7 +22,6 @@ export function redactSecrets(line: string): string {
     forms.add(JSON.stringify(v).slice(1, -1));
   }
   if (forms.size === 0) return line;
-  // One pass, longest form first: a replacement can never cut into another secret.
   const escape = (f: string) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const pattern = new RegExp([...forms].sort((a, b) => b.length - a.length).map(escape).join("|"), "g");
   return line.replace(pattern, "[redacted]");

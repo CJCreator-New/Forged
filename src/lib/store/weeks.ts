@@ -103,7 +103,6 @@ function isoWeekMonday(year: number, weekNum: number): Date {
   return new Date(week1Monday.getTime() + (weekNum - 1) * 7 * 86_400_000);
 }
 
-/** Validates YYYY-Www (ISO-8601 week) and returns the canonical string. */
 export function assertWeek(value: unknown): string {
   if (typeof value !== "string") {
     throw new Error("Week must be in YYYY-Www format.");
@@ -119,7 +118,6 @@ export function assertWeek(value: unknown): string {
   }
   const monday = isoWeekMonday(year, weekNum);
   if (weekNum === 53) {
-    // Week 53 is only valid if its Thursday falls in the target ISO year.
     const thursday = new Date(monday.getTime() + 3 * 86_400_000);
     if (thursday.getUTCFullYear() !== year) {
       throw new Error(`Year ${year} does not have a week 53.`);
@@ -128,7 +126,6 @@ export function assertWeek(value: unknown): string {
   return value;
 }
 
-/** Returns the 7 ISO dates (Monday through Sunday) for a valid YYYY-Www week. */
 export function getWeekDates(week: string): string[] {
   assertWeek(week);
   const [, yStr, wStr] = WEEK_RE.exec(week)!;
@@ -141,7 +138,6 @@ export function getWeekDates(week: string): string[] {
   return dates;
 }
 
-/** Validates that a YYYY-MM-DD date belongs to the given YYYY-Www ISO week. */
 export function assertDateInWeek(week: string, date: string): string {
   const w = assertWeek(week);
   const d = assertDate(date);
@@ -179,7 +175,6 @@ function weekDeckPath(week: string, date: string, channel: string): string {
   return `${weekDayDir(week, date)}/${assertPlatform(channel)}-deck.json`;
 }
 
-/** Lists existing weeks under content/weeks/ sorted newest first. */
 export async function listWeeks(): Promise<string[]> {
   let entries: import("node:fs").Dirent[];
   try {
@@ -194,7 +189,6 @@ export async function listWeeks(): Promise<string[]> {
     try {
       weeks.push(assertWeek(entry.name));
     } catch {
-      // Ignore non-week folders
     }
   }
   return weeks.sort((a, b) => b.localeCompare(a));
@@ -459,7 +453,6 @@ export async function listWeekDays(week: string): Promise<string[]> {
     try {
       dates.push(assertDate(entry.name));
     } catch {
-      // Ignore non-date folders
     }
   }
   return dates.sort();

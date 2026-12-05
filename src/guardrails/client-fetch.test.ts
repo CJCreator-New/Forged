@@ -1,12 +1,8 @@
-// UI code calls the API through src/lib/client/api (apiJson / apiRaw), never raw fetch.
-// Every screen was moved off fetch, so nothing is allowlisted; keep it that way.
 import { describe, expect, it } from "vitest";
 import { isTest, listSource, read, rel } from "./scan";
 
 const FETCH = /\bfetch\(/;
 const ALLOWLIST = new Set<string>([]);
-// A body read that throws inside useAction's run() is swallowed, so the click silently does nothing.
-// Twice in the screen refactor: catch every .blob()/.json() read on a raw Response.
 const UNCAUGHT_BODY_READ = /\.res\.(?:blob|json|text)\(\)(?!\.catch\()/;
 
 const uiFiles = listSource().filter((f) => {

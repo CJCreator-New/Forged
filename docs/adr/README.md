@@ -1,0 +1,15 @@
+# Architecture Decision Records
+
+The why behind non-obvious code lives here, not in code comments (see [0007](0007-no-code-comments.md)). Each record says what was decided, why, and which code it governs. When a decision changes, update its record in the same change as the code.
+
+| # | Decision |
+| --- | --- |
+| [0001](0001-local-only-security-boundary.md) | Local-only security boundary: requests, secrets, model output |
+| [0002](0002-content-store-and-filesystem-boundary.md) | Content store and filesystem boundary |
+| [0003](0003-client-server-boundary-and-ui-state.md) | Client/server boundary and UI state handling |
+| [0004](0004-ui-tokens-and-accessibility.md) | UI class tokens and accessibility invariants |
+| [0005](0005-content-generation-rules.md) | Content generation and rendering rules |
+| [0006](0006-testing-and-tooling.md) | Testing and tooling strategy |
+| [0007](0007-no-code-comments.md) | No code comments, enforced by a ratcheting lint rule |
+
+Format: Status, Context, Decision, Consequences, Code.

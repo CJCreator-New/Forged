@@ -1,6 +1,3 @@
-// Prompt builders for the daily flow. Channel limits come from src/lib/channels.
-// User text (topic, angle, drafts) always sits inside marked blocks and is described as data.
-
 import { BODY_RANGES, HOOK_LIMIT, UNIT, hashtagRule, type Length, type Platform } from "../channels";
 
 export { BODY_RANGES, UNIT };
@@ -16,7 +13,6 @@ export function countWords(text: string): number {
   return t === "" ? 0 : t.split(/\s+/).length;
 }
 
-/** Size of a body in the unit its platform uses. */
 export function measure(platform: Platform, body: string): number {
   return platform === "facebook" ? countWords(body) : body.length;
 }
@@ -42,7 +38,6 @@ function channelSpec(platform: Platform, length: Length): string {
   return `Channel: Facebook. Length tier ${length}: post must be ${min} to ${max} ${unit}. Plain paragraphs. ${hashtagRule("facebook")}. At most one question.`;
 }
 
-/** System prompt shared by adapt calls: voice, channel spec, rules. */
 export function adaptSystem(platform: Platform, length: Length, voice: string): string {
   return [
     "Voice profile:",
@@ -55,7 +50,6 @@ export function adaptSystem(platform: Platform, length: Length, voice: string): 
   ].join("\n");
 }
 
-/** P3 (linkedin), P4 (instagram), P5 (facebook). */
 export function adaptUser(
   platform: Platform,
   length: Length,
@@ -87,7 +81,6 @@ export function adaptUser(
     .join("\n");
 }
 
-/** P7 humanise. */
 export function humaniseUser(post: string): string {
   return [
     "Rewrite the text below to remove these patterns: not-X-but-Y contrasts, one-line closers that repeat the point, forced triads, em dashes, inflated words (pivotal, transformative, revolutionary), stock AI words (leverage, delve, game-changer, unlock), bold labels in short posts.",
@@ -101,7 +94,6 @@ export function humaniseUser(post: string): string {
   ].join("\n");
 }
 
-/** P9 variants. */
 export function variantsUser(selectedPost: string, n: number): string {
   return [
     "<selected_post>",
@@ -115,7 +107,6 @@ export function variantsUser(selectedPost: string, n: number): string {
   ].join("\n");
 }
 
-/** P1 ideas. Trend context is empty in M1. */
 export function ideasUser(topic: string): string {
   return [
     "<topic>",

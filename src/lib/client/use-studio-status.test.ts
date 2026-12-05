@@ -38,7 +38,6 @@ describe("loadStudioStatus", () => {
       "/api/week": async () => Promise.reject(new TypeError("down")),
       "/api/features": async () => new Response("not json", { status: 200 }),
     });
-    // An ok answer that is not JSON reads as an empty list, as both callers did before.
     expect(await loadStudioStatus("nav")).toEqual({ voiceReady: null, weeks: null, features: [] });
   });
   it("voice ok but no exists flag means not ready", async () => {

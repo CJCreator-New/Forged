@@ -1,5 +1,3 @@
-// Channel limits live in src/lib/channels.ts. Found by the agent-text ablation: 9/9 agent runs added a
-// hashtag route that ignored per-channel limits, with or without the spec docs in the repo.
 import { describe, expect, it } from "vitest";
 import { isTest, listSource, read, rel } from "./scan";
 

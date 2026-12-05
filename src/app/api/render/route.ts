@@ -9,7 +9,6 @@ import { withApiObservability } from "../../../lib/observability";
 
 const bad = (error: string, status: number) => Response.json({ error }, { status });
 
-// Messages thrown by renderDeck that are safe and useful to show as they are.
 const SAFE_RENDER_MESSAGE = /^(Deck is not valid|Date must|Channel "|Render folder already|Slide \d+ contains)/;
 
 function findLogo(): string | undefined {
@@ -17,7 +16,6 @@ function findLogo(): string | undefined {
     try {
       if (existsSync(resolveContentPath(rel))) return rel;
     } catch {
-      // ignore and try the next one
     }
   }
   return undefined;

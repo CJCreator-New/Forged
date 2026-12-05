@@ -55,7 +55,6 @@ export default function Home() {
         </Link>
       </header>
 
-      {/* Quick-start Topic Launcher */}
       <form onSubmit={handleQuickStart} className="mt-6 rounded-xl border border-border bg-surface p-4 sm:p-5">
         <Field id="home-quick-topic" look="block-sm" label="Quick-start a daily topic" />
         <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
@@ -73,7 +72,6 @@ export default function Home() {
         </div>
       </form>
 
-      {/* Live Readiness Cards */}
       <section aria-label="Studio readiness" className="mt-6 grid gap-4 sm:grid-cols-3">
         <Stat
           label="Voice Profile"
@@ -93,7 +91,6 @@ export default function Home() {
         <Stat label="Carousel Theme" capitalize value={activeTheme.replace("-", " ")} noteInk="text-accent-text" note="Live 4:5 preview ready" />
       </section>
 
-      {/* Workflow Directory */}
       <nav aria-label="Workflow navigation" className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {WORKFLOW_LINKS.map((item) => (
           <Link

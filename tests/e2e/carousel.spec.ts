@@ -1,4 +1,3 @@
-// Click-through lock for src/app/carousel/carousel-flow.tsx. Every /api call is mocked; unmocked calls fail.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { mockApi, type ApiTable } from "./helpers";
 import {
@@ -22,15 +21,9 @@ function baseTable(features: FeatureOverrides = {}, extra: ApiTable = {}): ApiTa
 type Calls = Awaited<ReturnType<typeof mockApi>>;
 const loadCalls = new WeakMap<Calls, Calls>();
 
-/**
- * Opens the page and waits until the initial load settles. Returns only the calls made after load
- * (dev mode runs the load effect twice under React StrictMode, so load calls are kept separately).
- */
 async function open(page: Page, table: ApiTable, url = URL_WITH_DATE): Promise<Calls> {
   const all = await mockApi(page, table);
   await page.goto(url);
-  // Loaded: the save button enables once features and logo have loaded. Generous timeout: the shared
-  // dev server compiles on first hit and other suites may be running against it.
   await expect(page.getByRole("button", { name: "Save these choices" })).toBeEnabled({ timeout: 20_000 });
   await page.waitForLoadState("networkidle");
   const start = all.length;
@@ -56,7 +49,6 @@ async function fillDeckForm(page: Page) {
   await page.getByLabel("Angle title").fill("Ops teams automate the wrong step");
 }
 
-// The shared nav (src/components/nav.tsx) fetches these on every page; they are not carousel calls.
 const NAV_KEYS = new Set(["GET /api/voice", "GET /api/week"]);
 const keys = (calls: { key: string }[]) => calls.map((c) => c.key).filter((k) => !NAV_KEYS.has(k));
 const lastBody = (calls: { key: string; body: unknown }[], key: string) =>

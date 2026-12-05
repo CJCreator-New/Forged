@@ -4,7 +4,6 @@ import type { Deck } from "../deck";
 import { assertDate, assertPlatform } from "./daily";
 import { resolveContentPath } from "./paths";
 
-/** Path relative to content/ for a deck file. */
 export function deckPath(date: string, channel: string): string {
   return `daily/${assertDate(date)}/decks/${assertPlatform(channel)}-deck.json`;
 }
@@ -18,7 +17,6 @@ export async function deckExists(date: string, channel: string): Promise<boolean
   }
 }
 
-/** Saves a deck under content/daily/<date>/decks/. Refuses to overwrite. Returns the path relative to content/. */
 export async function saveDeck(date: string, channel: string, deck: Deck): Promise<string> {
   const rel = deckPath(date, channel);
   const abs = resolveContentPath(rel);
@@ -34,7 +32,6 @@ export async function saveDeck(date: string, channel: string, deck: Deck): Promi
   return rel;
 }
 
-/** Reads a saved deck as parsed JSON. Returns null when the file does not exist. Throws on unreadable JSON. */
 export async function readDeckJson(date: string, channel: string): Promise<unknown | null> {
   try {
     const text = await fs.readFile(resolveContentPath(deckPath(date, channel)), "utf8");

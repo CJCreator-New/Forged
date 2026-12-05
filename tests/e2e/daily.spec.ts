@@ -1,4 +1,3 @@
-// Click-through lock for src/app/daily/{daily-flow,result-card}.tsx. Every /api call is mocked.
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
 import { mockApi, type ApiTable } from "./helpers";
 import {
@@ -15,7 +14,6 @@ import {
   featureRows,
 } from "./mocks/daily";
 
-/** A response that waits until release() is called, to observe loading states. */
 function gate(json: unknown, status = 200) {
   let release!: () => void;
   const opened = new Promise<void>((r) => (release = r));
@@ -36,7 +34,6 @@ const alert = (page: Page) => main(page).getByRole("alert").first();
 async function open(page: Page, table: ApiTable = {}) {
   const calls = await mockApi(page, baseTable(table));
   await page.goto("/daily");
-  // Hydration done: the trend switch is enabled once /api/features answered.
   await expect(main(page).getByRole("switch", { name: "Trend mode" })).toBeEnabled();
   return calls;
 }
@@ -444,7 +441,6 @@ test.describe("daily: result card actions", () => {
     expect(bodies(calls, "POST /api/length")).toEqual([
       { date: DATE, platform: "linkedin", length: "long", topic: TOPIC, angle: "The week-two cliff" },
     ]);
-    // No lint in the length response, so the card re-lints the new body.
     expect(bodies(calls, "POST /api/lint")).toEqual([
       { platform: "linkedin", body: "A much longer body.", length: "long", reviewRequired: false },
     ]);
@@ -517,7 +513,6 @@ test.describe("daily: result card actions", () => {
     await toDrafts(page);
     const li = card(page, "LinkedIn");
     await expect(li.getByRole("checkbox", { name: "Mark as reviewed" })).toHaveCount(0);
-    // Optimistic checkboxes: they flip on click and roll back only if the PATCH fails.
     await li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" }).click();
     await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toBeVisible();
     await expect(li.getByText("Needs review", { exact: true })).toBeVisible();
@@ -545,7 +540,7 @@ test.describe("daily: result card actions", () => {
     const li = card(page, "LinkedIn");
     const box = li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" });
     await box.click();
-    await expect(box).toBeChecked(); // before the response
+    await expect(box).toBeChecked();
     await expect(box).toBeDisabled();
     await expect(li.getByText("Needs review", { exact: true })).toBeVisible();
     await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toHaveCount(0);
@@ -593,7 +588,7 @@ test.describe("daily: result card actions", () => {
     await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toBeVisible();
     const reviewedBox = li.getByRole("checkbox", { name: "Mark as reviewed" });
     await reviewedBox.click();
-    await expect(reviewedBox).toBeChecked(); // before the response
+    await expect(reviewedBox).toBeChecked();
     await expect(li.getByText("Reviewed", { exact: true })).toBeVisible();
     await expect.poll(() => n).toBe(2);
     release();
@@ -647,7 +642,6 @@ test.describe("daily: result card actions", () => {
       }),
     );
     await toDrafts(page);
-    // Only lint hard fails shown on the card disable the button; the server's reasons still show on click.
     const li = card(page, "LinkedIn");
     await li.getByRole("button", { name: "Export Post" }).click();
     await expect(li.getByRole("alert")).toHaveText("Fix hard lint failures first. Tick review first.");
@@ -700,7 +694,6 @@ test.describe("daily: result card actions", () => {
     }
     await expect(li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" })).toBeDisabled();
     await expect(li.getByLabel("Edit rating")).toBeDisabled();
-    // Other cards are independent.
     await expect(card(page, "Instagram").getByRole("button", { name: "Re-lint" })).toBeEnabled();
     g.release();
     await expect(li.getByRole("button", { name: "Re-lint" })).toBeEnabled();

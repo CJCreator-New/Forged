@@ -44,7 +44,6 @@ function validateVoiceSamples(samples: unknown): string[] {
   return cleaned;
 }
 
-/** Deterministic PII safety net for emails, URLs, and phone numbers. */
 export function sanitizeVoicePii(text: string): string {
   return text
     .replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi, "[redacted-email]")

@@ -1,5 +1,3 @@
-// Every expected string below is copied from a current screen (source cited), so a Phase 3 swap from the
-// inline markup to these components renders byte-identical HTML. Plain .ts (vitest includes *.test.ts only).
 import { createElement as h, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -8,14 +6,11 @@ import type { ButtonVariant, InputLook } from "./index";
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
 const noop = () => {};
-// The screens' own JSX, rebuilt with createElement in the screens' prop order. React's server renderer
-// writes some <input> attributes (checked, value) in its own order, so these are compared render-to-render.
 const screenCheckbox = (label: string, input: Record<string, unknown>, text: ReactNode) =>
   html(h("label", { className: label }, h("input", { type: "checkbox", ...input }), text));
 const screenRadio = (label: string, input: Record<string, unknown>, ...rest: ReactNode[]) =>
   h("label", { key: String(input.value), className: label }, h("input", { type: "radio", ...input, onChange: noop, className: RADIO_INPUT }), ...rest);
 
-// Class strings as they appear in the screens (with ${focusRing} expanded from carousel-flow.tsx:70 / settings-flow.tsx:284).
 const BUTTON_CASES = [
   ["primary", "min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"],
   ["primary-offset", "min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface"],

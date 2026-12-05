@@ -14,9 +14,7 @@ const THEME_PALETTES: Record<string, Palette> = {
   "dark-tech": { bg: "#0b1220", text: "#f5f7fa", accent: "#4fd1c5", muted: "#94a3b8" },
   "warm-paper": { bg: "#f7f1e3", text: "#2b2118", accent: "#c2410c", muted: "#78685a" },
 };
-// Option lists written as "value:Label|value:Label".
 const opts = (s: string) => s.split("|").map((p) => ({ value: p.split(":")[0], label: p.split(":")[1] }));
-// Theme swatches show the palette's background, text and accent.
 const THEMES = opts("clean-light:Clean light|dark-tech:Dark tech|warm-paper:Warm paper").map((o) => {
   const p = THEME_PALETTES[o.value];
   return { ...o, swatch: [p.bg, p.text, p.accent] };
@@ -43,7 +41,6 @@ function Radios(p: { legend: string; name: string; options: Opt[]; value: string
   );
 }
 
-/** Card section with its h2. `side` puts the heading in a row with extra content. */
 function Section({ id, title, side, children }: { id: string; title: string; side?: ReactNode; children: ReactNode }) {
   const h = <h2 id={id} className="text-base font-semibold text-foreground">{title}</h2>;
   return (
@@ -57,7 +54,6 @@ function Section({ id, title, side, children }: { id: string; title: string; sid
 type CarouselFlowProps = { initialDate?: string; initialTopic?: string; initialAngle?: string; initialFormat?: string };
 
 export default function CarouselFlow({ initialDate = "", initialTopic = "", initialAngle = "", initialFormat = "" }: CarouselFlowProps) {
-  // Switches
   const [loaded, setLoaded] = useState(false);
   const [render, setRender] = useState(false);
   const [icons, setIcons] = useState(false);
@@ -67,7 +63,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const [card, setCard] = useState("flat");
   const [padding, setPadding] = useState("medium");
   const [saveMsg, setSaveMsg] = useState("");
-  // Deck form
   const [date, setDate] = useState("");
   const [topic, setTopic] = useState(initialTopic);
   const [angle, setAngle] = useState(initialAngle);
@@ -77,18 +72,15 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [deckPath, setDeckPath] = useState("");
   const [deckNote, setDeckNote] = useState("");
-  // Render and export
   const [files, setFiles] = useState<string[]>([]);
   const [renderNote, setRenderNote] = useState("");
   const [exportFormat, setExportFormat] = useState<"zip" | "json">("zip");
   const [exportNote, setExportNote] = useState("");
   const [exportError, setExportError] = useState("");
   const [exported, setExported] = useState<Json | null>(null);
-  // Icons
   const [q, setQ] = useState("");
   const [names, setNames] = useState<string[]>([]);
   const [iconNote, setIconNote] = useState("");
-  // Logo
   const [logo, setLogo] = useState<{ present: boolean; kind: string | null }>({ present: false, kind: null });
   const [logoMsg, setLogoMsg] = useState("");
 
@@ -214,8 +206,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     if (!file) return;
     const form = new FormData();
     form.append("file", file);
-    // The logo upload leaves the page error as it is.
-    // Busy covers the upload only; the status refresh runs after it, as before.
     const r = await run(
       "logo",
       async () => {
@@ -229,7 +219,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     if (r?.ok) await loadLogo();
   }
 
-  // Live 4:5 preview computation
   const sampleSlides: Slide[] = [
     {
       type: "hook",
@@ -286,7 +275,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       </Alert>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-        {/* Left column: Controls, deck form, slide list, render/export, icons & logo */}
         <div className="flex flex-col gap-6 lg:col-span-7">
           <Section id="sw" title="1. Switches and look" side={<span className="text-xs text-muted">Saved defaults</span>}>
             {loaded && !render && (
@@ -516,7 +504,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
           </div>
         </div>
 
-        {/* Right column: Live 4:5 Slide Preview Canvas */}
         <aside aria-label="Live 4:5 slide preview" className="lg:sticky lg:top-6 lg:col-span-5">
           <Card pad="p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -533,7 +520,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
               </span>
             </div>
 
-            {/* 4:5 Editorial Stage */}
             <div className="mt-4 flex items-center justify-center rounded-xl border border-border bg-background p-4 sm:p-6">
               <div
                 className={`flex aspect-[4/5] w-full max-w-[340px] flex-col justify-between transition-all duration-200 ${radiusClass} ${paddingClass}`}
@@ -583,7 +569,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
               </div>
             </div>
 
-            {/* Prev / Next slide navigation */}
             <div className="mt-4 flex items-center justify-between gap-2">
               <Button {...navBtn("Previous slide", (i) => Math.max(0, i - 1), safeSlideIdx === 0)}>Prev slide</Button>
               <span className="font-mono text-xs text-muted">
@@ -592,7 +577,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
               <Button {...navBtn("Next slide", (i) => Math.min(lastIdx, i + 1), safeSlideIdx >= lastIdx)}>Next slide</Button>
             </div>
 
-            {/* Active style tokens readout */}
             <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4 text-xs sm:grid-cols-4">
               {Object.entries({ Theme: theme, Corners: corner, Card: card, Padding: padding }).map(([term, val]) => (
                 <div key={term} className="rounded-md bg-background px-2.5 py-2">

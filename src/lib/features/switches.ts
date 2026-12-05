@@ -1,4 +1,3 @@
-// Pairs each switch with its default and its current value, for the settings page.
 import { FEATURE_DEFAULTS } from "./defaults";
 import * as flags from "./flags";
 

@@ -65,7 +65,6 @@ function isoWeekMonday(year: number, weekNum: number): Date {
   return new Date(week1Monday.getTime() + (weekNum - 1) * 7 * 86_400_000);
 }
 
-/** Returns the current ISO-8601 week string in YYYY-Www format. */
 export function getCurrentIsoWeek(now: Date = new Date()): string {
   const utc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
   const dayNum = utc.getUTCDay() || 7;
@@ -89,20 +88,17 @@ export function isValidIsoWeek(value: string): boolean {
   return true;
 }
 
-/** Shifts a valid YYYY-Www string by deltaWeeks (e.g. -1 or +1). */
 export function shiftIsoWeek(week: string, deltaWeeks: number): string {
   if (!isValidIsoWeek(week)) return getCurrentIsoWeek();
   const [, yStr, wStr] = WEEK_RE.exec(week)!;
   const monday = isoWeekMonday(Number(yStr), Number(wStr));
   const target = new Date(monday.getTime() + deltaWeeks * 7 * 86_400_000);
-  // Use Thursday of the target week to compute ISO week reliably.
   const thursday = new Date(target.getTime() + 3 * 86_400_000);
   const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
   const weekNum = Math.ceil(((thursday.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7);
   return `${thursday.getUTCFullYear()}-W${String(weekNum).padStart(2, "0")}`;
 }
 
-/** Returns the 7 ISO dates (Monday..Sunday) for a valid YYYY-Www week. */
 export function getWeekDates(week: string): string[] {
   if (!isValidIsoWeek(week)) return [];
   const [, yStr, wStr] = WEEK_RE.exec(week)!;
@@ -124,14 +120,12 @@ export function formatDayHeading(dateStr: string): string {
   return `${weekday}, ${monthDay}`;
 }
 
-/** Maps a 1-5 UI rating to the API's EDIT_RATINGS enum. */
 export function ratingToEditRating(rating: number): EditRatingString {
   if (rating >= 4) return "as-is";
   if (rating === 3) return "light";
   return "rewrite";
 }
 
-/** Maps stored edit_rating (string enum or number) to a 1-5 selector value. */
 export function editRatingToNumber(value: unknown): number | "" {
   if (typeof value === "number" && value >= 1 && value <= 5) return Math.round(value);
   if (value === "as-is") return 5;
@@ -215,10 +209,6 @@ export interface BuildPerfPayloadInput {
   followers?: string;
 }
 
-/**
- * Builds a strict payload matching `POST /api/perf` (`UpsertBodySchema.strict()`).
- * Always includes `post_id` and `date` + `platform`, and omits unsupported UI-only fields.
- */
 export function buildPerfPostPayload(input: BuildPerfPayloadInput): Record<string, unknown> {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date)
     ? input.date
@@ -252,7 +242,6 @@ export const PLATFORM_LABELS: Record<Channel, string> = {
   facebook: "Facebook",
 };
 
-/** Export errors: `reasons` joined by spaces when present, else `error`, else the fallback. */
 export function reasonsOrError(data: Record<string, unknown>, fallback: string): string {
   const reasons = Array.isArray(data.reasons) ? data.reasons.filter((r): r is string => typeof r === "string") : [];
   if (reasons.length > 0) return reasons.join(" ");
@@ -273,7 +262,6 @@ export interface BriefForm {
 
 const str = (data: Record<string, unknown>, key: string) => (typeof data[key] === "string" ? (data[key] as string) : "");
 
-/** The brief form as a saved brief.md fills it; empty when there is none. */
 export function briefFromData(data: Record<string, unknown> | undefined): BriefForm {
   const d = data ?? {};
   const kp = d.key_points;
@@ -290,7 +278,6 @@ export function briefFromData(data: Record<string, unknown> | undefined): BriefF
   };
 }
 
-/** The `brief` object POST /api/week expects: trimmed, empty optional fields left out. */
 export function buildBriefPayload(b: BriefForm): Record<string, unknown> {
   const opt = (key: string, v: string) => (v.trim() ? { [key]: v.trim() } : {});
   const keyPoints = b.keyPoints.split("\n").map((l) => l.trim()).filter(Boolean);

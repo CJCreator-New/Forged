@@ -46,15 +46,10 @@ function buildReason(topic: string, format: string, count: number, avgReach: num
   return `Your last ${count} ${topic} ${format} posts averaged ${reachStr} reach${ratingSuffix}.`;
 }
 
-/**
- * Pure deterministic ranking over parsed log.md entries.
- * Makes zero network, model, or filesystem calls.
- */
 export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): RankResult {
   const threshold = config?.min_posts ?? FEATURE_DEFAULTS.performance_loop.min_posts;
   const minGroup = config?.min_group ?? FEATURE_DEFAULTS.performance_loop.min_group;
 
-  // Only entries with a finite numeric reach count as logged performance posts.
   const logged = entries.filter(
     (e): e is LogEntry & { reach: number } =>
       typeof e.reach === "number" && Number.isFinite(e.reach),

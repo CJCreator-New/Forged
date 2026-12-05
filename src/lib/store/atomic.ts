@@ -4,10 +4,6 @@ import path from "node:path";
 const fileLocks = new Map<string, Promise<void>>();
 let tmpSeq = 0;
 
-/**
- * Serializes async operations targeting the same file path within this Node process.
- * Operations on different paths run concurrently.
- */
 export async function withFileLock<T>(filePath: string, fn: () => Promise<T>): Promise<T> {
   const key = path.resolve(filePath);
   const prev = fileLocks.get(key) ?? Promise.resolve();
@@ -29,9 +25,6 @@ export async function withFileLock<T>(filePath: string, fn: () => Promise<T>): P
   }
 }
 
-/**
- * Writes UTF-8 content to a sibling temporary file and atomically renames it into place.
- */
 export async function writeFileAtomic(filePath: string, content: string): Promise<void> {
   const resolved = path.resolve(filePath);
   await fs.mkdir(path.dirname(resolved), { recursive: true });

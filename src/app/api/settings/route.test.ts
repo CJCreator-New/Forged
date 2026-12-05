@@ -100,7 +100,6 @@ describe("GET /api/settings", () => {
       expect(typeof val).toBe("boolean");
     }
 
-    // Mixed subset with empty string treated as not set
     process.env.ANTHROPIC_API_KEY = "";
     delete process.env.OPENAI_API_KEY;
     delete process.env.FIRECRAWL_API_KEY;
@@ -136,14 +135,12 @@ describe("GET /api/settings", () => {
     tmpDirs.push(tmp);
     vi.spyOn(process, "cwd").mockReturnValue(tmp);
 
-    // Missing config/models.json
     const missingRes = await GET(makeRequest());
     expect(missingRes.status).toBe(200);
     const missingJson = (await missingRes.json()) as { models: Record<string, unknown>; searchCalls: unknown };
     expect(missingJson.models).toEqual({});
     expect(missingJson.searchCalls).toEqual({ tavily: 0, firecrawl: 0, total: 0 });
 
-    // Valid custom config/models.json
     fs.mkdirSync(path.join(tmp, "config"), { recursive: true });
     const customTasks = {
       ideas: { primary: "openrouter:test/model-a", fallback: ["openrouter:test/model-b"] },
@@ -156,7 +153,6 @@ describe("GET /api/settings", () => {
     const customJson = (await customRes.json()) as { models: Record<string, unknown> };
     expect(customJson.models).toEqual(customTasks);
 
-    // Malformed config/models.json
     fs.writeFileSync(path.join(tmp, "config", "models.json"), "{not-valid-json", "utf8");
     const badRes = await GET(makeRequest());
     expect(badRes.status).toBe(200);

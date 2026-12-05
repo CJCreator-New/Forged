@@ -2,12 +2,10 @@ import { expect as baseExpect, test, type Page, type Route } from "@playwright/t
 import { mockApi, type ApiTable } from "./helpers";
 import { DEFAULTS, SETTINGS, patchBody, railTable, switchRows, type Features } from "./mocks/settings";
 
-// Shared next dev server: first visits compile pages, so allow for load from other suites.
 const expect = baseExpect.configure({ timeout: 15_000 });
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-/** Simulated server: GET /api/features reflects the last successful PATCH. */
 async function openSettings(page: Page, opts: { current?: Features; extra?: ApiTable; patchStatus?: number } = {}) {
   const state = { current: clone(opts.current ?? DEFAULTS) };
   const calls = await mockApi(page, {
@@ -25,14 +23,11 @@ async function openSettings(page: Page, opts: { current?: Features; extra?: ApiT
     ...opts.extra,
   });
   await page.goto("/settings");
-  // Generous: the first visit compiles the page in next dev, slower when other suites share the server.
   await expect(page.getByRole("button", { name: "Save settings" })).toBeEnabled({ timeout: 30_000 });
   return { calls, state };
 }
 
-// Scoped to <main>: Next's route announcer is also role=alert.
 const alert = (page: Page) => page.getByRole("main").getByRole("alert");
-/** Radio groups: each feature fieldset is a named group; the styling sub-groups are named radiogroups. */
 const GROUPS: ["group" | "radiogroup", string, number][] = [
   ["group", "Theme (theme)", 3],
   ["radiogroup", "Corner", 3],
@@ -43,7 +38,6 @@ const GROUPS: ["group" | "radiogroup", string, number][] = [
 ];
 const radioIn = (page: Page, role: "group" | "radiogroup", group: string, option: string) =>
   page.getByRole(role, { name: group, exact: true }).getByRole("radio", { name: option, exact: true });
-/** Innermost element that holds a switch's checkbox and its Default/Current readout. */
 const switchCard = (page: Page, label: string) =>
   page.locator("div").filter({ has: page.getByRole("checkbox", { name: label, exact: true }) }).filter({ hasText: "Current:" }).last();
 const patches = (calls: { key: string; body: unknown }[]) => calls.filter((c) => c.key === "PATCH /api/features");
@@ -115,7 +109,6 @@ test.describe("settings: load", () => {
       await expect(group).toHaveCount(1);
       await expect(group.getByRole("radio")).toHaveCount(count);
     }
-    // Non-radio fieldsets are named too.
     await expect(page.getByRole("group", { name: "Logo overlay (logo)" })).toBeVisible();
     await expect(page.getByRole("group", { name: "Performance loop (performance_loop)" })).toBeVisible();
   });
@@ -144,11 +137,10 @@ test.describe("settings: switches send the full feature state", () => {
       const was = await box.isChecked();
       await box.click();
       await expect(box).toBeChecked({ checked: !was });
-      expect(patches(calls)).toHaveLength(0); // nothing is saved until Save
+      expect(patches(calls)).toHaveLength(0);
       await save(page);
       await saved(page);
       expect(patches(calls).map((c) => c.body)).toEqual([patchBody({ ...DEFAULTS, [key]: !was })]);
-      // The page re-reads features after a save.
       await expect(box).toBeChecked({ checked: !was });
     });
   }
@@ -217,8 +209,6 @@ test.describe("settings: validation and failures", () => {
   const MIN_POSTS = "Minimum logged posts (min_posts)";
   const MIN_GROUP = "Minimum posts per topic/format group (min_group)";
 
-  // Current behaviour: the inputs have min=1 step=1, so the browser blocks submit for 0, decimals and
-  // negatives before the page's own check runs. No request is sent and no in-page alert appears.
   const NATIVE_INVALID: [string, string][] = [
     [MIN_POSTS, "0"],
     [MIN_POSTS, "2.5"],
@@ -237,7 +227,6 @@ test.describe("settings: validation and failures", () => {
     });
   }
 
-  // An empty field passes native validation (not required) and reaches the page's own check.
   for (const [label, message] of [
     [MIN_POSTS, "Performance loop min_posts must be an integer of at least 1."],
     [MIN_GROUP, "Performance loop min_group must be an integer of at least 1."],
@@ -257,7 +246,6 @@ test.describe("settings: validation and failures", () => {
     await save(page);
     await expect(alert(page)).toHaveText("Variants must be 1, 2 or 3.");
     expect(patches(calls)).toHaveLength(1);
-    // The form keeps the unsaved edit; the "Current" readout still shows the saved value.
     await expect(page.getByRole("checkbox", { name: "Icons" })).toBeChecked();
     const iconsCard = switchCard(page, "Icons");
     await expect(iconsCard).toContainText("Current: Off");
@@ -318,7 +306,7 @@ test.describe("settings: keys, models, search calls", () => {
   test("model routing lists known tasks first, then unknown, with fallbacks", async ({ page }) => {
     await openSettings(page);
     const rows = page.getByRole("table").nth(1).getByRole("row");
-    await expect(rows).toHaveCount(4); // header + 3
+    await expect(rows).toHaveCount(4);
     await expect(rows.nth(1)).toContainText("ideas");
     await expect(rows.nth(1)).toContainText("openrouter:google/gemma-4-31b-it:free");
     await expect(rows.nth(1)).toContainText("openrouter:nvidia/nemotron-3.5-lightning:free, openrouter:google/gemma-4-26b-a4b-it:free");

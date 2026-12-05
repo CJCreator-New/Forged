@@ -1,5 +1,3 @@
-// Default values for every feature switch.
-// config/features.json starts out equal to these. The settings page shows both.
 export const FEATURE_DEFAULTS = {
   trend_mode: false,
   humanise: true,

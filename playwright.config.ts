@@ -1,9 +1,7 @@
 import fs from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
-// UI safety net for the refactor. Every /api call is mocked per test, so no model, search or file write happens.
 const PORT = Number(process.env.E2E_PORT ?? 3100);
-// Cloud dev containers ship a preinstalled Chromium; CI runs `npx playwright install chromium` instead.
 const PREINSTALLED = "/opt/pw-browsers/chromium";
 const executablePath = process.env.PW_CHROMIUM ?? (fs.existsSync(PREINSTALLED) ? PREINSTALLED : undefined);
 

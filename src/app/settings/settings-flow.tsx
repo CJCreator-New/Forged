@@ -18,7 +18,7 @@ type BoolKey = "trend_mode" | "humanise" | "carousel_render" | "icons" | "linter
 const D: FeatureState = FEATURE_DEFAULTS;
 const KEY_FIELDS = ["openrouter", "anthropic", "openai", "tavily", "firecrawl"] as const;
 const LOGO_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
-const SIZES = PADDINGS; // small / medium / large
+const SIZES = PADDINGS;
 const LENGTHS = ["short", "medium", "long"] as const;
 const TASK_ORDER = ["ideas", "pillar", "adapt", "slides", "humanise", "variants"];
 
@@ -38,7 +38,6 @@ const KEY_LABELS: { field: (typeof KEY_FIELDS)[number]; envName: string; purpose
   { field: "firecrawl", envName: "FIRECRAWL_API_KEY", purpose: "Optional Trend Mode page scraping" },
 ];
 
-/** "very-rounded" -> "Very rounded", "top-left" -> "Top left". */
 const label = (id: string) => id[0].toUpperCase() + id.slice(1).replace("-", " ");
 const opts = <V extends string>(ids: readonly V[]) => ids.map((value) => ({ value, label: label(value) }));
 const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -108,11 +107,6 @@ const logoText = (l: FeatureState["logo"]) =>
   `${onOff(l.enabled)}, ${l.corner}, ${l.size}, opacity ${l.opacity}, all_slides ${onOff(l.all_slides)}`;
 const perfText = (p: FeatureState["performance_loop"]) => `${onOff(p.enabled)}, min_posts ${p.min_posts}, min_group ${p.min_group}`;
 
-/**
- * Fieldset card with the title and the "Default · Current" note on one row.
- * A <legend> only names its fieldset as the first child, and wrapping it for the flex row breaks that,
- * so the title is a plain span and the fieldset (role group) is named with aria-labelledby.
- */
 function FeatureCard({ legend, def, current, children }: { legend: string; def: ReactNode; current: ReactNode; children: ReactNode }) {
   const titleId = useId();
   return (
@@ -166,7 +160,6 @@ export default function SettingsFlow() {
   const [defaults, setDefaults] = useState<FeatureState>(D);
   const [saved, setSaved] = useState<FeatureState>(D);
   const [form, setForm] = useState<FeatureState>(D);
-  // Keep numeric inputs editable as strings while typing, validated cleanly on submit
   const [minPostsInput, setMinPostsInput] = useState(String(D.performance_loop.min_posts));
   const [minGroupInput, setMinGroupInput] = useState(String(D.performance_loop.min_group));
   const [settings, setSettings] = useState(() => parseSettings({}));

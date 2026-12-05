@@ -1,4 +1,3 @@
-// Repo-level rules that used to live as prose in Claude.md.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -6,7 +5,6 @@ import { ROOT } from "./scan";
 
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
-// Adding a dependency needs the owner's approval. Approve it by adding it here in the same change.
 const APPROVED_DEPS = ["archiver", "gray-matter", "lucide-static", "next", "react", "react-dom", "zod"];
 const APPROVED_DEV_DEPS = [
   "@playwright/test", "@tailwindcss/turbopack", "@types/archiver", "@types/node", "@types/react", "@types/react-dom",

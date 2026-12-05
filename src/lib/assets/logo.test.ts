@@ -71,7 +71,6 @@ describe("validateLogoFile", () => {
 
 describe("placeLogo", () => {
   const base = { slideW: 1080, slideH: 1350, logoAspect: 2 };
-  // small 108x54, medium 162x81, large 216x108
   const cases: Array<[string, string, number, number, number, number]> = [
     ["top-left", "small", 60, 60, 108, 54],
     ["top-left", "medium", 60, 60, 162, 81],

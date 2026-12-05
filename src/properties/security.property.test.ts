@@ -1,8 +1,6 @@
-// Security-boundary properties: local guard, log redaction, HTML escaping, source-URL filtering, gateway errors.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { check, fc, RUNS } from "./fc";
 
-// generateAngles is exercised with its collaborators mocked; the gateway itself is tested via importActual.
 const trendState = vi.hoisted(() => ({ on: false, sourceUrls: [] as string[], modelUrls: [] as string[][] }));
 vi.mock("../lib/features/flags", () => ({
   trendMode: () => trendState.on,
@@ -45,19 +43,16 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// ---------- 1. local guard ----------
-
 function makeHeaders(h: Record<string, string | undefined>): Headers | null {
   try {
     const headers = new Headers();
     for (const [k, v] of Object.entries(h)) if (v !== undefined) headers.set(k, v);
     return headers;
   } catch {
-    return null; // not a legal header value; a real request could not carry it
+    return null;
   }
 }
 
-// Independent oracle: the URL parser decides what host a client named; loopback IPs decide forwarded headers.
 function hostIsLocal(host: string): boolean {
   let hostname: string;
   try {
@@ -67,7 +62,7 @@ function hostIsLocal(host: string): boolean {
     if (!m) return false;
     hostname = m[1].toLowerCase();
   }
-  if (`http://${host.trim()}`.includes("@")) return false; // userinfo smuggling
+  if (`http://${host.trim()}`.includes("@")) return false;
   return hostname === "127.0.0.1" || hostname === "localhost";
 }
 function ipIsLoopback(v: string): boolean {
@@ -81,7 +76,7 @@ const adversarialHost = fc.oneof(
   fc.constantFrom(
     "127.0.0.1", "localhost", "LOCALHOST:3000", "127.0.0.1:3000", "127.0.0.1.evil.com", "localhost.evil.com",
     "localhost@evil.com", "evil.com@localhost", "127.0.0.1:80:81", "127.0.0.1.", "localhost.", "[::1]", "[::1]:3000",
-    "0.0.0.0", "127.1", "2130706433", "0x7f000001", "lоcalhost" /* Cyrillic o */, "localhost:99999", " localhost ",
+    "0.0.0.0", "127.1", "2130706433", "0x7f000001", "lоcalhost", "localhost:99999", " localhost ",
     "localhost/evil", "localhost#x", "127.0.0.1%2e", "10.0.0.5", "192.168.1.10:3000", "",
   ),
   fc.tuple(fc.constantFrom("127.0.0.1", "localhost", "evil.com"), fc.string({ maxLength: 12 })).map(([a, b]) => a + b),
@@ -131,8 +126,6 @@ describe("local guard", () => {
     ));
 });
 
-// ---------- 2. log redaction ----------
-
 const secretChar = fc.oneof(
   { weight: 6, arbitrary: fc.constantFrom(..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.") },
   { weight: 1, arbitrary: fc.constantFrom('"', "\\", "/", "<", ">", "&", "'", " ", "é", "\u0001", "\t") },
@@ -160,7 +153,6 @@ describe("log redaction", () => {
         vi.unstubAllEnvs();
         expect(out).not.toContain(secret);
         expect(out).not.toContain(JSON.stringify(secret).slice(1, -1));
-        // What a log reader sees after parsing the JSON line:
         expect(JSON.stringify(JSON.parse(out))).not.toContain(JSON.stringify(secret).slice(1, -1));
       }),
     ));
@@ -170,7 +162,6 @@ describe("log redaction", () => {
       fc.property(secretArb, fc.array(secretChar, { minLength: 1, maxLength: 10 }).map((c) => c.join("")), (a, tail) => {
         const b = a + tail;
         fc.pre(b.trim() === b);
-        // Both env orders: the result must not depend on which key the process happened to define first.
         for (const [first, second] of [[a, b], [b, a]]) {
           vi.stubEnv("PROP_A_API_KEY", first);
           vi.stubEnv("PROP_B_API_KEY", second);
@@ -181,8 +172,6 @@ describe("log redaction", () => {
       }),
     ));
 });
-
-// ---------- 3. HTML injection ----------
 
 const hostileText = fc.oneof(
   fc.string({ maxLength: 60 }),
@@ -228,7 +217,6 @@ describe("slide HTML", () => {
         fc.constantFrom("linkedin" as const, "instagram" as const),
         (slides, channel) => {
           const deck = deckFrom(slides, channel);
-          // Same shape, user text replaced by a harmless letter: same number of non-empty body lines.
           const safeBody = (b: string) => b.split("\n").filter((l) => l.trim().length > 0).map(() => "a").join("\n");
           const baseline = deckFrom(slides.map((sl) => ({ title: "a", body: safeBody(sl.body) })), channel);
           for (let i = 0; i < deck.slides.length; i++) {
@@ -245,8 +233,6 @@ describe("slide HTML", () => {
       Math.min(RUNS, 150),
     ));
 });
-
-// ---------- 4. source URLs from the model ----------
 
 const urlArb = fc.webUrl({ withQueryParameters: true });
 
@@ -268,7 +254,6 @@ describe("angle source URLs", () => {
         async (on, sources, invented, pick) => {
           trendState.on = on;
           trendState.sourceUrls = sources;
-          // Mix real sources into what the model returns so the filter has to keep some and drop others.
           trendState.modelUrls = invented.map((urls, i) => (sources.length ? [...urls, sources[(pick + i) % sources.length]] : urls));
           const r = await generateAngles({ date: "2099-12-30", topic: `prop topic ${n++}` });
           const allowed = new Set(sources);
@@ -282,8 +267,6 @@ describe("angle source URLs", () => {
       Math.min(RUNS, 100),
     ));
 });
-
-// ---------- 5. gateway errors ----------
 
 describe("gateway errors", () => {
   it("never surfaces the API key from upstream error bodies, statuses or network errors", async () => {

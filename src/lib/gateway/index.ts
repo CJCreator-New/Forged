@@ -40,7 +40,6 @@ const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const ANTHROPIC_VERSION = "2023-06-01";
 const ANTHROPIC_MAX_TOKENS = 4096;
 
-/** A failure that should move on to the next model in the list. */
 class RetryableError extends Error {}
 
 export function gatewayStatus(): { openrouter: boolean; anthropic: boolean; openai: boolean } {
@@ -236,7 +235,6 @@ export async function callModel(
   throw new Error(`All models failed for task "${task}". Tried: ${attempts.join(", ")}`);
 }
 
-/** Calls the model for JSON, validates with zod, retries once on parse or validation failure. */
 export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<T>): Promise<T> {
   let lastMessage = "unknown error";
   for (let i = 0; i < 2; i++) {

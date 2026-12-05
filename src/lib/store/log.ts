@@ -22,7 +22,6 @@ import {
 
 export const LOG_FILE = "log.md";
 
-// The 11 log table columns, in order.
 export const LOG_COLUMNS = [
   "date",
   "post_id",
@@ -264,11 +263,9 @@ function extractMetadataFromDoc(
   };
 }
 
-/** Collects post metadata from both content/daily/ and content/weeks/. */
 export async function collectPostMetadata(): Promise<PostMetadata[]> {
   const byId = new Map<string, PostMetadata>();
 
-  // 1. Scan content/daily/YYYY-MM-DD/<platform>.md
   let dailyEntries: import("node:fs").Dirent[] = [];
   try {
     dailyEntries = await fs.readdir(resolveContentPath("daily"), { withFileTypes: true });
@@ -297,7 +294,6 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
     }
   }
 
-  // 2. Scan content/weeks/YYYY-Www/days/YYYY-MM-DD/<platform>.md
   const weeks = await listWeeks();
   for (const week of weeks) {
     const w = assertWeek(week);
@@ -321,11 +317,6 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
   );
 }
 
-/**
- * Read-only view of content/log.md merged with post metadata from content/daily/ and
- * content/weeks/, keeping any existing performance metrics. Never writes: rows reach
- * log.md only through upsertLogEntry.
- */
 export async function mergedLog(): Promise<LogEntry[]> {
   const [existing, posts] = await Promise.all([readLog(), collectPostMetadata()]);
   const byId = new Map<string, LogEntry>();
@@ -455,10 +446,6 @@ export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
   return next;
 }
 
-/**
- * Clears performance metric columns (minutes, edit_rating, reach, followers) in content/log.md
- * without touching content/daily/ or content/weeks/.
- */
 export async function resetLog(): Promise<LogEntry[]> {
   const entries = await readLog();
   const cleared = entries.map((e) => ({

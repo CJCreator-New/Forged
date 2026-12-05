@@ -1,5 +1,3 @@
-// Keys are read on the server only: no "use client" module may reach the gateway, the search client,
-// the file store, or any module that reads a non-public env var.
 import { describe, expect, it } from "vitest";
 import { isTest, listSource, localImports, read, rel } from "./scan";
 

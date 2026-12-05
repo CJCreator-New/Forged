@@ -1,4 +1,3 @@
-// Click-through lock for src/app/voice/voice-flow.tsx. Every /api call is mocked.
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { mockApi, type ApiTable } from "./helpers";
 import { VOICE_PROFILE, baseTable } from "./mocks/daily";
@@ -11,7 +10,6 @@ const fail = (status: number, json: unknown) => async (route: Route) => {
   await route.fulfill({ status, json });
 };
 
-// The sample boxes stay disabled until the profile load settles, and fill() waits for them to enable.
 async function open(page: Page, table: ApiTable = {}) {
   const calls = await mockApi(page, baseTable(table));
   await page.goto("/voice");
@@ -94,7 +92,7 @@ test.describe("voice", () => {
 
     await m.getByRole("button", { name: "Add sample (3 of 5)" }).click();
     await expect(sample(page, 4)).toBeVisible();
-    await expect(submit(page)).toBeDisabled(); // the new box is empty
+    await expect(submit(page)).toBeDisabled();
     await expect(m.getByRole("button", { name: "Remove" })).toHaveCount(4);
     await m.getByRole("button", { name: "Add sample (4 of 5)" }).click();
     await expect(sample(page, 5)).toBeVisible();
@@ -106,7 +104,6 @@ test.describe("voice", () => {
     await expect(m.getByRole("button", { name: "Remove" })).toHaveCount(0);
     await expect(submit(page)).toBeEnabled();
 
-    // Removing a middle box keeps the others in order.
     await m.getByRole("button", { name: "Add sample (3 of 5)" }).click();
     await sample(page, 4).fill("Four");
     await m.getByRole("button", { name: "Remove" }).nth(1).click();

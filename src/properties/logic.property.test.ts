@@ -1,5 +1,3 @@
-// Property tests for pure logic and config. Titles tagged [regression <sha>] pin a bug fixed in that commit:
-// each must fail when the fix is reverted (see scripts/mutants.mjs).
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,7 +17,6 @@ import { check, fc } from "./fc";
 const PLATFORMS: Platform[] = ["linkedin", "instagram", "facebook"];
 const platformArb = fc.constantFrom(...PLATFORMS);
 
-// ---------- arbitraries ----------
 const stylingArb = fc.record({
   corner: fc.constantFrom(...CORNERS),
   card: fc.constantFrom(...CARDS),
@@ -50,7 +47,6 @@ const configArb: fc.Arbitrary<FeaturesConfig> = fc.record({
   performance_loop: perfArb,
   linter_soft_warnings: fc.boolean(),
 });
-/** Valid patches: any non-empty subset of keys, nested objects partial but non-empty. */
 const validPatchArb = fc
   .record(
     {
@@ -85,14 +81,12 @@ const validPatchArb = fc
   )
   .filter((p) => Object.keys(p).length > 0);
 
-// ---------- 1. applyFeaturePatch ----------
 describe("applyFeaturePatch", () => {
   it("[regression 85444f6] never throws on arbitrary JSON current and patch", () => {
     const junk = fc.oneof(
       fc.jsonValue(),
       fc.constant(null),
       fc.array(fc.jsonValue()),
-      // objects with nested keys set to junk, the shape that crashed the old spread of current.styling
       fc.record({ styling: fc.jsonValue(), logo: fc.jsonValue(), performance_loop: fc.jsonValue() }, { requiredKeys: [] }),
     );
     const patch = fc.oneof(fc.jsonValue(), validPatchArb);
@@ -138,7 +132,6 @@ describe("applyFeaturePatch", () => {
   });
 });
 
-// ---------- 2. features config loading ----------
 describe("features config loading", () => {
   let tmp = "";
   let file = "";
@@ -198,7 +191,6 @@ describe("features config loading", () => {
   });
 });
 
-// ---------- 3. fitHashtags ----------
 describe("fitHashtags", () => {
   const tagArb = fc.oneof(
     fc.string(),
@@ -236,7 +228,6 @@ describe("fitHashtags", () => {
   });
 });
 
-// ---------- 4. stripFences / keepsNumbers / numbersIn ----------
 describe("pipeline shared helpers", () => {
   const body = fc.string().filter((s) => !s.includes("`"));
   const lang = fc.constantFrom("", "json", "ts", "markdown");
@@ -280,7 +271,6 @@ describe("pipeline shared helpers", () => {
   });
 });
 
-// ---------- 5. linter ----------
 describe("linter", () => {
   const EMOJI = [
     "😀", "🚀", "❤️", "👍🏽", "👩‍💻", "👨‍👩‍👧", "🇮🇳", "🏳️‍🌈", "1️⃣", "✅", "☕", "🤖", "✨", "🔥",
@@ -324,7 +314,6 @@ describe("linter", () => {
   });
 
   it("text-default symbols (© ® ™ ↔ ↕) are not emoji; with U+FE0F they are", () => {
-    // Counterexample found by this suite: "© 2026" and "Postline™" were hard H1 export blocks.
     check(
       fc.property(platformArb, ascii, fc.constantFrom("©", "®", "™", "↔", "↕"), fc.nat(), (p, b, sym, i) => {
         expect(ids(lintPost({ platform: p, body: insertAt(b, i, sym) }))).not.toContain("H1");
@@ -334,7 +323,6 @@ describe("linter", () => {
   });
 
   it("clean lowercase ascii prose within limits has no hard issues", () => {
-    // Words drawn from a vocabulary with no bait, medical or emoji triggers; length kept under every hard max.
     const word = fc.constantFrom("ops", "team", "data", "the", "plan", "ships", "faster", "with", "fewer", "steps", "today");
     check(
       fc.property(platformArb, fc.array(word, { maxLength: 300 }), (p, ws) => {
@@ -344,7 +332,6 @@ describe("linter", () => {
   });
 });
 
-// ---------- 6. export review gate ----------
 describe("evaluatePostExportGate", () => {
   const status = fc.constantFrom("draft", "reviewed", "rendered", "exported", undefined);
   const reviewed = fc.constantFrom(true, false, "true", undefined);

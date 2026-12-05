@@ -1,4 +1,3 @@
-// Property tests for the content store and the performance ranking.
 import { promises as fsp } from "node:fs";
 import fs from "node:fs";
 import os from "node:os";
@@ -61,7 +60,6 @@ describe("resolveContentPath", () => {
           } catch {
             return;
           }
-          // The lexical result is inside; the real target must be too.
           let probe = out;
           while (!fs.existsSync(probe)) probe = path.dirname(probe);
           const real = path.join(fs.realpathSync(probe), path.relative(probe, out));
@@ -105,7 +103,6 @@ const entryArb: fc.Arbitrary<LogEntry> = fc.record({
   reach: nullableNum,
   followers: nullableNum,
 });
-// Documented lossy steps of the table format: newlines become spaces, cells are trimmed.
 const normaliseCell = (s: string) => s.replace(/\r?\n/g, " ").trim();
 
 describe("log table", () => {
@@ -116,7 +113,6 @@ describe("log table", () => {
         const back = parseLogMarkdown(md);
         expect(back).toEqual(entries.map((e) => ({ ...e, topic: normaliseCell(e.topic) })));
         for (const line of md.split("\n").filter((l) => l.startsWith("| 20"))) {
-          // every data row still has exactly the 11 columns
           expect(parseLogMarkdown(`| ${LOG_COLUMNS.join(" | ")} |\n${line}\n`)).toHaveLength(1);
         }
       }),

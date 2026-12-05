@@ -6,7 +6,6 @@ import { listSwitches } from "../../../lib/features/switches";
 import { rejectIfNotLocal } from "../../../lib/local-guard";
 import { withFileLock, writeFileAtomic } from "../../../lib/store/atomic";
 
-// Resolved per request so tests can point it at a temp folder.
 const featuresFile = () => path.resolve(process.cwd(), "config", "features.json");
 
 export async function GET(request: Request): Promise<Response> {

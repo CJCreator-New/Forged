@@ -18,7 +18,6 @@ export default function VoiceFlow() {
   const [samples, setSamples] = useState<string[]>(["", "", ""]);
   const { busy: busyKey, error, status, setError, setStatus, run } = useAction<"generate">();
   const busy = busyKey !== "";
-  // Locked until the profile load settles, so nothing typed early can race the load result.
   const locked = busy || loading;
 
   useMountLoad(async (cancelled) => {

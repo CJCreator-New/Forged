@@ -15,7 +15,6 @@ export type RenderResult =
 export interface RenderInput {
   date: string;
   deck: unknown;
-  // Optional path relative to content/, such as "assets/logo.png".
   logoPath?: string;
 }
 
@@ -119,7 +118,6 @@ function svgAspect(text: string): number {
   return 1;
 }
 
-// Read only. Returns null (silently) when the logo is off, missing, or fails validation.
 function loadLogo(deck: Deck, logoPath?: string): LogoRenderOptions | null {
   const cfg = logoFlag();
   if (!deck.logo_on || !cfg.enabled) return null;
@@ -168,7 +166,6 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
     }
 
     const logoOptions = { logo: loadLogo(deck, input.logoPath) };
-    // Build all HTML before launching so a template problem never leaves a browser open.
     const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, logoOptions));
     const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, logoOptions) : "";
 

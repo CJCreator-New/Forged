@@ -1,6 +1,3 @@
-// Client-side fetch helpers for the UI. Every function here resolves; none throws.
-// Routes answer errors as `{ error }` (some add `message` or `reasons`), which errorText reads.
-
 export type Json = Record<string, unknown>;
 export type ApiResult<T = Json> = { ok: boolean; status: number; data: T };
 
@@ -11,11 +8,9 @@ export interface ApiJsonInit {
   body?: unknown;
   keepalive?: boolean;
   signal?: AbortSignal;
-  /** Copies differ: "Could not reach the app." vs the default. */
   networkError?: string;
 }
 
-/** JSON in, JSON out. Never throws. FormData bodies are sent as-is, without a JSON header. Status 0 means no response. */
 export async function apiJson<T = Json>(url: string, init: ApiJsonInit = {}): Promise<ApiResult<T>> {
   const { method, body, keepalive, signal, networkError = NETWORK_ERROR } = init;
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
@@ -38,7 +33,6 @@ export async function apiJson<T = Json>(url: string, init: ApiJsonInit = {}): Pr
 
 export type ApiRawResult = { ok: boolean; status: number; res: Response | null; data: Json };
 
-/** Raw Response for downloads. On a non-ok answer, `data` holds the parsed JSON error body. Never throws. */
 export async function apiRaw(url: string, init: RequestInit & { networkError?: string } = {}): Promise<ApiRawResult> {
   const { networkError = NETWORK_ERROR, ...req } = init;
   let res: Response;
@@ -52,7 +46,6 @@ export async function apiRaw(url: string, init: RequestInit & { networkError?: s
   return { ok: false, status: res.status, res, data };
 }
 
-/** `data.error`, else `data.message` (opt-in), else fallback. With `reasons`, appends `data.reasons` joined by spaces. */
 export function errorText(data: unknown, fallback: string, opts: { useMessage?: boolean; reasons?: boolean } = {}): string {
   const d = data !== null && typeof data === "object" ? (data as Json) : {};
   let text = fallback;
@@ -65,7 +58,6 @@ export function errorText(data: unknown, fallback: string, opts: { useMessage?: 
   return text;
 }
 
-/** Saves a blob through a temporary link. revokeDelayMs: 0 revokes at once (default); the ZIP export uses 1000. */
 export function downloadBlob(blob: Blob, filename: string, opts: { revokeDelayMs?: number } = {}): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
@@ -79,7 +71,6 @@ export function downloadBlob(blob: Blob, filename: string, opts: { revokeDelayMs
   else URL.revokeObjectURL(url);
 }
 
-/** Today's date in the browser's time zone, as YYYY-MM-DD. */
 export function todayLocal(now: Date = new Date()): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;

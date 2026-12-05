@@ -1,5 +1,3 @@
-// Visual baseline for the UI refactor: every screen x key state x theme x width.
-// Baselines come from the dev container's Chromium, so this is a local refactor gate, not a CI check.
 import { expect, test, type Page } from "@playwright/test";
 import { mockApi, type ApiTable } from "../e2e/helpers";
 import {
@@ -19,8 +17,6 @@ const fail = (status: number, error: string) => async (route: import("@playwrigh
   await route.fulfill({ status, json: { error } });
 };
 
-// Hidden in every shot: the Next.js dev-tools badge (dev-only, position and state vary). Removed before each
-// shot below; this rule is a fallback if Next re-inserts it.
 type State = { name: string; path: string; table?: ApiTable; act?: (page: Page) => Promise<void> };
 
 const STATES: State[] = [
@@ -108,7 +104,6 @@ for (const state of STATES) {
         await page.waitForLoadState("networkidle");
         await page.evaluate(async () => {
           await document.fonts.ready;
-          // The dev-tools portal carries an inline style that beats injected CSS, so remove it.
           document.querySelectorAll("nextjs-portal").forEach((el) => el.remove());
         });
         await expect(page).toHaveScreenshot(`${state.name}-${theme}-${width}.png`, { fullPage: true });

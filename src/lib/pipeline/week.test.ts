@@ -33,7 +33,6 @@ function validBodyFor(platform: string): string {
   if (platform === "instagram") {
     return "Quick hook.\n\n" + "Clear caption detail for teams. ".repeat(7) + "\n\n#ops #workflow #teams";
   }
-  // facebook: 50-150 words
   return Array.from({ length: 65 }, (_, i) => `word${i}`).join(" ") + ".";
 }
 
@@ -209,7 +208,6 @@ describe("week pipeline", () => {
       if (task === "adapt" && prompt.user.includes("PLATFORM: linkedin")) {
         linkedinCalls++;
         if (linkedinCalls === 1) {
-          // Too short for medium linkedin (600-1300) -> triggers retry
           return {
             text: "Too short 42.",
             model: "openrouter/test-adapt",
@@ -218,7 +216,6 @@ describe("week pipeline", () => {
           };
         }
         if (linkedinCalls === 2) {
-          // Second attempt succeeds with number 42
           return {
             text: "Hook with 42.\n\n" + "Detailed insight with 42. ".repeat(30),
             model: "openrouter/test-adapt",
@@ -234,7 +231,6 @@ describe("week pipeline", () => {
       return baseImpl(task, prompt);
     });
 
-    // Humanise drops number 42 on the first call, passes on others
     vi.mocked(callJson).mockImplementationOnce(async () => ({
       rewrite: "Hook without the stat.\n\n" + "Detailed insight without the stat. ".repeat(26),
       changes: ["dropped number"],

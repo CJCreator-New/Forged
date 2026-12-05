@@ -22,7 +22,6 @@ import {
   updateWeekPost,
 } from "./weeks";
 
-// Isolated future ISO week so tests never touch real content.
 const WEEK = "2098-W36";
 const DATES = getWeekDates(WEEK);
 

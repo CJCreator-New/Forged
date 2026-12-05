@@ -1,4 +1,3 @@
-// Trend Mode orchestrator: P8 query -> Tavily search (<=5) -> optional Firecrawl enrichment.
 import { trendMode } from "../features/flags";
 import {
   MAX_TAVILY_RESULTS,

@@ -63,7 +63,6 @@ async function cleanup() {
       if (f.startsWith(`${DATE}-`)) await fs.rm(`${dir}/${f}`, { force: true });
     }
   } catch {
-    // ignore if dir does not exist
   }
 }
 
@@ -170,7 +169,6 @@ describe("trend_mode: true", () => {
     expect(trends.items.every((item) => !item.enriched)).toBe(true);
     expect(getSearchCallCounts()).toEqual({ tavily: 1, firecrawl: 0, total: 1 });
 
-    // Never log secret key
     const logged = logSpy.mock.calls.flat().join(" ");
     expect(logged).not.toContain(SECRET_TAVILY);
   });
@@ -232,7 +230,6 @@ describe("trend_mode: true", () => {
     expect(trends.items[1].enriched).toBe(false);
     expect(getSearchCallCounts()).toEqual({ tavily: 1, firecrawl: 1, total: 2 });
 
-    // Verify GET /api/settings exposes live counts without leaking keys
     const settingsRes = await getSettings(
       new Request("http://127.0.0.1:3000/api/settings", { headers: { host: "127.0.0.1:3000" } }),
     );
@@ -305,12 +302,10 @@ describe("trend_mode: true", () => {
     const fetchSpy = vi.fn();
     vi.stubGlobal("fetch", fetchSpy);
 
-    // Unset TAVILY_API_KEY -> 0 fetch calls
     expect(await searchTavily("ai trends")).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(getSearchCallCounts()).toEqual({ tavily: 0, firecrawl: 0, total: 0 });
 
-    // Non-HTTP URLs are filtered out
     process.env.TAVILY_API_KEY = SECRET_TAVILY;
     fetchSpy.mockResolvedValueOnce({
       ok: true,
@@ -326,7 +321,6 @@ describe("trend_mode: true", () => {
     expect(filtered).toHaveLength(1);
     expect(filtered[0].url).toBe("https://valid.example.com/post");
 
-    // HTTP 500 from Tavily & Firecrawl -> graceful empty/null, no secret logged
     process.env.FIRECRAWL_API_KEY = SECRET_FIRECRAWL;
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     fetchSpy.mockResolvedValue({ ok: false, status: 500 });

@@ -38,7 +38,6 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await closeBrowserPool();
-  // Only the throwaway test date folder is removed.
   fs.rmSync(dayDir(), { recursive: true, force: true });
 });
 
@@ -63,7 +62,6 @@ describe("renderDeck", () => {
     expect(alt.trim().split("\n")).toHaveLength(7);
     expect(alt.startsWith("Slide 1: ")).toBe(true);
 
-    // Second render reuses the pooled browser without calling launch again.
     await renderDeck({ date: DATE, deck: sampleDeck("instagram") });
     expect(launch).toHaveBeenCalledTimes(1);
     expect(page.close).toHaveBeenCalledTimes(2);

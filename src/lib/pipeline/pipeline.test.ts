@@ -28,7 +28,6 @@ import { draftDaily, generateAngles } from "./index";
 const mCallModel = vi.mocked(callModel);
 const mCallJson = vi.mocked(callJson);
 
-// A date no real data uses. The store tests use days 01 to 28, so day 31 never collides.
 const DATE = "2099-12-31";
 const TOPIC = "Pipeline test topic";
 const TASKS = () => [...mCallModel.mock.calls, ...mCallJson.mock.calls].map((c) => c[0] as string);

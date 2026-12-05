@@ -1,5 +1,3 @@
-// Next.js route files may export only HTTP handlers and segment config; anything else fails `next build`.
-// Put helpers in src/lib and import them. Seen in 2/18 ablation runs, missed by tsc and eslint.
 import { describe, expect, it } from "vitest";
 import { isTest, listSource, read, rel } from "./scan";
 

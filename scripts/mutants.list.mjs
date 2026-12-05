@@ -1,10 +1,8 @@
-// Each entry re-introduces one bug. `title` is a substring of the property that must fail.
 const STORE = "src/properties/store.property.test.ts";
 const LOGIC = "src/properties/logic.property.test.ts";
 const SEC = "src/properties/security.property.test.ts";
 
 export const MUTANTS = [
-  // Bugs fixed in git history
   {
     id: "419a502-unlocked-markdown-write", bug: "markdown writes were plain mkdir+writeFile, no lock", test: STORE, title: "regression 419a502",
     edits: [
@@ -36,7 +34,6 @@ export const MUTANTS = [
     id: "85444f6-fence-case", bug: "drift guard: fence regex must stay case-insensitive", test: LOGIC, title: "uppercase and mixed-case",
     edits: [{ file: "src/lib/pipeline/shared.ts", find: "([\\s\\S]*?)\\n?```$/i);", replace: "([\\s\\S]*?)\\n?```$/);" }],
   },
-  // Bugs the fuzzers found in this pass
   {
     id: "fuzz-symlink-escape", bug: "resolveContentPath followed symlinks out of content/", test: STORE, title: "symlink",
     edits: [{ file: "src/lib/store/paths.ts", find: "  assertNoSymlinkEscape(absolute, relativePath);\n", replace: "" }],

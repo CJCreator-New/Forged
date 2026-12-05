@@ -20,8 +20,8 @@ describe("week/helpers", () => {
 
   it("validates ISO weeks including week 53", () => {
     expect(isValidIsoWeek("2026-W48")).toBe(true);
-    expect(isValidIsoWeek("2026-W53")).toBe(true); // 2026 has 53 ISO weeks
-    expect(isValidIsoWeek("2025-W53")).toBe(false); // 2025 has 52 ISO weeks
+    expect(isValidIsoWeek("2026-W53")).toBe(true);
+    expect(isValidIsoWeek("2025-W53")).toBe(false);
     expect(isValidIsoWeek("2026-W00")).toBe(false);
     expect(isValidIsoWeek("2026-W54")).toBe(false);
     expect(isValidIsoWeek("bad")).toBe(false);

@@ -28,7 +28,6 @@ export type PostInput = {
   variantIndex?: number;
   selected?: boolean;
   created?: string;
-  // Pre-humanise text. Saved to raw/<platform>.md only when humanised is true.
   rawBody?: string;
 };
 
@@ -61,7 +60,6 @@ function buildDoc(input: PostInput, date: string, platform: Platform, selected: 
   };
 }
 
-// Saves the chosen body to content/daily/<date>/<platform>.md. Returns the relative path.
 export async function savePost(input: PostInput): Promise<string> {
   const date = assertDate(input.date);
   const platform = assertPlatform(input.platform);
@@ -76,7 +74,6 @@ export async function savePost(input: PostInput): Promise<string> {
   return rel;
 }
 
-// Saves one variant to content/daily/<date>/variants/<platform>-v<n>.md. Returns the relative path.
 export async function saveVariant(input: PostInput & { variantIndex: number }): Promise<string> {
   const date = assertDate(input.date);
   const platform = assertPlatform(input.platform);
@@ -96,7 +93,6 @@ export async function readPost(
   return { path: rel, ...doc };
 }
 
-// Relative paths of the selected posts saved for a day, in platform order.
 export async function listDailyPosts(date: string): Promise<string[]> {
   const dir = dailyDir(assertDate(date));
   let names: string[];

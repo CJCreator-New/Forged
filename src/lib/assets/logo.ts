@@ -1,5 +1,3 @@
-// Logo validation and placement maths. Pure functions: no file access, no network.
-
 export const LOGO_ASSET_PATHS = ["content/assets/logo.png", "content/assets/logo.svg"] as const;
 
 export const LOGO_MAX_BYTES = 2 * 1024 * 1024;

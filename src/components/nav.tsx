@@ -56,7 +56,6 @@ export default function Nav() {
     try {
       window.localStorage.setItem("postline-theme", next);
     } catch {
-      // Ignore storage errors in restricted contexts.
     }
   }
 
@@ -119,7 +118,6 @@ export default function Nav() {
         </nav>
       </div>
 
-      {/* Rail Footer: Theme Switch & Local Health */}
       <div className="hidden space-y-2.5 border-t border-border p-4 text-xs text-muted md:block">
         <RailRow label="Theme" className="gap-2 pb-1">
           <Button {...themeProps} variant="surface-32-xs-outline">

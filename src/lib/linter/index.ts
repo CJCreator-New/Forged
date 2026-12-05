@@ -27,16 +27,12 @@ export interface LintResult {
 const EMOJI_RE =
   /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{20E3}]|\p{Extended_Pictographic}\u{200D}|\u{200D}\p{Extended_Pictographic}/u;
 
-// Typographic symbols that Unicode lists as Extended_Pictographic but that render as text by default.
-// They count as emoji only with the emoji presentation selector (U+FE0F), e.g. "©\uFE0F".
 const TEXT_SYMBOLS_RE = /[\u00A9\u00AE\u2122\u2194\u2195](?!\uFE0F)/gu;
 
-/** True when the text contains an emoji, flag, skin tone, keycap, or emoji joiner sequence. */
 export function hasEmoji(text: string): boolean {
   return EMOJI_RE.test(text.replace(TEXT_SYMBOLS_RE, ""));
 }
 
-/** True when the text contains an em dash (U+2014). */
 export function hasEmDash(text: string): boolean {
   return text.includes("\u2014");
 }

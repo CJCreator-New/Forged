@@ -152,7 +152,7 @@ export default function WeekFlow() {
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not save pillar.md."));
     await loadWeek(week);
-    setStatus("Saved pillar.md."); // after the reload, which clears status
+    setStatus("Saved pillar.md.");
   }
 
   async function handleExportZip() {
@@ -243,7 +243,6 @@ export default function WeekFlow() {
 
   return (
     <div className="mt-6 flex flex-col gap-6">
-      {/* Top Bar: Week Selector & Primary Actions */}
       <Card as="section" aria-labelledby="week-select-heading" pad="p-4" append="shadow-sm">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <form onSubmit={handleWeekSubmit} className="flex flex-wrap items-end gap-2">
@@ -302,7 +301,6 @@ export default function WeekFlow() {
         {status}
       </Alert>
 
-      {/* Segmented Tab Bar */}
       <div className="flex items-center justify-between gap-4">
         <Card role="tablist" aria-label="Week planner sections" className="inline-flex flex-wrap gap-1" pad="p-1">
           {WEEK_TABS.map((tab, idx) => {
@@ -329,7 +327,6 @@ export default function WeekFlow() {
         </Card>
       </div>
 
-      {/* Tab 1: Campaign Brief Form */}
       {activeTab === "brief" && (
         <Card as="section" {...panel("brief")} pad="p-5">
           <h2 id="brief-heading" className="text-lg font-semibold text-foreground">
@@ -403,7 +400,6 @@ export default function WeekFlow() {
         </Card>
       )}
 
-      {/* Tab 2: Editable pillar.md */}
       {activeTab === "pillar" && (
         <Card as="section" {...panel("pillar")} pad="p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -444,7 +440,6 @@ export default function WeekFlow() {
         </Card>
       )}
 
-      {/* Tab 3: 7-day x 3-channel Grid */}
       {activeTab === "schedule" && (
         <section {...panel("schedule")} className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -496,7 +491,6 @@ export default function WeekFlow() {
         </section>
       )}
 
-      {/* Tab 4: Performance Loop Banner & Insights */}
       {activeTab === "performance" && (
         <div {...panel("performance")}>
           <PerfPanel postOptions={perfPostOptions} syncTrigger={perfSyncTrigger} />

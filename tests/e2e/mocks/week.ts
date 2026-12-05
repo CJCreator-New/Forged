@@ -1,10 +1,8 @@
-// Fixtures for the week planner click-through tests. Shapes mirror src/app/api/{week,perf,export}.
 import type { Route } from "@playwright/test";
 
 export const WEEK = "2026-W48";
 export const PREV_WEEK = "2026-W47";
 export const NEXT_WEEK = "2026-W49";
-/** Wednesday of WEEK, local time. Used with page.clock.setFixedTime. */
 export const FIXED_NOW = new Date("2026-11-25T10:00:00");
 export const DATES = ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"];
 export const CHANNELS = ["linkedin", "instagram", "facebook"] as const;
@@ -67,7 +65,6 @@ export function withPillar(week = WEEK): WeekStateFixture {
   };
 }
 
-/** Full week: 21 posts. `overrides` maps "date|channel" to extra frontmatter. */
 export function fullWeek(overrides: Record<string, Record<string, unknown>> = {}, tags: Record<string, string> = {}): WeekStateFixture {
   return {
     ...withPillar(),
@@ -88,7 +85,6 @@ export const RANKED = [
   { topic: "HR", format: "text", count: 3, avgReach: 640.4, reason: "Your last 3 HR text posts averaged 640 reach." },
 ];
 
-/** GET /api/week serves both the saved-week list (no query) and one week's state (?week=). */
 export function weekGet(states: Record<string, WeekStateFixture | (() => WeekStateFixture)>, weeks: string[] = [WEEK, PREV_WEEK]) {
   return async (route: Route) => {
     const url = new URL(route.request().url());
@@ -100,7 +96,6 @@ export function weekGet(states: Record<string, WeekStateFixture | (() => WeekSta
   };
 }
 
-/** Base table every week-page test needs: nav probes plus the page's own loads. */
 export function baseTable(state: WeekStateFixture | (() => WeekStateFixture), perf = perfState()) {
   return {
     "GET /api/voice": { exists: true },

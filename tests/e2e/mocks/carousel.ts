@@ -1,4 +1,3 @@
-// Response fixtures for the carousel studio, shaped like the real routes in src/app/api.
 export const DATE = "2026-11-24";
 
 export type FeatureOverrides = {
@@ -9,7 +8,6 @@ export type FeatureOverrides = {
   styling?: { corner: string; card: string; padding: string };
 };
 
-/** GET /api/features rows (listSwitches shape). */
 export function featureRows(o: FeatureOverrides = {}) {
   const current = {
     trend_mode: false,

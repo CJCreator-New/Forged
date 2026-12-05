@@ -1,4 +1,3 @@
-// Pure rules for changing config/features.json from settings or carousel screens. No file access here.
 import { LENGTH_TIERS, LOGO_CORNERS, LOGO_SIZES } from "../config";
 import { CARDS, CORNERS, PADDINGS, THEME_NAMES } from "../deck";
 

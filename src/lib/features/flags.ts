@@ -1,5 +1,3 @@
-// One exported function per feature switch. Each reads config/features.json dynamically on the server
-// so PATCH /api/features changes take effect immediately without restarting next dev.
 import { readFeaturesConfig } from "../config";
 import { type FeatureDefaults } from "./defaults";
 
