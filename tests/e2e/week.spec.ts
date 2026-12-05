@@ -288,12 +288,11 @@ test.describe("week planner: pillar", () => {
 
     await editor.fill("Edited pillar text.");
     await page.getByRole("button", { name: "Save pillar.md" }).click();
-    // Current behaviour: "Saved pillar.md." is set, then cleared by the reload that follows (loadWeek resets
-    // status), so no success message stays visible. Locked as-is; a refactor may fix it deliberately.
+    // The success message is set after the reload (which clears status), so it stays visible.
     await expect.poll(() => bodiesOf(calls, "PATCH /api/week").length).toBe(1);
     await expect.poll(() => calls.filter((c) => c.key === "GET /api/week").length).toBeGreaterThanOrEqual(3);
     await expect(page.getByRole("button", { name: "Save pillar.md" })).toBeEnabled();
-    await expect(page.getByRole("status").filter({ hasText: "Saved pillar.md." })).toHaveCount(0);
+    await expect(page.getByRole("status").filter({ hasText: "Saved pillar.md." })).toBeVisible();
     expect(bodiesOf(calls, "PATCH /api/week")).toEqual([{ week: WEEK, pillar: "Edited pillar text." }]);
     await expect(editor).toHaveValue("Edited pillar text.");
 
@@ -721,7 +720,7 @@ test.describe("week planner: performance panel", () => {
     await expect(page.getByRole("alert").filter({ hasText: "Log is locked." })).toBeVisible();
   });
 
-  test("log metrics for a selected post sends the strict payload (likes/comments/shares are UI-only)", async ({ page }) => {
+  test("log metrics for a selected post sends the strict payload", async ({ page }) => {
     let logged = 2;
     const table: ApiTable = {
       ...baseTable(fullWeek()),
@@ -741,16 +740,14 @@ test.describe("week planner: performance panel", () => {
     await postSelect.selectOption({ label: `${DATES[1]} · instagram (text)` });
     await expect(page.getByLabel("Topic (for angle ranking)")).toHaveCount(0); // manual fields hidden
     await page.getByLabel("Reach").fill("1200");
-    await page.getByLabel("Likes").fill("40");
-    await page.getByLabel("Comments").fill("5");
-    await page.getByLabel("Shares").fill("2");
     await page.getByLabel("Followers").fill("540");
     await page.getByRole("button", { name: "Save metrics" }).click();
 
     await expect(page.getByRole("status").filter({ hasText: "Metrics logged." })).toBeVisible();
     await expect(page.getByText("3 / 20 posts logged")).toBeVisible();
     await expect(page.getByLabel("Reach")).toHaveValue("");
-    await expect(page.getByLabel("Likes")).toHaveValue("");
+    // Likes/Comments/Shares were collected but never sent; the inputs are gone.
+    for (const dead of ["Likes", "Comments", "Shares"]) await expect(page.getByLabel(dead)).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
       { post_id: `${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
     ]);

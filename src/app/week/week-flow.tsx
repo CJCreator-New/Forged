@@ -151,8 +151,8 @@ export default function WeekFlow() {
     );
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not save pillar.md."));
-    setStatus("Saved pillar.md.");
     await loadWeek(week);
+    setStatus("Saved pillar.md."); // after the reload, which clears status
   }
 
   async function handleExportZip() {

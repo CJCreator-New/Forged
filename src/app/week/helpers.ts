@@ -44,9 +44,6 @@ interface PerfEntry {
   length?: string;
   edit_rating?: string | number | null;
   reach?: number;
-  likes?: number;
-  comments?: number;
-  shares?: number;
   followers?: number;
 }
 

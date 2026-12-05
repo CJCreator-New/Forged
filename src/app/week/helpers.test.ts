@@ -122,8 +122,5 @@ describe("week/helpers", () => {
       reach: 1200,
       followers: 540,
     });
-    expect("likes" in manual).toBe(false);
-    expect("comments" in manual).toBe(false);
-    expect("shares" in manual).toBe(false);
   });
 });

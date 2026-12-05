@@ -30,13 +30,10 @@ type PerfPanelProps = {
 
 const NET = "Could not reach /api/perf.";
 const WIDE = " sm:col-span-2 md:col-span-3";
-const EMPTY_METRICS = { reach: "", likes: "", comments: "", shares: "", followers: "" };
+const EMPTY_METRICS = { reach: "", followers: "" };
 type Metric = keyof typeof EMPTY_METRICS;
 const METRICS: Array<[Metric, string, string]> = [
   ["reach", "Reach", "e.g. 1200"],
-  ["likes", "Likes", "0"],
-  ["comments", "Comments", "0"],
-  ["shares", "Shares", "0"],
   ["followers", "Followers", "e.g. 540"],
 ];
 
