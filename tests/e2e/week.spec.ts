@@ -507,7 +507,7 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(c.getByText("reviewed", { exact: true })).toBeVisible();
     await expect(c.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
 
-    // Controlled checkbox: it only flips after the PATCH response, so click rather than check().
+    // Optimistic checkbox: it flips on click and the saved value takes over when the PATCH settles.
     await c.getByLabel("review_required").click();
     await expect(c.getByRole("status")).toHaveText("Review required.");
     await expect(c.getByLabel("review_required")).toBeChecked();
@@ -519,6 +519,81 @@ test.describe("week planner: schedule and post cards", () => {
       { week: WEEK, date: DATES[4], channel: "linkedin", review_required: true },
       { week: WEEK, date: DATES[4], channel: "linkedin", review_required: false },
     ]);
+  });
+
+  test("review_required flips at once while a slow PATCH is in flight", async ({ page }) => {
+    const hold = gate();
+    const table: ApiTable = {
+      ...baseTable(fullWeek()),
+      "PATCH /api/week": async (_r: Route, body: unknown) => {
+        await hold.p;
+        const b = body as { date: string; channel: (typeof CHANNELS)[number]; review_required: boolean };
+        return { ok: true, post: post(b.date, b.channel, { review_required: b.review_required }) };
+      },
+    };
+    const calls = await setup(page, table);
+    await tab(page, "Schedule (21)").click();
+    const c = card(page, DATES[2], "instagram");
+    const box = c.getByLabel("review_required");
+
+    await expect(box).not.toBeChecked();
+    await box.click();
+    await expect(box).toBeChecked(); // before the response
+    await expect(box).toBeDisabled();
+    await expect(c.getByRole("status")).toHaveCount(0);
+    hold.open();
+    await expect(c.getByRole("status")).toHaveText("Review required.");
+    await expect(box).toBeChecked();
+    await expect(box).toBeEnabled();
+    expect(bodiesOf(calls, "PATCH /api/week")).toEqual([{ week: WEEK, date: DATES[2], channel: "instagram", review_required: true }]);
+  });
+
+  test("a failed review_required PATCH rolls the checkbox back and shows the error", async ({ page }) => {
+    const hold = gate();
+    const table: ApiTable = {
+      ...baseTable(fullWeek({ [`${DATES[3]}|facebook`]: { review_required: true } })),
+      "PATCH /api/week": async (route: Route) => {
+        await hold.p;
+        await route.fulfill({ status: 409, json: { error: "Post changed on disk." } });
+      },
+    };
+    const calls = await setup(page, table);
+    await tab(page, "Schedule (21)").click();
+    const c = card(page, DATES[3], "facebook");
+    const box = c.getByLabel("review_required");
+
+    await expect(box).toBeChecked();
+    await box.click();
+    await expect(box).not.toBeChecked();
+    hold.open();
+    await expect(c.getByRole("alert")).toHaveText("Post changed on disk.");
+    await expect(box).toBeChecked();
+    await expect(box).toBeEnabled();
+    expect(bodiesOf(calls, "PATCH /api/week")).toEqual([{ week: WEEK, date: DATES[3], channel: "facebook", review_required: false }]);
+  });
+
+  test("Export is disabled with the hard fails as its description, and enabled on a clean card", async ({ page }) => {
+    const table: ApiTable = {
+      ...baseTable(
+        fullWeek({ [`${DATES[1]}|facebook`]: { lint: { hard: [{ id: "H2", message: "Em dash found." }, "H1: Emoji found."], soft: ["S1: AI-tell word"] } } }),
+      ),
+      "POST /api/export/post": { ok: true, markdown: "# exported post\n" },
+    };
+    const calls = await setup(page, table);
+    await tab(page, "Schedule (21)").click();
+
+    const bad = card(page, DATES[1], "facebook");
+    const badExport = bad.getByRole("button", { name: "Export" });
+    await expect(badExport).toBeDisabled();
+    await expect(badExport).toHaveAccessibleDescription("2 hard fails H2: Em dash found. H1: Emoji found.");
+    await expect(bad.getByRole("button", { name: "Regenerate" })).toBeEnabled();
+
+    const clean = card(page, DATES[1], "linkedin");
+    const cleanExport = clean.getByRole("button", { name: "Export" });
+    await expect(cleanExport).toBeEnabled();
+    await expect(cleanExport).not.toHaveAttribute("aria-describedby");
+    await expect(cleanExport).toHaveAccessibleDescription("");
+    expect(bodiesOf(calls, "POST /api/export/post")).toEqual([]);
   });
 
   test("post PATCH failure shows the card error", async ({ page }) => {

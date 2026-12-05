@@ -36,10 +36,10 @@ const errMsg = (data: Json) => errorText(data, "Something went wrong.");
 type Busy = "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick" | "export";
 type ResultCardProps = { r: DraftResult; date: string; usedTopic: string; picked: string; defaultLength: PostLength };
 
-function Bullets({ items, className }: { items: string[]; className: string }) {
+function Bullets({ items, className, id }: { items: string[]; className: string; id?: string }) {
   if (items.length === 0) return null;
   return (
-    <ul className={className}>
+    <ul id={id} className={className}>
       {items.map((t, i) => (
         <li key={i}>{t}</li>
       ))}
@@ -195,17 +195,24 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     });
   }
 
+  /** Optimistic: the boxes flip before the PATCH and roll back if it fails. */
   async function handleReviewRequiredChange(nextRequired: boolean) {
+    const prevRequired = reviewRequired;
+    const prevReviewed = reviewed;
     await run("pick", async () => {
       const nextReviewed = nextRequired ? reviewed : false;
       const status = nextRequired && nextReviewed ? "reviewed" : "draft";
+      setReviewRequired(nextRequired);
+      setReviewed(nextReviewed);
       const { ok, data } = await apiJson("/api/pick", {
         method: "PATCH",
         body: { date, platform: r.platform, review_required: nextRequired, status },
       });
-      if (!ok) return setCardError(errMsg(data));
-      setReviewRequired(nextRequired);
-      setReviewed(nextReviewed);
+      if (!ok) {
+        setReviewRequired(prevRequired);
+        setReviewed(prevReviewed);
+        return setCardError(errMsg(data));
+      }
       setExported(false);
       setExportPath(null);
       await runLint(currentBody, nextRequired);
@@ -214,8 +221,10 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   }
 
   async function handleReviewedChange(nextReviewed: boolean) {
-    if (!(await patchPick({ review_required: reviewRequired, status: nextReviewed ? "reviewed" : "draft" }))) return;
-    setReviewed(nextReviewed);
+    const prevReviewed = reviewed;
+    const body = { date, platform: r.platform, review_required: reviewRequired, status: nextReviewed ? "reviewed" : "draft" };
+    const saved = await act("pick", "/api/pick", body, { method: "PATCH", before: () => setReviewed(nextReviewed) });
+    if (!saved) return setReviewed(prevReviewed);
     setExported(false);
     setExportPath(null);
     setCardStatus(nextReviewed ? "Marked as reviewed." : "Marked as draft.");
@@ -239,6 +248,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   const diffLines = diff ? computeLineDiff(diff.before, diff.after) : [];
   const isBusy = busy !== "";
   const { hard, soft, passed } = lint;
+  const hardListId = `lint-hard-${r.platform}`;
 
   return (
     <Card as="li" pad="p-5">
@@ -270,7 +280,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
         <p className="mt-2 text-sm text-danger-text">This draft could not be made.</p>
       ) : (
         <>
-          <Bullets items={hard.map((i) => i.message)} className="mt-3 list-disc space-y-1 pl-5 text-sm text-danger-text" />
+          <Bullets id={hardListId} items={hard.map((i) => i.message)} className="mt-3 list-disc space-y-1 pl-5 text-sm text-danger-text" />
           <Bullets items={soft.map((i) => i.message)} className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted" />
           <p className="mt-2 text-xs text-muted">Saved as content/{r.path}</p>
         </>
@@ -348,7 +358,13 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                 {showDiff ? "Hide diff" : "Show before/after diff"}
               </Button>
             )}
-            <Button type="button" variant="primary-36" onClick={handleExportPost} disabled={isBusy || !date}>
+            <Button
+              type="button"
+              variant="primary-36"
+              onClick={handleExportPost}
+              disabled={isBusy || !date || hard.length > 0}
+              aria-describedby={hard.length > 0 ? hardListId : undefined}
+            >
               {busy === "export" ? "Exporting..." : "Export Post"}
             </Button>
           </div>

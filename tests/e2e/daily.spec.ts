@@ -517,7 +517,7 @@ test.describe("daily: result card actions", () => {
     await toDrafts(page);
     const li = card(page, "LinkedIn");
     await expect(li.getByRole("checkbox", { name: "Mark as reviewed" })).toHaveCount(0);
-    // Controlled checkboxes flip only after the PATCH resolves, so click and then assert.
+    // Optimistic checkboxes: they flip on click and roll back only if the PATCH fails.
     await li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" }).click();
     await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toBeVisible();
     await expect(li.getByText("Needs review", { exact: true })).toBeVisible();
@@ -538,17 +538,103 @@ test.describe("daily: result card actions", () => {
     expect(bodies(calls, "POST /api/lint").map((b) => (b as { reviewRequired: boolean }).reviewRequired)).toEqual([true, false]);
   });
 
-  test("review change errors are shown and the box stays unchecked", async ({ page }) => {
-    await open(page, drafted({ "PATCH /api/pick": fail(400, { error: "Bad status." }) }));
+  test("review required flips at once while a slow PATCH is in flight", async ({ page }) => {
+    const g = gate({ ok: true });
+    const calls = await open(page, drafted({ "PATCH /api/pick": g.handler, "POST /api/lint": { hard: [], soft: [] } }));
     await toDrafts(page);
     const li = card(page, "LinkedIn");
     const box = li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" });
     await box.click();
-    await expect(li.getByRole("alert")).toHaveText("Bad status.");
-    await expect(box).not.toBeChecked();
+    await expect(box).toBeChecked(); // before the response
+    await expect(box).toBeDisabled();
+    await expect(li.getByText("Needs review", { exact: true })).toBeVisible();
+    await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toHaveCount(0);
+    g.release();
+    await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toBeVisible();
+    await expect(box).toBeChecked();
+    await expect(box).toBeEnabled();
+    expect(bodies(calls, "PATCH /api/pick")).toEqual([{ date: DATE, platform: "linkedin", review_required: true, status: "draft" }]);
   });
 
-  test("export blocked by hard failures shows every reason", async ({ page }) => {
+  test("review change errors roll the box back and show the error", async ({ page }) => {
+    const g = gate({ error: "Bad status." }, 400);
+    const calls = await open(page, drafted({ "PATCH /api/pick": g.handler }));
+    await toDrafts(page);
+    const li = card(page, "LinkedIn");
+    const box = li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" });
+    await box.click();
+    await expect(box).toBeChecked();
+    g.release();
+    await expect(li.getByRole("alert")).toHaveText("Bad status.");
+    await expect(box).not.toBeChecked();
+    await expect(li.getByText("Needs review", { exact: true })).toHaveCount(0);
+    await expect(li.getByRole("checkbox", { name: "Mark as reviewed" })).toHaveCount(0);
+    expect(bodies(calls, "PATCH /api/pick")).toEqual([{ date: DATE, platform: "linkedin", review_required: true, status: "draft" }]);
+  });
+
+  test("mark as reviewed flips at once and rolls back when the PATCH fails", async ({ page }) => {
+    let release!: () => void;
+    let n = 0;
+    const calls = await open(
+      page,
+      drafted({
+        "PATCH /api/pick": async (route: Route) => {
+          n += 1;
+          if (n === 1) return route.fulfill({ json: { ok: true } });
+          await new Promise<void>((r) => (release = r));
+          await route.fulfill({ status: 409, json: { error: "Draft changed on disk." } });
+        },
+        "POST /api/lint": { hard: [], soft: [] },
+      }),
+    );
+    await toDrafts(page);
+    const li = card(page, "LinkedIn");
+    await li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" }).click();
+    await expect(li.getByRole("status").filter({ hasText: "Marked as requiring review." })).toBeVisible();
+    const reviewedBox = li.getByRole("checkbox", { name: "Mark as reviewed" });
+    await reviewedBox.click();
+    await expect(reviewedBox).toBeChecked(); // before the response
+    await expect(li.getByText("Reviewed", { exact: true })).toBeVisible();
+    await expect.poll(() => n).toBe(2);
+    release();
+    await expect(li.getByRole("alert")).toHaveText("Draft changed on disk.");
+    await expect(reviewedBox).not.toBeChecked();
+    await expect(li.getByText("Needs review", { exact: true })).toBeVisible();
+    expect(bodies(calls, "PATCH /api/pick")).toEqual([
+      { date: DATE, platform: "linkedin", review_required: true, status: "draft" },
+      { date: DATE, platform: "linkedin", review_required: true, status: "reviewed" },
+    ]);
+  });
+
+  test("Export Post is disabled with the hard fails as its description, and enabled on a clean card", async ({ page }) => {
+    const calls = await open(page, drafted({ "POST /api/export/post": { path: `exports/${DATE}-x.md` } }));
+    await toDrafts(page);
+    const ig = card(page, "Instagram");
+    const igExport = ig.getByRole("button", { name: "Export Post" });
+    await expect(igExport).toBeDisabled();
+    await expect(igExport).toHaveAccessibleDescription("Contains an emoji.");
+    await expect(ig.getByRole("button", { name: "Re-lint" })).toBeEnabled();
+
+    const li = card(page, "LinkedIn");
+    const liExport = li.getByRole("button", { name: "Export Post" });
+    await expect(liExport).toBeEnabled();
+    await expect(liExport).not.toHaveAttribute("aria-describedby");
+    await expect(liExport).toHaveAccessibleDescription("");
+    expect(bodies(calls, "POST /api/export/post")).toEqual([]);
+  });
+
+  test("Export Post re-enables once a re-lint clears the hard fails", async ({ page }) => {
+    await open(page, drafted({ "POST /api/lint": { hard: [], soft: [], passed: true } }));
+    await toDrafts(page);
+    const ig = card(page, "Instagram");
+    await expect(ig.getByRole("button", { name: "Export Post" })).toBeDisabled();
+    await ig.getByRole("button", { name: "Re-lint" }).click();
+    await expect(ig.getByRole("status").filter({ hasText: "Lint updated." })).toBeVisible();
+    await expect(ig.getByRole("button", { name: "Export Post" })).toBeEnabled();
+    await expect(ig.getByText("Contains an emoji.")).toHaveCount(0);
+  });
+
+  test("export blocked on the server shows every reason", async ({ page }) => {
     const calls = await open(
       page,
       drafted({
@@ -561,11 +647,12 @@ test.describe("daily: result card actions", () => {
       }),
     );
     await toDrafts(page);
-    const ig = card(page, "Instagram");
-    await ig.getByRole("button", { name: "Export Post" }).click();
-    await expect(ig.getByRole("alert")).toHaveText("Fix hard lint failures first. Tick review first.");
-    await expect(ig.getByText("Exported", { exact: true })).toHaveCount(0);
-    expect(bodies(calls, "POST /api/export/post")).toEqual([{ date: DATE, channel: "instagram" }]);
+    // Only lint hard fails shown on the card disable the button; the server's reasons still show on click.
+    const li = card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Export Post" }).click();
+    await expect(li.getByRole("alert")).toHaveText("Fix hard lint failures first. Tick review first.");
+    await expect(li.getByText("Exported", { exact: true })).toHaveCount(0);
+    expect(bodies(calls, "POST /api/export/post")).toEqual([{ date: DATE, channel: "linkedin" }]);
   });
 
   test("export error without reasons falls back to the error text", async ({ page }) => {

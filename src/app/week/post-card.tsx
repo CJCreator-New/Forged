@@ -46,6 +46,8 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   const [expanded, setExpanded] = useState(false);
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
+  // Optimistic review_required value while its PATCH is in flight; null means "show the saved value".
+  const [pendingReview, setPendingReview] = useState<boolean | null>(null);
   const { busy, error, status: note, setError, setStatus: setNote, run } = useAction<"patch" | "regen" | "export">();
 
   if (!post) {
@@ -69,20 +71,38 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   const isLong = body.length > 220;
   const previewText = expanded || !isLong ? body : `${body.slice(0, 220)}...`;
   const locked = busy !== "";
+  const reviewChecked = pendingReview ?? cur.data.review_required === true;
+  const lintId = `lint-hard-${date}-${channel}`;
 
   const send = (key: "patch" | "regen" | "export", url: string, method: "POST" | "PATCH", extra: Record<string, unknown>) =>
     run(key, () => apiJson(url, { method, body: { week, date, channel, ...extra }, networkError: NET }));
 
-  async function patchPost(patch: Record<string, unknown>, successMsg: string) {
+  /** Resolves "saved" when the server returned the updated post, "ok" on success without one, false otherwise. */
+  async function patchPost(patch: Record<string, unknown>, successMsg: string): Promise<"saved" | "ok" | false> {
     const r = await send("patch", "/api/week", "PATCH", patch);
-    if (!r) return;
-    if (!r.ok) return setError(errorText(r.data, "Could not update post."));
+    if (!r) return false;
+    if (!r.ok) {
+      setError(errorText(r.data, "Could not update post."));
+      return false;
+    }
     const updated = r.data.post as { path?: string; data?: Record<string, unknown>; body?: string } | undefined;
+    let saved = false;
     if (updated && updated.data && typeof updated.body === "string") {
       onPostUpdated(date, channel, { platform: channel, path: updated.path ?? cur.path, data: updated.data, body: updated.body });
+      saved = true;
     }
     if ("edit_rating" in patch) onRatingSaved?.();
     setNote(successMsg);
+    return saved ? "saved" : "ok";
+  }
+
+  /** Flips the box at once; the saved value takes over when the PATCH settles, so a failure rolls it back. */
+  async function handleReviewRequired(next: boolean) {
+    if (locked) return;
+    setPendingReview(next);
+    const result = await patchPost({ review_required: next }, next ? "Review required." : "Review optional.");
+    if (result === "ok") onPostUpdated(date, channel, { ...cur, data: { ...cur.data, review_required: next } });
+    setPendingReview(null);
   }
 
   async function handleRegenerate() {
@@ -137,7 +157,7 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
                 Passed{softWarnings.length > 0 ? ` (${softWarnings.length} warning${plural(softWarnings.length)})` : ""}
               </span>
             ) : (
-              <span className="font-medium text-danger-text">
+              <span id={`${lintId}-summary`} className="font-medium text-danger-text">
                 {hardFails.length} hard fail{plural(hardFails.length)}
               </span>
             )}
@@ -145,7 +165,7 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
           {([[hardFails, "text-danger-text"], [softWarnings, "text-warning-text"]] as const).map(
             ([items, ink]) =>
               items.length > 0 && (
-                <ul key={ink} className={`list-disc pl-4 ${ink}`}>
+                <ul key={ink} id={items === hardFails ? `${lintId}-list` : undefined} className={`list-disc pl-4 ${ink}`}>
                   {items.map((msg) => (
                     <li key={msg}>{msg}</li>
                   ))}
@@ -161,9 +181,9 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
             look="compact"
             box="boxed-focus"
             spanText
-            checked={cur.data.review_required === true}
+            checked={reviewChecked}
             disabled={locked}
-            onChange={(e) => void patchPost({ review_required: e.target.checked }, e.target.checked ? "Review required." : "Review optional.")}
+            onChange={(e) => void handleReviewRequired(e.target.checked)}
           >
             review_required
           </Checkbox>
@@ -216,7 +236,14 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
           <Button type="button" variant="secondary-34-xs-muted" disabled={locked} onClick={() => setShowFeedback((v) => !v)} title="Add regeneration feedback">
             {showFeedback ? "Hide note" : "+ Note"}
           </Button>
-          <Button type="button" variant="primary-34-xs" className="ml-auto" disabled={locked} onClick={() => void handleExport()}>
+          <Button
+            type="button"
+            variant="primary-34-xs"
+            className="ml-auto"
+            disabled={locked || hardFails.length > 0}
+            aria-describedby={hardFails.length > 0 ? `${lintId}-summary ${lintId}-list` : undefined}
+            onClick={() => void handleExport()}
+          >
             {busy === "export" ? "Exporting..." : "Export"}
           </Button>
         </div>
