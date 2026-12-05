@@ -10,7 +10,9 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
-    "browser:install": "playwright install chromium"
+    "browser:install": "playwright install chromium",
+    "fuzz": "FC_RUNS=10000 vitest run src/properties --testTimeout=300000",
+    "mutants": "node scripts/mutants.mjs"
   },
   "dependencies": {
     "archiver": "^8.0.0",
@@ -29,6 +31,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "fast-check": "^4.11.0",
     "playwright": "^1.65.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",

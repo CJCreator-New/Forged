@@ -130,7 +130,7 @@ function formatNullableNumber(value: number | null): string {
   return value === null || !Number.isFinite(value) ? "" : String(value);
 }
 
-function formatLogMarkdown(entries: readonly LogEntry[]): string {
+export function formatLogMarkdown(entries: readonly LogEntry[]): string {
   const header = `| ${LOG_COLUMNS.join(" | ")} |`;
   const separator = `| ${LOG_COLUMNS.map(() => "---").join(" | ")} |`;
   const rows = entries.map((e) => {

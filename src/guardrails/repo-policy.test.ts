@@ -10,7 +10,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"))
 const APPROVED_DEPS = ["archiver", "gray-matter", "lucide-static", "next", "react", "react-dom", "zod"];
 const APPROVED_DEV_DEPS = [
   "@tailwindcss/turbopack", "@types/archiver", "@types/node", "@types/react", "@types/react-dom",
-  "eslint", "eslint-config-next", "playwright", "tailwindcss", "typescript", "vitest",
+  "eslint", "eslint-config-next", "fast-check", "playwright", "tailwindcss", "typescript", "vitest",
 ];
 
 describe("repo policy", () => {

@@ -1,8 +1,11 @@
 // Local-only guard for /api routes. The dev server binds to 127.0.0.1, this is a second lock.
-const LOCAL_HOST = /^(127\.0\.0\.1|localhost)(:\d{1,5})?$/i;
+const PORT = "(?::(?:6553[0-5]|655[0-2]\\d|65[0-4]\\d{2}|6[0-4]\\d{3}|[1-5]\\d{4}|[1-9]\\d{0,3}))?";
+const OCTET = "(?:25[0-5]|2[0-4]\\d|1\\d{2}|[1-9]?\\d)";
+const LOCAL_HOST = new RegExp(`^(?:127\\.0\\.0\\.1|localhost)${PORT}$`, "i");
 // Next.js sets x-forwarded-for to the socket address on every request, so the header
 // is allowed only when it holds a loopback address. A remote caller would show a LAN or internet address.
-const LOOPBACK_ADDR = /^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|::ffff:127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/;
+const LOOPBACK_V4 = `127\\.${OCTET}\\.${OCTET}\\.${OCTET}`;
+const LOOPBACK_ADDR = new RegExp(`^(?:${LOOPBACK_V4}|::1|::ffff:${LOOPBACK_V4})$`, "i");
 
 function fromLoopbackOnly(value: string | null): boolean {
   if (value === null) return true;

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 
 // All user data lives under content/. Nothing outside it is read or written by the store.
@@ -17,5 +18,31 @@ export function resolveContentPath(relativePath: string): string {
   if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
     throw new Error(`Path is outside content/: ${relativePath}`);
   }
+  assertNoSymlinkEscape(absolute, relativePath);
   return absolute;
+}
+
+// A symlink inside content/ must not lead outside it. Checks the deepest part of the path that exists.
+function assertNoSymlinkEscape(absolute: string, relativePath: string): void {
+  if (!fs.existsSync(CONTENT_ROOT)) return;
+  const exists = (p: string) => {
+    try {
+      fs.lstatSync(p); // lstat, so a dangling symlink still counts as present
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  let probe = absolute;
+  while (!exists(probe)) probe = path.dirname(probe);
+  let real: string;
+  try {
+    real = fs.realpathSync(probe);
+  } catch {
+    throw new Error(`Path is outside content/: ${relativePath}`); // dangling symlink: target unknown
+  }
+  const rel = path.relative(fs.realpathSync(CONTENT_ROOT), real);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`Path is outside content/: ${relativePath}`);
+  }
 }
