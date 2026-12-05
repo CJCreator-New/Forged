@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, DefaultCurrent, Field, focusRingOffset, RadioCards, Select, StatusText, TextInput } from "@/components/ui";
 import type { FeaturesConfig } from "@/lib/config/schemas";
 import { apiJson, errorText, NETWORK_ERROR } from "@/lib/client/api";
@@ -108,12 +108,19 @@ const logoText = (l: FeatureState["logo"]) =>
   `${onOff(l.enabled)}, ${l.corner}, ${l.size}, opacity ${l.opacity}, all_slides ${onOff(l.all_slides)}`;
 const perfText = (p: FeatureState["performance_loop"]) => `${onOff(p.enabled)}, min_posts ${p.min_posts}, min_group ${p.min_group}`;
 
-/** Fieldset card with the legend and the "Default · Current" note on one row. */
+/**
+ * Fieldset card with the title and the "Default · Current" note on one row.
+ * A <legend> only names its fieldset as the first child, and wrapping it for the flex row breaks that,
+ * so the title is a plain span and the fieldset (role group) is named with aria-labelledby.
+ */
 function FeatureCard({ legend, def, current, children }: { legend: string; def: ReactNode; current: ReactNode; children: ReactNode }) {
+  const titleId = useId();
   return (
-    <Card as="fieldset" pad="p-4">
+    <Card as="fieldset" pad="p-4" aria-labelledby={titleId}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <legend className="px-1 text-sm font-medium text-foreground">{legend}</legend>
+        <span id={titleId} className="px-1 text-sm font-medium text-foreground">
+          {legend}
+        </span>
         <DefaultCurrent def={def} current={current} />
       </div>
       {children}
@@ -300,8 +307,10 @@ export default function SettingsFlow() {
                 ["Card", "card", CARDS],
                 ["Padding", "padding", PADDINGS],
               ] as const).map(([title, key, ids]) => (
-                <div key={key} className="rounded-lg border border-border bg-background p-3">
-                  <p className="text-xs font-medium uppercase tracking-wider text-muted">{title}</p>
+                <div key={key} role="radiogroup" aria-labelledby={`styling-${key}-title`} className="rounded-lg border border-border bg-background p-3">
+                  <p id={`styling-${key}-title`} className="text-xs font-medium uppercase tracking-wider text-muted">
+                    {title}
+                  </p>
                   <RadioCards<string>
                     name={`styling-${key}`}
                     value={form.styling[key]}

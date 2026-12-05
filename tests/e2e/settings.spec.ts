@@ -32,9 +32,17 @@ async function openSettings(page: Page, opts: { current?: Features; extra?: ApiT
 
 // Scoped to <main>: Next's route announcer is also role=alert.
 const alert = (page: Page) => page.getByRole("main").getByRole("alert");
-// Fieldset legends are wrapped in a div, so the radio groups have no accessible name today; select by input name.
-const radio = (page: Page, name: string, value: string | number) =>
-  page.locator(`input[type="radio"][name="${name}"][value="${value}"]`);
+/** Radio groups: each feature fieldset is a named group; the styling sub-groups are named radiogroups. */
+const GROUPS: ["group" | "radiogroup", string, number][] = [
+  ["group", "Theme (theme)", 3],
+  ["radiogroup", "Corner", 3],
+  ["radiogroup", "Card", 3],
+  ["radiogroup", "Padding", 3],
+  ["group", "Variants per post (variants)", 3],
+  ["group", "Default length tier (length)", 3],
+];
+const radioIn = (page: Page, role: "group" | "radiogroup", group: string, option: string) =>
+  page.getByRole(role, { name: group, exact: true }).getByRole("radio", { name: option, exact: true });
 /** Innermost element that holds a switch's checkbox and its Default/Current readout. */
 const switchCard = (page: Page, label: string) =>
   page.locator("div").filter({ has: page.getByRole("checkbox", { name: label, exact: true }) }).filter({ hasText: "Current:" }).last();
@@ -100,6 +108,18 @@ test.describe("settings: load", () => {
     await expect(alert(page)).toHaveText("Could not reach the app. Is it still running?");
   });
 
+  test("each radio group is reachable by role and accessible name", async ({ page }) => {
+    await openSettings(page);
+    for (const [role, name, count] of GROUPS) {
+      const group = page.getByRole(role, { name, exact: true });
+      await expect(group).toHaveCount(1);
+      await expect(group.getByRole("radio")).toHaveCount(count);
+    }
+    // Non-radio fieldsets are named too.
+    await expect(page.getByRole("group", { name: "Logo overlay (logo)" })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Performance loop (performance_loop)" })).toBeVisible();
+  });
+
   test("default and current values are shown for each switch", async ({ page }) => {
     await openSettings(page, { current: { ...DEFAULTS, humanise: false } });
     await expect(switchCard(page, "Humanise")).toContainText("Default: On · Current: Off");
@@ -135,12 +155,12 @@ test.describe("settings: switches send the full feature state", () => {
 
   test("theme, styling, variants and length radios", async ({ page }) => {
     const { calls } = await openSettings(page);
-    await page.getByRole("radio", { name: "Warm paper" }).check();
-    await page.getByRole("radio", { name: "Very rounded" }).check();
-    await page.getByRole("radio", { name: "Shadow" }).check();
-    await radio(page, "styling-padding", "large").check();
-    await page.getByRole("radio", { name: "1 (Off)" }).check();
-    await page.getByRole("radio", { name: "Long" }).check();
+    await radioIn(page, "group", "Theme (theme)", "Warm paper").check();
+    await radioIn(page, "radiogroup", "Corner", "Very rounded").check();
+    await radioIn(page, "radiogroup", "Card", "Shadow").check();
+    await radioIn(page, "radiogroup", "Padding", "Large").check();
+    await radioIn(page, "group", "Variants per post (variants)", "1 (Off)").check();
+    await radioIn(page, "group", "Default length tier (length)", "Long").check();
     await save(page);
     await saved(page);
     expect(patches(calls)[0].body).toEqual(
@@ -157,7 +177,7 @@ test.describe("settings: switches send the full feature state", () => {
   for (const v of [1, 2, 3] as const) {
     test(`variants ${v} is sent as a number`, async ({ page }) => {
       const { calls } = await openSettings(page, { current: { ...DEFAULTS, variants: v === 2 ? 3 : 2 } });
-      await radio(page, "variants", v).check();
+      await radioIn(page, "group", "Variants per post (variants)", v === 1 ? "1 (Off)" : String(v)).check();
       await save(page);
       await saved(page);
       expect((patches(calls)[0].body as Features).variants).toBe(v);
@@ -168,8 +188,8 @@ test.describe("settings: switches send the full feature state", () => {
     const { calls } = await openSettings(page);
     await page.getByRole("checkbox", { name: "Logo enabled" }).check();
     await page.getByRole("checkbox", { name: "Show on all slides" }).check();
-    await page.getByLabel("Corner", { exact: true }).selectOption("bottom-left");
-    await page.getByLabel("Size", { exact: true }).selectOption("large");
+    await page.getByRole("combobox", { name: "Corner", exact: true }).selectOption("bottom-left");
+    await page.getByRole("combobox", { name: "Size", exact: true }).selectOption("large");
     await page.getByLabel(/Opacity/).fill("0.75");
     await expect(page.getByLabel(/Opacity/)).toHaveValue("0.75");
     await expect(page.getByText("0.75", { exact: true })).toBeVisible();
