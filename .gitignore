@@ -26,3 +26,6 @@ content/log.md
 npm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
+
+# vitest reporter output
+.vitest/
