@@ -18,6 +18,8 @@ export default function VoiceFlow() {
   const [samples, setSamples] = useState<string[]>(["", "", ""]);
   const { busy: busyKey, error, status, setError, setStatus, run } = useAction<"generate">();
   const busy = busyKey !== "";
+  // Locked until the profile load settles, so nothing typed early can race the load result.
+  const locked = busy || loading;
 
   useMountLoad(async (cancelled) => {
     const { ok, data } = await apiJson<{ exists?: boolean; content?: unknown }>("/api/voice");
@@ -35,7 +37,7 @@ export default function VoiceFlow() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (locked) return;
     if (!isValidCount) {
       setStatus("");
       setError("Please fill in 3 to 5 non-empty writing samples (or remove empty boxes).");
@@ -91,7 +93,7 @@ export default function VoiceFlow() {
             <div key={idx} className="flex flex-col gap-1.5">
               <Field id={`voice-sample-${idx}`} label={`Sample ${idx + 1}`} look="inline" wrap="flex items-center justify-between gap-2">
                 {samples.length > MIN_SAMPLES && (
-                  <Button type="button" variant="link" onClick={() => setSamples((p) => (p.length > MIN_SAMPLES ? p.filter((_, i) => i !== idx) : p))} disabled={busy}>
+                  <Button type="button" variant="link" onClick={() => setSamples((p) => (p.length > MIN_SAMPLES ? p.filter((_, i) => i !== idx) : p))} disabled={locked}>
                     Remove
                   </Button>
                 )}
@@ -102,7 +104,7 @@ export default function VoiceFlow() {
                 value={sample}
                 onChange={(e) => setSamples((p) => p.map((s, i) => (i === idx ? e.target.value : s)))}
                 rows={4}
-                disabled={busy}
+                disabled={locked}
                 placeholder="Paste a real post or paragraph written in your voice..."
               />
             </div>
@@ -110,11 +112,11 @@ export default function VoiceFlow() {
 
           <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
             {samples.length < MAX_SAMPLES && (
-              <Button type="button" variant="secondary" onClick={() => setSamples((p) => (p.length < MAX_SAMPLES ? [...p, ""] : p))} disabled={busy}>
+              <Button type="button" variant="secondary" onClick={() => setSamples((p) => (p.length < MAX_SAMPLES ? [...p, ""] : p))} disabled={locked}>
                 Add sample ({samples.length} of {MAX_SAMPLES})
               </Button>
             )}
-            <Button type="submit" variant="primary" disabled={busy || !isValidCount}>
+            <Button type="submit" variant="primary" disabled={locked || !isValidCount}>
               {busy ? "Generating voice.md..." : "Regenerate voice.md"}
             </Button>
           </div>

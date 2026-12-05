@@ -11,12 +11,10 @@ const fail = (status: number, json: unknown) => async (route: Route) => {
   await route.fulfill({ status, json });
 };
 
-async function open(page: Page, table: ApiTable = {}, waitForLoad = true) {
+// The sample boxes stay disabled until the profile load settles, and fill() waits for them to enable.
+async function open(page: Page, table: ApiTable = {}) {
   const calls = await mockApi(page, baseTable(table));
   await page.goto("/voice");
-  // The profile request runs in an effect, so "Loading" disappearing proves React has hydrated.
-  // Typing before hydration would be lost.
-  if (waitForLoad) await expect(main(page).getByText("Loading content/voice.md...")).toHaveCount(0);
   return calls;
 }
 
@@ -37,11 +35,36 @@ test.describe("voice", () => {
         await opened;
         await route.fulfill({ json: { exists: true, content: VOICE_PROFILE } });
       },
-    }, false);
+    });
     await expect(main(page).getByText("Loading content/voice.md...")).toBeVisible();
     release();
     await expect(main(page).getByText("Loading content/voice.md...")).toHaveCount(0);
     await expect(main(page).getByText("Clear, direct, curious.")).toBeVisible();
+  });
+
+  test("sample controls are disabled until the profile loads, then keep typed text", async ({ page }) => {
+    let release!: () => void;
+    const opened = new Promise<void>((r) => (release = r));
+    await open(page, {
+      "GET /api/voice": async (route: Route) => {
+        await opened;
+        await route.fulfill({ json: { exists: true, content: VOICE_PROFILE } });
+      },
+    });
+    const m = main(page);
+    await expect(m.getByText("Loading content/voice.md...")).toBeVisible();
+    for (const n of [1, 2, 3]) await expect(sample(page, n)).toBeDisabled();
+    await expect(m.getByRole("button", { name: "Add sample (3 of 5)" })).toBeDisabled();
+    await expect(submit(page)).toBeDisabled();
+
+    release();
+    await expect(m.getByText("Clear, direct, curious.")).toBeVisible();
+    for (const n of [1, 2, 3]) await expect(sample(page, n)).toBeEnabled();
+    await expect(m.getByRole("button", { name: "Add sample (3 of 5)" })).toBeEnabled();
+
+    for (const n of [1, 2, 3]) await sample(page, n).fill(`Typed ${n}`);
+    await expect(submit(page)).toBeEnabled();
+    for (const n of [1, 2, 3]) await expect(sample(page, n)).toHaveValue(`Typed ${n}`);
   });
 
   test("no profile yet shows the neutral-voice warning", async ({ page }) => {
