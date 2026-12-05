@@ -1,12 +1,13 @@
 // UI code calls the API through src/lib/client/api (apiJson / apiRaw), never raw fetch.
-// The allowlist is the files that still use fetch before the Phase 3 refactor. It can only shrink:
-// an entry that no longer uses fetch fails until it is removed.
+// Every screen was moved off fetch, so nothing is allowlisted; keep it that way.
 import { describe, expect, it } from "vitest";
 import { isTest, listSource, read, rel } from "./scan";
 
 const FETCH = /\bfetch\(/;
-const ALLOWLIST = new Set([
-]);
+const ALLOWLIST = new Set<string>([]);
+// A body read that throws inside useAction's run() is swallowed, so the click silently does nothing.
+// Twice in the screen refactor: catch every .blob()/.json() read on a raw Response.
+const UNCAUGHT_BODY_READ = /\.res\.(?:blob|json|text)\(\)(?!\.catch\()/;
 
 const uiFiles = listSource().filter((f) => {
   const r = rel(f);
@@ -18,6 +19,10 @@ describe("client fetch", () => {
     if (FETCH.test(read(file))) {
       expect(ALLOWLIST, `${name}: Use apiJson/apiRaw from src/lib/client/api`).toContain(name);
     }
+  });
+  it.each(uiFiles.map((f) => [rel(f), f]))("%s catches raw body reads", (name, file) => {
+    const hit = read(file).match(UNCAUGHT_BODY_READ);
+    expect(hit?.[0], `${name}: add .catch(() => null) and show an error`).toBeUndefined();
   });
   it("allowlist has no stale entries", () => {
     const byName = new Map(uiFiles.map((f) => [rel(f), read(f)]));

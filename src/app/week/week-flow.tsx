@@ -159,10 +159,13 @@ export default function WeekFlow() {
     if (busy) return;
     const r = await run("zip", async () => {
       const res = await apiRaw(`/api/export/${encodeURIComponent(week)}`, { networkError: SHORT_NET });
-      if (res.ok && res.res) downloadBlob(await res.res.blob(), `${week}.zip`);
+      const blob = res.ok && res.res ? await res.res.blob().catch(() => null) : null;
+      if (res.ok && !blob) return null;
+      if (blob) downloadBlob(blob, `${week}.zip`);
       return res;
     });
-    if (!r) return setError(SHORT_NET);
+    if (r === null) return setError(SHORT_NET);
+    if (!r) return;
     if (!r.ok) return setError(reasonsOrError(r.data, "Could not export week ZIP."));
     setStatus(`Downloaded ${week}.zip.`);
   }

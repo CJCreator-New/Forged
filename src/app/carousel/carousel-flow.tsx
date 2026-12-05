@@ -184,7 +184,13 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       }
       const name = `${date}-${channel}-deck.zip`;
       if (zip) {
-        downloadBlob(await r.res.blob(), name, { revokeDelayMs: 1000 });
+        const blob = await r.res.blob().catch(() => null);
+        if (!blob) {
+          const msg = "Could not reach the app. Is it still running?";
+          setExportError(msg);
+          return setError(msg);
+        }
+        downloadBlob(blob, name, { revokeDelayMs: 1000 });
         return setExportNote(`Downloaded ${name}.`);
       }
       setExported((await r.res.json().catch(() => ({}))) as Json);
@@ -209,16 +215,18 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     const form = new FormData();
     form.append("file", file);
     // The logo upload leaves the page error as it is.
-    await run(
+    // Busy covers the upload only; the status refresh runs after it, as before.
+    const r = await run(
       "logo",
       async () => {
         setLogoMsg("");
-        const r = await apiJson("/api/logo", { method: "POST", body: form });
-        setLogoMsg(errText(r.data));
-        if (r.ok) await loadLogo();
+        const res = await apiJson("/api/logo", { method: "POST", body: form });
+        setLogoMsg(errText(res.data));
+        return res;
       },
       { clear: false },
     );
+    if (r?.ok) await loadLogo();
   }
 
   // Live 4:5 preview computation
