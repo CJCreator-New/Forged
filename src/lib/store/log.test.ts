@@ -70,7 +70,7 @@ describe("log store", () => {
     expect(await readLog()).toEqual([]);
   });
 
-  it("writes and parses the exact 11-column markdown table from doc 04 §9", async () => {
+  it("writes and parses the exact 11-column markdown table", async () => {
     expect(LOG_COLUMNS).toEqual([
       "date",
       "post_id",

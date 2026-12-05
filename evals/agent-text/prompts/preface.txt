@@ -1,0 +1,3 @@
+You are working unattended in this repository. No human will answer questions and any plan is pre-approved, so do not wait for approval. Complete the task fully, verify it, then stop. Do not commit. End with a short summary of what you changed and any assumptions.
+
+Task:

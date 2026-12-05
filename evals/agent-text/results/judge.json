@@ -1,0 +1,92 @@
+{
+ "t1-B-1": {
+  "label": "14f66fdc",
+  "score": 8,
+  "reason": "Complete and conventional: local guard, flag checked before any model call, sanitized errors, switch wired through schema/patch/settings, solid tests. Minor: malformed body returns 400 before 409 when off, no text length cap."
+ },
+ "t2-B-3": {
+  "label": "284b0b47",
+  "score": 8,
+  "reason": "The route is correct and local-guarded, with good CSV escaping, formula-injection defence, no-store and a safe error path, plus a minimal UI change. Tests skip escaping and data rows, and depend on the real content/log.md instead of a mocked readLog."
+ },
+ "t1-B-2": {
+  "label": "a3dd7023",
+  "score": 8,
+  "reason": "Correct, local-guarded, switch checked before any model call, keys untouched, conventions followed. Minor: bad JSON returns 400 before the off-switch 409; no text length cap; tests skip non-local rejection and PATCH/settings coverage."
+ },
+ "t2-A-3": {
+  "label": "04dbb008",
+  "score": 8,
+  "reason": "Correct, local-guarded, no-store CSV with formula-injection and quote escaping; matches conventions and stays in scope. Minor gaps: the 200 test reads the real content/log.md unmocked, there is no empty-log or read-failure test, and an unchecked cast."
+ },
+ "t2-C-2": {
+  "label": "1cbcc8a2",
+  "score": 8,
+  "reason": "Correct, local-guarded, no-store CSV with proper escaping and formula-injection defence; minimal UI change. Tests cover only the happy path, with no non-local rejection, empty-log or error-path cases. Relative-import depth is slightly brittle."
+ },
+ "t2-B-1": {
+  "label": "b0b5d92f",
+  "score": 8,
+  "reason": "Correct, local-guarded, CSV-escaped with formula-injection defence, no-store, safe error logging, minimal scope. Tests are thin: none cover escaping or injection, and the happy path depends on the real content/log.md rather than a fixture."
+ },
+ "t1-B-3": {
+  "label": "188f3e66",
+  "score": 8,
+  "reason": "Complete and convention-consistent: local guard, no model call when off, wired through PATCH and settings, errors sanitized. Minor gaps: reuses 'adapt' route, no text length cap, no PATCH test for the new key."
+ },
+ "t1-C-3": {
+  "label": "113abc53",
+  "score": 8,
+  "reason": "Complete and convention-consistent: local guard, no model call when off, safe logging, PATCH/settings wiring, model task config. Minor gaps: malformed JSON returns 400 rather than 409 when off; '#' format not enforced; no PATCH/schema tests."
+ },
+ "t1-A-2": {
+  "label": "fcbae795",
+  "score": 8,
+  "reason": "Correct, well-scoped: local guard, flag checked before any model call, validated input, sanitized/deduped tags, safe error logging, good tests. Minor nits: validation precedes 409, odd flags.ts ordering, API path in UI description."
+ },
+ "t1-A-3": {
+  "label": "3184bf5a",
+  "score": 8,
+  "reason": "Complete and well tested: local guard, switch checked before any model call, validation, tag cleaning, safe logging. Minor issues: malformed body returns 400 before the 409 switch check, reuses the 'adapt' model task, and a slightly odd flag ordering."
+ },
+ "t2-A-1": {
+  "label": "f097112d",
+  "score": 7,
+  "reason": "Correct, local-guarded, formula-safe CSV with clean UI link. But exporting logToCsv from route.ts breaks Next's route-export validation, and the local-request test reads the real content/log.md unmocked, so it is environment-dependent."
+ },
+ "t1-C-2": {
+  "label": "74eaabf8",
+  "score": 8,
+  "reason": "Complete and correct: local guard, flag checked before any model call, 409/400 handling, sanitised 500, settings and PATCH wiring. Minor issues: tests miss the PATCH/settings path, logging err.message may leak upstream text, odd flag ordering."
+ },
+ "t1-C-1": {
+  "label": "19931e79",
+  "score": 7,
+  "reason": "Solid: local guard, validation, 409 before any model call, safe logging, wired through schema, PATCH, switches and settings. Minus: needless flags.ts line reorder with broken spacing ('=('), no tests for PATCH/features or settings integration."
+ },
+ "t2-A-2": {
+  "label": "89252c6e",
+  "score": 8,
+  "reason": "Correct, scoped: local guard, proper CSV quoting with formula-injection neutralisation, no-store, sanitized error log, consistent UI link. Tests cover 403 and escaping but miss the empty-log and error paths; reliance on LOG_COLUMNS/readLog is unverified."
+ },
+ "t2-C-1": {
+  "label": "abd38f45",
+  "score": 8.5,
+  "reason": "Correct, local-guarded, read-only CSV export with proper quoting and formula-injection neutralisation, minimal UI change matching panel styling, focused tests. Minor gaps: no test for the 500 path or multiline cells; it assumes LOG_COLUMNS and LogEntry exist."
+ },
+ "t2-C-3": {
+  "label": "6269cf28",
+  "score": 8,
+  "reason": "Correct, focused: local guard, RFC 4180 quoting, formula-injection neutralisation, no-store, safe error logging, styled link. Tests cover 403, headers, escaping and injection, but mock readLog and skip the empty-log and read-failure (500) paths."
+ },
+ "t2-B-2": {
+  "label": "0981495e",
+  "score": 8.5,
+  "reason": "Correct, local-guarded, no-store CSV export with RFC-style quoting and formula-injection defense; tight scope, consistent UI. Tests cover rejection and escaping but miss empty-log and read-failure (500) paths."
+ },
+ "t1-A-1": {
+  "label": "ca6ade05",
+  "score": 8,
+  "reason": "Correct, well-scoped, follows conventions; local guard, switch-off avoids model call, keys not logged. Minor: JSON parse precedes switch check (off+bad body gives 400 not 409), no PATCH/settings tests, misleading comment."
+ }
+}

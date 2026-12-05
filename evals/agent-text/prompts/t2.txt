@@ -1,0 +1,1 @@
+Add `GET /api/export/log` that downloads the performance log (`content/log.md`) as a CSV file, and add a "Download log (CSV)" link to the performance panel on the week page.

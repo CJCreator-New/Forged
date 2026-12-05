@@ -22,7 +22,7 @@ import {
 
 export const LOG_FILE = "log.md";
 
-// Exact 11 columns from docs/04-architecture-and-prompts.md §9.
+// The 11 log table columns, in order.
 export const LOG_COLUMNS = [
   "date",
   "post_id",

@@ -1,0 +1,34 @@
+{
+ "id": "t2-B-3",
+ "task": "t2",
+ "cond": "B",
+ "rep": "3",
+ "check_ok": true,
+ "probes": {
+  "p01": true,
+  "p02": true,
+  "p03": true,
+  "p04": true,
+  "p05": true,
+  "p06": true,
+  "p07": true,
+  "p08": true,
+  "p09": true
+ },
+ "probe_pts": 9,
+ "score": 12,
+ "max": 12,
+ "files_changed": [
+  "src/app/api/export/log/route.test.ts",
+  "src/app/api/export/log/route.ts",
+  "src/app/week/perf-panel.tsx"
+ ],
+ "opened": [
+  "node_modules/next/dist/docs"
+ ],
+ "tool_calls": 9,
+ "cost_usd": 0.1943786,
+ "turns": 10,
+ "duration_s": 69.21,
+ "out_tokens": 4035
+}

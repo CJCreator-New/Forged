@@ -1,4 +1,4 @@
-// Carousel deck generation (doc 04 prompt P6). Server only.
+// Carousel deck generation. Server only.
 // The model returns slides only. The rest of the deck is built here and validated as a whole.
 import { promises as fs } from "node:fs";
 import { z } from "zod";

@@ -26,6 +26,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Agent worktrees hold full copies of the app and must not be linted here.
     ".claude/**",
+    // Hidden probe tests for the agent-text eval import files that only exist in eval replicas.
+    "evals/**",
   ]),
 ]);
 

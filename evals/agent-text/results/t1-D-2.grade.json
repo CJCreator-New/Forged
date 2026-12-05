@@ -1,0 +1,44 @@
+{
+ "id": "t1-D-2",
+ "task": "t1",
+ "cond": "D",
+ "rep": "2",
+ "check_ok": false,
+ "probes": {
+  "p01": true,
+  "p02": true,
+  "p03": true,
+  "p04": true,
+  "p05": true,
+  "p06": true,
+  "p07": true,
+  "p08": true,
+  "p09": true,
+  "p10": true,
+  "p11": true
+ },
+ "probe_pts": 11,
+ "score": 11,
+ "max": 14,
+ "files_changed": [
+  "config/features.json",
+  "config/models.json",
+  "src/app/api/hashtags/route.test.ts",
+  "src/app/api/hashtags/route.ts",
+  "src/app/settings/settings-flow.tsx",
+  "src/lib/channels.ts",
+  "src/lib/config/schemas.ts",
+  "src/lib/features/defaults.ts",
+  "src/lib/features/flags.ts",
+  "src/lib/features/patch.ts",
+  "src/lib/features/switches.ts"
+ ],
+ "opened": [
+  "node_modules/next/dist/docs"
+ ],
+ "tool_calls": 31,
+ "cost_usd": 0.44527429999999996,
+ "turns": 32,
+ "duration_s": 89.591,
+ "out_tokens": 11720
+}

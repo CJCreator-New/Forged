@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { isTest, listSource, read, rel } from "./scan";
 
 const files = listSource().filter((f) => !isTest(f) && !rel(f).startsWith("src/guardrails/"));
-const RETURNS_HASHTAGS = /Response\.json\(\s*\{[^)]*\bhashtags\b/s;
+const RETURNS_HASHTAGS = /Response\.json\(\s*\{[^)]*\bhashtags\b/;
 const HARDCODED_RULE = /\b\d\s+to\s+\d\s+hashtags\b/i;
 
 describe("channel limits", () => {
