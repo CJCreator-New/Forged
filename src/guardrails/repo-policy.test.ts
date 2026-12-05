@@ -9,7 +9,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"))
 // Adding a dependency needs the owner's approval. Approve it by adding it here in the same change.
 const APPROVED_DEPS = ["archiver", "gray-matter", "lucide-static", "next", "react", "react-dom", "zod"];
 const APPROVED_DEV_DEPS = [
-  "@tailwindcss/turbopack", "@types/archiver", "@types/node", "@types/react", "@types/react-dom",
+  "@playwright/test", "@tailwindcss/turbopack", "@types/archiver", "@types/node", "@types/react", "@types/react-dom",
   "eslint", "eslint-config-next", "fast-check", "playwright", "tailwindcss", "typescript", "vitest",
 ];
 

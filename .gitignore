@@ -29,3 +29,7 @@ next-env.d.ts
 
 # vitest reporter output
 .vitest/
+
+# playwright
+test-results/
+playwright-report/
