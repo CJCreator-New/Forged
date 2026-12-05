@@ -38,7 +38,7 @@ import {
   parseLogMarkdown,
   readLog,
   resetLog,
-  syncLogFromContent,
+  mergedLog,
   upsertLogEntry,
 } from "./log";
 import { CONTENT_ROOT, resolveContentPath } from "./paths";
@@ -158,7 +158,7 @@ describe("log store", () => {
       followers: 12,
     });
 
-    const synced = await syncLogFromContent();
+    const synced = await mergedLog();
     const dailyRow = synced.find((e) => e.post_id === `${DAILY_DATE}-linkedin`);
     const weekRow = synced.find((e) => e.post_id === `${WEEK_DATE}-instagram`);
 
@@ -205,7 +205,6 @@ describe("log store", () => {
       humanised: false,
     });
 
-    await syncLogFromContent();
     await upsertLogEntry({
       post_id: `${DAILY_DATE}-linkedin`,
       minutes: 10,

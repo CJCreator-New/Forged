@@ -66,4 +66,8 @@ export const MUTANTS = [
     id: "fuzz-copyright-emoji", bug: "'© 2026' or 'Postline™' was a hard emoji failure", test: LOGIC, title: "text-default symbols",
     edits: [{ file: "src/lib/linter/index.ts", find: 'EMOJI_RE.test(text.replace(TEXT_SYMBOLS_RE, ""))', replace: "EMOJI_RE.test(text)" }],
   },
+  {
+    id: "perf-get-writes-log", bug: "GET /api/perf?sync=true rewrote content/log.md on every Performance tab open", test: "src/app/api/perf/route.test.ts", title: "GET never writes content/log.md",
+    edits: [{ file: "src/lib/store/log.ts", find: "  return Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n}\n\nfunction validateNonNegativeNullable", replace: "  const merged = Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n  await writeLog(merged);\n  return merged;\n}\n\nfunction validateNonNegativeNullable" }],
+  },
 ];

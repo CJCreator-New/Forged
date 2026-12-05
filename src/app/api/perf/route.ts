@@ -4,9 +4,9 @@ import { rejectIfNotLocal } from "../../../lib/local-guard";
 import { rankAngles } from "../../../lib/perf";
 import { PLATFORMS } from "../../../lib/store/daily";
 import {
+  mergedLog,
   readLog,
   resetLog,
-  syncLogFromContent,
   upsertLogEntry,
 } from "../../../lib/store/log";
 import { EDIT_RATINGS } from "../../../lib/store/weeks";
@@ -38,7 +38,7 @@ export async function GET(request: Request): Promise<Response> {
   const shouldSync = url.searchParams.get("sync") === "true";
 
   const cfg = performanceLoop();
-  const entries = shouldSync ? await syncLogFromContent() : await readLog();
+  const entries = shouldSync ? await mergedLog() : await readLog();
 
   if (!cfg.enabled) {
     const loggedCount = entries.filter(

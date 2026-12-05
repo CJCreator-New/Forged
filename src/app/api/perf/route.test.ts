@@ -271,4 +271,30 @@ describe("/api/perf", () => {
     expect(json.loggedCount).toBe(0);
     expect(json.active).toBe(false);
   });
+
+  it("GET never writes content/log.md, with or without sync", async () => {
+    await savePost({
+      date: DAILY_DATE,
+      platform: "linkedin",
+      topic: "AI",
+      angle: "Angle 1",
+      model: "test/model",
+      body: "Daily post",
+      length: "short",
+      humanised: false,
+    });
+    const logPath = resolveContentPath(LOG_FILE);
+    await fs.rm(logPath, { force: true });
+
+    await GET(localReq("GET", undefined, "?sync=true"));
+    await GET(localReq("GET"));
+    expect(existsSync(logPath)).toBe(false);
+
+    await upsertLogEntry({ post_id: `${DAILY_DATE}-linkedin`, reach: 10 });
+    const before = await fs.readFile(logPath, "utf8");
+    const { mtimeMs } = await fs.stat(logPath);
+    await GET(localReq("GET", undefined, "?sync=true"));
+    expect(await fs.readFile(logPath, "utf8")).toBe(before);
+    expect((await fs.stat(logPath)).mtimeMs).toBe(mtimeMs);
+  });
 });

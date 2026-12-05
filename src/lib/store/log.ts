@@ -322,10 +322,11 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
 }
 
 /**
- * Syncs post metadata from content/daily/ and content/weeks/ into content/log.md,
- * preserving any existing performance metrics (minutes, edit_rating, reach, followers).
+ * Read-only view of content/log.md merged with post metadata from content/daily/ and
+ * content/weeks/, keeping any existing performance metrics. Never writes: rows reach
+ * log.md only through upsertLogEntry.
  */
-export async function syncLogFromContent(): Promise<LogEntry[]> {
+export async function mergedLog(): Promise<LogEntry[]> {
   const [existing, posts] = await Promise.all([readLog(), collectPostMetadata()]);
   const byId = new Map<string, LogEntry>();
   for (const entry of existing) {
@@ -362,11 +363,9 @@ export async function syncLogFromContent(): Promise<LogEntry[]> {
     }
   }
 
-  const merged = Array.from(byId.values()).sort((a, b) =>
+  return Array.from(byId.values()).sort((a, b) =>
     a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
   );
-  await writeLog(merged);
-  return merged;
 }
 
 function validateNonNegativeNullable(name: string, value: number | null | undefined): void {
