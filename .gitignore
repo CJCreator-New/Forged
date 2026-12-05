@@ -33,3 +33,6 @@ next-env.d.ts
 # playwright
 test-results/
 playwright-report/
+
+# visual baselines are tied to this machine's Chromium build + fonts; regenerate with npm run visual:update
+tests/visual/*-snapshots/
