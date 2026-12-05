@@ -6,16 +6,6 @@ import { isTest, listSource, read, rel } from "./scan";
 
 const FETCH = /\bfetch\(/;
 const ALLOWLIST = new Set([
-  "src/app/carousel/carousel-flow.tsx",
-  "src/app/daily/daily-flow.tsx",
-  "src/app/daily/result-card.tsx",
-  "src/app/page.tsx",
-  "src/app/settings/settings-flow.tsx",
-  "src/app/voice/voice-flow.tsx",
-  "src/app/week/perf-panel.tsx",
-  "src/app/week/post-card.tsx",
-  "src/app/week/week-flow.tsx",
-  "src/components/nav.tsx",
 ]);
 
 const uiFiles = listSource().filter((f) => {

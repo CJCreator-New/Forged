@@ -1,177 +1,36 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Alert, Button, Card, Checkbox, DefaultCurrent, Field, focusRingOffset, RadioCards, Select, StatusText, TextInput } from "@/components/ui";
+import type { FeaturesConfig } from "@/lib/config/schemas";
+import { apiJson, errorText, NETWORK_ERROR } from "@/lib/client/api";
+import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { CARDS, CORNERS, PADDINGS } from "@/lib/deck/styling";
+import { THEME_NAMES, THEMES } from "@/lib/deck/themes";
+import { FEATURE_DEFAULTS } from "@/lib/features/defaults";
 
-type ThemeId = "clean-light" | "dark-tech" | "warm-paper";
-type Corner = "square" | "rounded" | "very-rounded";
-type CardStyle = "flat" | "outlined" | "shadow";
-type PaddingSize = "small" | "medium" | "large";
-type LogoCorner = "top-left" | "top-right" | "bottom-left" | "bottom-right";
-type LogoSize = "small" | "medium" | "large";
-type VariantsCount = 1 | 2 | 3;
-type LengthTier = "short" | "medium" | "long";
+type FeatureState = FeaturesConfig;
+type Rec = Record<string, unknown>;
+type SwitchRow = { key: string; defaultValue: unknown; currentValue: unknown };
+type ModelRoute = { primary: string; fallback: string[] };
+type BoolKey = "trend_mode" | "humanise" | "carousel_render" | "icons" | "linter_soft_warnings";
 
-interface StylingState {
-  corner: Corner;
-  card: CardStyle;
-  padding: PaddingSize;
-}
+const D: FeatureState = FEATURE_DEFAULTS;
+const KEY_FIELDS = ["openrouter", "anthropic", "openai", "tavily", "firecrawl"] as const;
+const LOGO_CORNERS = ["top-left", "top-right", "bottom-left", "bottom-right"] as const;
+const SIZES = PADDINGS; // small / medium / large
+const LENGTHS = ["short", "medium", "long"] as const;
+const TASK_ORDER = ["ideas", "pillar", "adapt", "slides", "humanise", "variants"];
 
-interface LogoState {
-  enabled: boolean;
-  corner: LogoCorner;
-  size: LogoSize;
-  opacity: number;
-  all_slides: boolean;
-}
-
-interface PerformanceLoopState {
-  enabled: boolean;
-  min_posts: number;
-  min_group: number;
-}
-
-interface FeatureState {
-  trend_mode: boolean;
-  humanise: boolean;
-  carousel_render: boolean;
-  icons: boolean;
-  linter_soft_warnings: boolean;
-  theme: ThemeId;
-  styling: StylingState;
-  logo: LogoState;
-  variants: VariantsCount;
-  length: LengthTier;
-  performance_loop: PerformanceLoopState;
-}
-
-interface SwitchRow {
-  key: string;
-  defaultValue: unknown;
-  currentValue: unknown;
-}
-
-interface SettingsKeys {
-  openrouter: boolean;
-  anthropic: boolean;
-  openai: boolean;
-  tavily: boolean;
-  firecrawl: boolean;
-}
-
-interface ModelRoute {
-  primary: string;
-  fallback: string[];
-}
-
-interface SearchCalls {
-  tavily: number;
-  firecrawl: number;
-  total: number;
-}
-
-interface SettingsData {
-  keys: SettingsKeys;
-  models: Record<string, ModelRoute>;
-  searchCalls: SearchCalls;
-}
-
-const DEFAULT_FEATURES: FeatureState = {
-  trend_mode: false,
-  humanise: true,
-  carousel_render: false,
-  icons: false,
-  linter_soft_warnings: true,
-  theme: "clean-light",
-  styling: { corner: "rounded", card: "flat", padding: "medium" },
-  logo: { enabled: false, corner: "top-right", size: "small", opacity: 1, all_slides: false },
-  variants: 2,
-  length: "medium",
-  performance_loop: { enabled: true, min_posts: 20, min_group: 3 },
-};
-
-const BOOLEAN_SWITCHES: {
-  key: "trend_mode" | "humanise" | "carousel_render" | "icons" | "linter_soft_warnings";
-  label: string;
-  description: string;
-}[] = [
-  {
-    key: "trend_mode",
-    label: "Trend mode",
-    description: "Search live web sources via Tavily/Firecrawl before generating daily ideas.",
-  },
-  {
-    key: "humanise",
-    label: "Humanise",
-    description: "Run the rewrite pass to strip stiff phrasing while preserving numbers.",
-  },
-  {
-    key: "carousel_render",
-    label: "Carousel rendering",
-    description: "Allow generating slide decks and rendering PNG/PDF assets in Chromium.",
-  },
-  {
-    key: "icons",
-    label: "Icons",
-    description: "Include Lucide icons inside rendered carousel slides.",
-  },
-  {
-    key: "linter_soft_warnings",
-    label: "Linter soft warnings",
-    description: "Show non-blocking style warnings (AI tells, hook length, hashtags, unsourced numbers).",
-  },
+const BOOLEAN_SWITCHES: { key: BoolKey; label: string; description: string }[] = [
+  { key: "trend_mode", label: "Trend mode", description: "Search live web sources via Tavily/Firecrawl before generating daily ideas." },
+  { key: "humanise", label: "Humanise", description: "Run the rewrite pass to strip stiff phrasing while preserving numbers." },
+  { key: "carousel_render", label: "Carousel rendering", description: "Allow generating slide decks and rendering PNG/PDF assets in Chromium." },
+  { key: "icons", label: "Icons", description: "Include Lucide icons inside rendered carousel slides." },
+  { key: "linter_soft_warnings", label: "Linter soft warnings", description: "Show non-blocking style warnings (AI tells, hook length, hashtags, unsourced numbers)." },
 ];
 
-const THEMES: { id: ThemeId; label: string; swatch: [string, string, string] }[] = [
-  { id: "clean-light", label: "Clean light", swatch: ["#ffffff", "#111111", "#2563eb"] },
-  { id: "dark-tech", label: "Dark tech", swatch: ["#0b1220", "#f5f7fa", "#4fd1c5"] },
-  { id: "warm-paper", label: "Warm paper", swatch: ["#f7f1e3", "#2b2118", "#c2410c"] },
-];
-
-const CORNERS: { id: Corner; label: string }[] = [
-  { id: "square", label: "Square" },
-  { id: "rounded", label: "Rounded" },
-  { id: "very-rounded", label: "Very rounded" },
-];
-
-const CARDS: { id: CardStyle; label: string }[] = [
-  { id: "flat", label: "Flat" },
-  { id: "outlined", label: "Outlined" },
-  { id: "shadow", label: "Shadow" },
-];
-
-const PADDINGS: { id: PaddingSize; label: string }[] = [
-  { id: "small", label: "Small" },
-  { id: "medium", label: "Medium" },
-  { id: "large", label: "Large" },
-];
-
-const LOGO_CORNERS: { id: LogoCorner; label: string }[] = [
-  { id: "top-left", label: "Top left" },
-  { id: "top-right", label: "Top right" },
-  { id: "bottom-left", label: "Bottom left" },
-  { id: "bottom-right", label: "Bottom right" },
-];
-
-const LOGO_SIZES: { id: LogoSize; label: string }[] = [
-  { id: "small", label: "Small" },
-  { id: "medium", label: "Medium" },
-  { id: "large", label: "Large" },
-];
-
-const VARIANTS_OPTIONS: { value: VariantsCount; label: string }[] = [
-  { value: 1, label: "1 (Off)" },
-  { value: 2, label: "2" },
-  { value: 3, label: "3" },
-];
-
-const LENGTH_OPTIONS: { value: LengthTier; label: string }[] = [
-  { value: "short", label: "Short" },
-  { value: "medium", label: "Medium" },
-  { value: "long", label: "Long" },
-];
-
-const KEY_LABELS: { field: keyof SettingsKeys; envName: string; purpose: string }[] = [
+const KEY_LABELS: { field: (typeof KEY_FIELDS)[number]; envName: string; purpose: string }[] = [
   { field: "openrouter", envName: "OPENROUTER_API_KEY", purpose: "Primary & fallback LLM gateway" },
   { field: "anthropic", envName: "ANTHROPIC_API_KEY", purpose: "Optional Anthropic adapter" },
   { field: "openai", envName: "OPENAI_API_KEY", purpose: "Optional OpenAI adapter" },
@@ -179,280 +38,185 @@ const KEY_LABELS: { field: keyof SettingsKeys; envName: string; purpose: string 
   { field: "firecrawl", envName: "FIRECRAWL_API_KEY", purpose: "Optional Trend Mode page scraping" },
 ];
 
-const TASK_ORDER = ["ideas", "pillar", "adapt", "slides", "humanise", "variants"];
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function asTheme(v: unknown, fallback: ThemeId): ThemeId {
-  return v === "clean-light" || v === "dark-tech" || v === "warm-paper" ? v : fallback;
-}
-
-function asCorner(v: unknown, fallback: Corner): Corner {
-  return v === "square" || v === "rounded" || v === "very-rounded" ? v : fallback;
-}
-
-function asCard(v: unknown, fallback: CardStyle): CardStyle {
-  return v === "flat" || v === "outlined" || v === "shadow" ? v : fallback;
-}
-
-function asPadding(v: unknown, fallback: PaddingSize): PaddingSize {
-  return v === "small" || v === "medium" || v === "large" ? v : fallback;
-}
-
-function asLogoCorner(v: unknown, fallback: LogoCorner): LogoCorner {
-  return v === "top-left" || v === "top-right" || v === "bottom-left" || v === "bottom-right" ? v : fallback;
-}
-
-function asLogoSize(v: unknown, fallback: LogoSize): LogoSize {
-  return v === "small" || v === "medium" || v === "large" ? v : fallback;
-}
-
-function asVariants(v: unknown, fallback: VariantsCount): VariantsCount {
-  return v === 1 || v === 2 || v === 3 ? v : fallback;
-}
-
-function asLength(v: unknown, fallback: LengthTier): LengthTier {
-  return v === "short" || v === "medium" || v === "long" ? v : fallback;
-}
-
-function asPositiveInt(v: unknown, fallback: number): number {
-  return typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : fallback;
-}
-
-function asOpacity(v: unknown, fallback: number): number {
-  return typeof v === "number" && Number.isFinite(v) && v >= 0.6 && v <= 1 ? Math.round(v * 100) / 100 : fallback;
-}
+/** "very-rounded" -> "Very rounded", "top-left" -> "Top left". */
+const label = (id: string) => id[0].toUpperCase() + id.slice(1).replace("-", " ");
+const opts = <V extends string>(ids: readonly V[]) => ids.map((value) => ({ value, label: label(value) }));
+const isRecord = (v: unknown): v is Rec => typeof v === "object" && v !== null && !Array.isArray(v);
+const rec = (v: unknown): Rec => (isRecord(v) ? v : {});
+const oneOf = <T,>(list: readonly T[], v: unknown, fb: T): T => (list.includes(v as T) ? (v as T) : fb);
+const bool = (v: unknown, fb: boolean) => (typeof v === "boolean" ? v : fb);
+const posInt = (v: unknown, fb: number) => (typeof v === "number" && Number.isInteger(v) && v >= 1 ? v : fb);
+const opacityOf = (v: unknown, fb: number) =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0.6 && v <= 1 ? Math.round(v * 100) / 100 : fb;
+const onOff = (v: boolean) => (v ? "On" : "Off");
+const errMessage = (data: unknown, fallback: string) => errorText(data, fallback, { useMessage: true });
 
 function extractFeatureState(rows: SwitchRow[], which: "currentValue" | "defaultValue"): FeatureState {
-  const byKey = new Map<string, unknown>();
-  for (const row of rows) {
-    byKey.set(row.key, row[which]);
-  }
-  const stylingRaw = isRecord(byKey.get("styling")) ? (byKey.get("styling") as Record<string, unknown>) : {};
-  const logoRaw = isRecord(byKey.get("logo")) ? (byKey.get("logo") as Record<string, unknown>) : {};
-  const perfRaw = isRecord(byKey.get("performance_loop")) ? (byKey.get("performance_loop") as Record<string, unknown>) : {};
-
+  const by = new Map<string, unknown>(rows.map((row) => [row.key, row[which]]));
+  const s = rec(by.get("styling"));
+  const l = rec(by.get("logo"));
+  const p = rec(by.get("performance_loop"));
   return {
-    trend_mode: typeof byKey.get("trend_mode") === "boolean" ? (byKey.get("trend_mode") as boolean) : DEFAULT_FEATURES.trend_mode,
-    humanise: typeof byKey.get("humanise") === "boolean" ? (byKey.get("humanise") as boolean) : DEFAULT_FEATURES.humanise,
-    carousel_render:
-      typeof byKey.get("carousel_render") === "boolean"
-        ? (byKey.get("carousel_render") as boolean)
-        : DEFAULT_FEATURES.carousel_render,
-    icons: typeof byKey.get("icons") === "boolean" ? (byKey.get("icons") as boolean) : DEFAULT_FEATURES.icons,
-    linter_soft_warnings:
-      typeof byKey.get("linter_soft_warnings") === "boolean"
-        ? (byKey.get("linter_soft_warnings") as boolean)
-        : DEFAULT_FEATURES.linter_soft_warnings,
-    theme: asTheme(byKey.get("theme"), DEFAULT_FEATURES.theme),
+    trend_mode: bool(by.get("trend_mode"), D.trend_mode),
+    humanise: bool(by.get("humanise"), D.humanise),
+    carousel_render: bool(by.get("carousel_render"), D.carousel_render),
+    icons: bool(by.get("icons"), D.icons),
+    linter_soft_warnings: bool(by.get("linter_soft_warnings"), D.linter_soft_warnings),
+    theme: oneOf(THEME_NAMES, by.get("theme"), D.theme),
     styling: {
-      corner: asCorner(stylingRaw.corner, DEFAULT_FEATURES.styling.corner),
-      card: asCard(stylingRaw.card, DEFAULT_FEATURES.styling.card),
-      padding: asPadding(stylingRaw.padding, DEFAULT_FEATURES.styling.padding),
+      corner: oneOf(CORNERS, s.corner, D.styling.corner),
+      card: oneOf(CARDS, s.card, D.styling.card),
+      padding: oneOf(PADDINGS, s.padding, D.styling.padding),
     },
     logo: {
-      enabled: typeof logoRaw.enabled === "boolean" ? logoRaw.enabled : DEFAULT_FEATURES.logo.enabled,
-      corner: asLogoCorner(logoRaw.corner, DEFAULT_FEATURES.logo.corner),
-      size: asLogoSize(logoRaw.size, DEFAULT_FEATURES.logo.size),
-      opacity: asOpacity(logoRaw.opacity, DEFAULT_FEATURES.logo.opacity),
-      all_slides: typeof logoRaw.all_slides === "boolean" ? logoRaw.all_slides : DEFAULT_FEATURES.logo.all_slides,
+      enabled: bool(l.enabled, D.logo.enabled),
+      corner: oneOf(LOGO_CORNERS, l.corner, D.logo.corner),
+      size: oneOf(SIZES, l.size, D.logo.size),
+      opacity: opacityOf(l.opacity, D.logo.opacity),
+      all_slides: bool(l.all_slides, D.logo.all_slides),
     },
-    variants: asVariants(byKey.get("variants"), DEFAULT_FEATURES.variants),
-    length: asLength(byKey.get("length"), DEFAULT_FEATURES.length),
+    variants: oneOf([1, 2, 3] as const, by.get("variants"), D.variants),
+    length: oneOf(LENGTHS, by.get("length"), D.length),
     performance_loop: {
-      enabled: typeof perfRaw.enabled === "boolean" ? perfRaw.enabled : DEFAULT_FEATURES.performance_loop.enabled,
-      min_posts: asPositiveInt(perfRaw.min_posts, DEFAULT_FEATURES.performance_loop.min_posts),
-      min_group: asPositiveInt(perfRaw.min_group, DEFAULT_FEATURES.performance_loop.min_group),
+      enabled: bool(p.enabled, D.performance_loop.enabled),
+      min_posts: posInt(p.min_posts, D.performance_loop.min_posts),
+      min_group: posInt(p.min_group, D.performance_loop.min_group),
     },
   };
 }
 
-function formatBool(v: boolean): string {
-  return v ? "On" : "Off";
-}
-
-function errMessage(data: unknown, fallback: string): string {
-  if (isRecord(data)) {
-    if (typeof data.error === "string") return data.error;
-    if (typeof data.message === "string") return data.message;
+function parseSettings(json: Rec) {
+  const keys = rec(json.keys);
+  const calls = rec(json.searchCalls);
+  const models: Record<string, ModelRoute> = {};
+  for (const [task, route] of Object.entries(rec(json.models))) {
+    if (!isRecord(route)) continue;
+    models[task] = {
+      primary: typeof route.primary === "string" ? route.primary : "",
+      fallback: Array.isArray(route.fallback) ? route.fallback.filter((item): item is string => typeof item === "string") : [],
+    };
   }
-  return fallback;
+  const count = (v: unknown) => (typeof v === "number" ? v : 0);
+  return {
+    keys: Object.fromEntries(KEY_FIELDS.map((k) => [k, keys[k] === true])) as Record<(typeof KEY_FIELDS)[number], boolean>,
+    models,
+    searchCalls: { tavily: count(calls.tavily), firecrawl: count(calls.firecrawl), total: count(calls.total) },
+  };
 }
 
-const focusRing =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
+const logoText = (l: FeatureState["logo"]) =>
+  `${onOff(l.enabled)}, ${l.corner}, ${l.size}, opacity ${l.opacity}, all_slides ${onOff(l.all_slides)}`;
+const perfText = (p: FeatureState["performance_loop"]) => `${onOff(p.enabled)}, min_posts ${p.min_posts}, min_group ${p.min_group}`;
+
+/** Fieldset card with the legend and the "Default · Current" note on one row. */
+function FeatureCard({ legend, def, current, children }: { legend: string; def: ReactNode; current: ReactNode; children: ReactNode }) {
+  return (
+    <Card as="fieldset" pad="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <legend className="px-1 text-sm font-medium text-foreground">{legend}</legend>
+        <DefaultCurrent def={def} current={current} />
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+function SectionHead({ id, title, children }: { id: string; title: ReactNode; children: ReactNode }) {
+  return (
+    <div>
+      <h2 id={id} className="text-lg font-semibold text-foreground">
+        {title}
+      </h2>
+      <p className="mt-1 text-xs text-muted">{children}</p>
+    </div>
+  );
+}
+
+function Table({ head, children }: { head: string[]; children: ReactNode }) {
+  return (
+    <Card className="overflow-x-auto">
+      <table className="w-full border-collapse text-sm">
+        <thead>
+          <tr className="border-b border-border bg-background/70 text-left text-xs uppercase tracking-wider text-muted">
+            {head.map((h) => (
+              <th key={h} className="px-4 py-2.5 font-medium">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </Card>
+  );
+}
 
 export default function SettingsFlow() {
   const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
+  const { busy, error, status, setError, setStatus, run } = useAction<"save">();
+  const off = !loaded || busy !== "";
 
-  const [defaults, setDefaults] = useState<FeatureState>(DEFAULT_FEATURES);
-  const [saved, setSaved] = useState<FeatureState>(DEFAULT_FEATURES);
-  const [form, setForm] = useState<FeatureState>(DEFAULT_FEATURES);
-
+  const [defaults, setDefaults] = useState<FeatureState>(D);
+  const [saved, setSaved] = useState<FeatureState>(D);
+  const [form, setForm] = useState<FeatureState>(D);
   // Keep numeric inputs editable as strings while typing, validated cleanly on submit
-  const [minPostsInput, setMinPostsInput] = useState(String(DEFAULT_FEATURES.performance_loop.min_posts));
-  const [minGroupInput, setMinGroupInput] = useState(String(DEFAULT_FEATURES.performance_loop.min_group));
+  const [minPostsInput, setMinPostsInput] = useState(String(D.performance_loop.min_posts));
+  const [minGroupInput, setMinGroupInput] = useState(String(D.performance_loop.min_group));
+  const [settings, setSettings] = useState(() => parseSettings({}));
 
-  const [settings, setSettings] = useState<SettingsData>({
-    keys: { openrouter: false, anthropic: false, openai: false, tavily: false, firecrawl: false },
-    models: {},
-    searchCalls: { tavily: 0, firecrawl: 0, total: 0 },
-  });
+  const set = (patch: Partial<FeatureState>) => setForm({ ...form, ...patch });
+  const setLogo = (patch: Partial<FeatureState["logo"]>) => set({ logo: { ...form.logo, ...patch } });
+
+  function applySaved(cur: FeatureState) {
+    setSaved(cur);
+    setForm(cur);
+    setMinPostsInput(String(cur.performance_loop.min_posts));
+    setMinGroupInput(String(cur.performance_loop.min_group));
+  }
 
   function applyLoadedFeatures(rows: SwitchRow[]) {
-    const defState = extractFeatureState(rows, "defaultValue");
-    const curState = extractFeatureState(rows, "currentValue");
-    setDefaults(defState);
-    setSaved(curState);
-    setForm(curState);
-    setMinPostsInput(String(curState.performance_loop.min_posts));
-    setMinGroupInput(String(curState.performance_loop.min_group));
+    setDefaults(extractFeatureState(rows, "defaultValue"));
+    applySaved(extractFeatureState(rows, "currentValue"));
   }
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [featRes, setRes] = await Promise.all([fetch("/api/features"), fetch("/api/settings")]);
-        const featJson: unknown = await featRes.json().catch(() => null);
-        const setJson: unknown = await setRes.json().catch(() => null);
-
-        if (cancelled) return;
-
-        if (!featRes.ok || !Array.isArray(featJson)) {
-          setError(errMessage(featJson, "Could not load feature switches."));
-        } else {
-          applyLoadedFeatures(featJson as SwitchRow[]);
-        }
-
-        if (!setRes.ok || !isRecord(setJson)) {
-          setError((prev) => prev || errMessage(setJson, "Could not load settings details."));
-        } else {
-          const rawKeys = isRecord(setJson.keys) ? setJson.keys : {};
-          const rawModels = isRecord(setJson.models) ? setJson.models : {};
-          const rawCalls = isRecord(setJson.searchCalls) ? setJson.searchCalls : {};
-
-          const parsedModels: Record<string, ModelRoute> = {};
-          for (const [task, route] of Object.entries(rawModels)) {
-            if (!isRecord(route)) continue;
-            parsedModels[task] = {
-              primary: typeof route.primary === "string" ? route.primary : "",
-              fallback: Array.isArray(route.fallback)
-                ? route.fallback.filter((item): item is string => typeof item === "string")
-                : [],
-            };
-          }
-
-          setSettings({
-            keys: {
-              openrouter: rawKeys.openrouter === true,
-              anthropic: rawKeys.anthropic === true,
-              openai: rawKeys.openai === true,
-              tavily: rawKeys.tavily === true,
-              firecrawl: rawKeys.firecrawl === true,
-            },
-            models: parsedModels,
-            searchCalls: {
-              tavily: typeof rawCalls.tavily === "number" ? rawCalls.tavily : 0,
-              firecrawl: typeof rawCalls.firecrawl === "number" ? rawCalls.firecrawl : 0,
-              total: typeof rawCalls.total === "number" ? rawCalls.total : 0,
-            },
-          });
-        }
-      } catch {
-        if (!cancelled) {
-          setError("Could not reach the app. Is it still running?");
-        }
-      } finally {
-        if (!cancelled) {
-          setLoaded(true);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
+  useMountLoad(async (isCancelled) => {
+    const [feat, sets] = await Promise.all([apiJson<unknown>("/api/features"), apiJson<unknown>("/api/settings")]);
+    if (isCancelled()) return;
+    setLoaded(true);
+    if (!feat.status || !sets.status) return setError(NETWORK_ERROR);
+    let msg = "";
+    if (!feat.ok || !Array.isArray(feat.data)) msg = errMessage(feat.data, "Could not load feature switches.");
+    else applyLoadedFeatures(feat.data as SwitchRow[]);
+    if (!sets.ok || !isRecord(sets.data)) msg = msg || errMessage(sets.data, "Could not load settings details.");
+    else setSettings(parseSettings(sets.data));
+    if (msg) setError(msg);
   }, []);
 
-  async function persistFeatures(payload: FeatureState, successMessage: string) {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    setStatus("");
-
-    try {
-      const res = await fetch("/api/features", {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const json: unknown = await res.json().catch(() => null);
-      if (!res.ok) {
-        setError(errMessage(json, "Could not save settings."));
-        return;
-      }
-
-      const refreshRes = await fetch("/api/features");
-      const refreshJson: unknown = await refreshRes.json().catch(() => null);
-      if (refreshRes.ok && Array.isArray(refreshJson)) {
-        applyLoadedFeatures(refreshJson as SwitchRow[]);
-      } else {
-        setSaved(payload);
-        setForm(payload);
-        setMinPostsInput(String(payload.performance_loop.min_posts));
-        setMinGroupInput(String(payload.performance_loop.min_group));
-      }
+  const persistFeatures = (payload: FeatureState, successMessage: string) =>
+    run("save", async () => {
+      const res = await apiJson("/api/features", { method: "PATCH", body: payload });
+      if (!res.ok) return setError(errMessage(res.data, "Could not save settings."));
+      const refresh = await apiJson<unknown>("/api/features");
+      if (!refresh.status) return setError(NETWORK_ERROR);
+      if (refresh.ok && Array.isArray(refresh.data)) applyLoadedFeatures(refresh.data as SwitchRow[]);
+      else applySaved(payload);
       setStatus(successMessage);
-    } catch {
-      setError("Could not reach the app. Is it still running?");
-    } finally {
-      setBusy(false);
-    }
-  }
+    });
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     const minPosts = Number(minPostsInput);
     const minGroup = Number(minGroupInput);
-
-    if (!Number.isInteger(minPosts) || minPosts < 1) {
-      setError("Performance loop min_posts must be an integer of at least 1.");
-      return;
-    }
-    if (!Number.isInteger(minGroup) || minGroup < 1) {
-      setError("Performance loop min_group must be an integer of at least 1.");
-      return;
-    }
+    if (!Number.isInteger(minPosts) || minPosts < 1) return setError("Performance loop min_posts must be an integer of at least 1.");
+    if (!Number.isInteger(minGroup) || minGroup < 1) return setError("Performance loop min_group must be an integer of at least 1.");
     const opacity = Math.round(form.logo.opacity * 100) / 100;
-    if (!Number.isFinite(opacity) || opacity < 0.6 || opacity > 1) {
-      setError("Logo opacity must be a number between 0.6 and 1.0.");
-      return;
-    }
-
+    if (!Number.isFinite(opacity) || opacity < 0.6 || opacity > 1) return setError("Logo opacity must be a number between 0.6 and 1.0.");
     const payload: FeatureState = {
       ...form,
-      logo: {
-        ...form.logo,
-        opacity,
-      },
-      performance_loop: {
-        enabled: form.performance_loop.enabled,
-        min_posts: minPosts,
-        min_group: minGroup,
-      },
+      logo: { ...form.logo, opacity },
+      performance_loop: { enabled: form.performance_loop.enabled, min_posts: minPosts, min_group: minGroup },
     };
-
     await persistFeatures(payload, "Saved settings to config/features.json.");
-  }
-
-  async function handleResetDefaults() {
-    await persistFeatures(defaults, "Reset all switches to default values.");
   }
 
   const orderedModelTasks = [
@@ -460,24 +224,35 @@ export default function SettingsFlow() {
     ...Object.keys(settings.models).filter((t) => !TASK_ORDER.includes(t)),
   ];
 
-  const cardSurface = "rounded-xl border border-border bg-surface p-4";
-  const inputSurface = `mt-1 min-h-[38px] w-full rounded-lg border border-border-strong bg-background px-3 py-1.5 text-sm text-foreground ${focusRing}`;
-  const btnPrimary = `min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
-  const btnSecondary = `min-h-[40px] rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`;
+  const selectField = (id: string, text: string, value: string, ids: readonly string[], onPick: (v: string) => void) => (
+    <div>
+      <Field id={id} label={text} look="block">
+        <Select id={id} value={value} disabled={off} onChange={(e) => onPick(e.target.value)} look="surface">
+          {opts(ids).map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+    </div>
+  );
+
+  const numberField = (id: string, text: string, value: string, onType: (v: string) => void) => (
+    <div>
+      <Field id={id} label={text} look="block">
+        <TextInput id={id} type="number" min={1} step={1} value={value} disabled={off} onChange={(e) => onType(e.target.value)} look="surface" />
+      </Field>
+    </div>
+  );
 
   return (
     <div className="mt-6 flex flex-col gap-8">
-      <div role="alert" aria-live="assertive">
-        {error && (
-          <p className="rounded-lg border border-danger-border bg-danger-bg px-4 py-3 text-sm text-danger-text">{error}</p>
-        )}
-      </div>
+      <Alert mode="live" pad="px-4 py-3">
+        {error}
+      </Alert>
 
-      {!loaded && (
-        <p role="status" className="text-sm text-muted">
-          Loading settings...
-        </p>
-      )}
+      {!loaded && <StatusText>Loading settings...</StatusText>}
 
       <form onSubmit={handleSave} className="flex flex-col gap-6">
         <section aria-labelledby="switches-heading" className="flex flex-col gap-4">
@@ -490,240 +265,92 @@ export default function SettingsFlow() {
 
           <div className="flex flex-col gap-3">
             {BOOLEAN_SWITCHES.map(({ key, label, description }) => (
-              <div key={key} className={cardSurface}>
+              <Card key={key} pad="p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex min-h-[36px] cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={form[key]}
-                      disabled={!loaded || busy}
-                      onChange={(e) => setForm({ ...form, [key]: e.target.checked })}
-                      className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                    />
+                  <Checkbox look="row-strong" box="plain" checked={form[key]} disabled={off} onChange={(e) => set({ [key]: e.target.checked })}>
                     {label}
-                  </label>
-                  <span className="text-xs text-muted">
-                    Default: <span className="font-mono text-foreground">{formatBool(defaults[key])}</span> · Current:{" "}
-                    <span className={`font-mono ${saved[key] ? "text-success-text" : "text-foreground"}`}>
-                      {formatBool(saved[key])}
-                    </span>
-                  </span>
+                  </Checkbox>
+                  <DefaultCurrent def={onOff(defaults[key])} current={onOff(saved[key])} tone={saved[key] ? "success" : "foreground"} />
                 </div>
                 <p className="mt-1.5 pl-6 text-xs text-muted">{description}</p>
-              </div>
+              </Card>
             ))}
           </div>
 
-          <fieldset className={cardSurface}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium text-foreground">Theme (theme)</legend>
-              <span className="text-xs text-muted">
-                Default: <span className="font-mono text-foreground">{defaults.theme}</span> · Current:{" "}
-                <span className="font-mono text-accent-text">{saved.theme}</span>
-              </span>
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2.5">
-              {THEMES.map((t) => {
-                const active = form.theme === t.id;
-                return (
-                  <label
-                    key={t.id}
-                    className={`flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors ${
-                      active
-                        ? "border-accent bg-accent-soft text-foreground"
-                        : "border-border-strong bg-background text-muted hover:border-accent/60 hover:text-foreground"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="theme"
-                      value={t.id}
-                      checked={active}
-                      disabled={!loaded || busy}
-                      onChange={() => setForm({ ...form, theme: t.id })}
-                      className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                    />
-                    <span aria-hidden="true" className="flex overflow-hidden rounded border border-border-strong">
-                      {t.swatch.map((c) => (
-                        <span key={c} className="inline-block h-3.5 w-3.5" style={{ background: c }} />
-                      ))}
-                    </span>
-                    {t.label}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
+          <FeatureCard legend="Theme (theme)" def={defaults.theme} current={saved.theme}>
+            <RadioCards
+              name="theme"
+              value={form.theme}
+              options={THEME_NAMES.map((t) => ({ value: t, label: label(t), swatch: [THEMES[t].bg, THEMES[t].text, THEMES[t].accent] }))}
+              onChange={(theme) => set({ theme })}
+              look="card-tall"
+              className="mt-3 flex flex-wrap gap-2.5"
+              disabled={off}
+            />
+          </FeatureCard>
 
-          <fieldset className={cardSurface}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium text-foreground">Carousel styling (styling)</legend>
-              <span className="text-xs text-muted">
-                Default:{" "}
-                <span className="font-mono text-foreground">
-                  {defaults.styling.corner}/{defaults.styling.card}/{defaults.styling.padding}
-                </span>{" "}
-                · Current:{" "}
-                <span className="font-mono text-accent-text">
-                  {saved.styling.corner}/{saved.styling.card}/{saved.styling.padding}
-                </span>
-              </span>
-            </div>
+          <FeatureCard
+            legend="Carousel styling (styling)"
+            def={`${defaults.styling.corner}/${defaults.styling.card}/${defaults.styling.padding}`}
+            current={`${saved.styling.corner}/${saved.styling.card}/${saved.styling.padding}`}
+          >
             <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div className="rounded-lg border border-border bg-background p-3">
-                <p className="text-xs font-medium uppercase tracking-wider text-muted">Corner</p>
-                <div className="mt-2 flex flex-col gap-1.5">
-                  {CORNERS.map((opt) => (
-                    <label key={opt.id} className="flex min-h-[32px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                      <input
-                        type="radio"
-                        name="styling-corner"
-                        value={opt.id}
-                        checked={form.styling.corner === opt.id}
-                        disabled={!loaded || busy}
-                        onChange={() => setForm({ ...form, styling: { ...form.styling, corner: opt.id } })}
-                        className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      />
-                      {opt.label}
-                    </label>
-                  ))}
+              {([
+                ["Corner", "corner", CORNERS],
+                ["Card", "card", CARDS],
+                ["Padding", "padding", PADDINGS],
+              ] as const).map(([title, key, ids]) => (
+                <div key={key} className="rounded-lg border border-border bg-background p-3">
+                  <p className="text-xs font-medium uppercase tracking-wider text-muted">{title}</p>
+                  <RadioCards<string>
+                    name={`styling-${key}`}
+                    value={form.styling[key]}
+                    options={opts(ids)}
+                    onChange={(v) => set({ styling: { ...form.styling, [key]: v } })}
+                    look="plain"
+                    className="mt-2 flex flex-col gap-1.5"
+                    disabled={off}
+                  />
                 </div>
-              </div>
-              <div className="rounded-lg border border-border bg-background p-3">
-                <p className="text-xs font-medium uppercase tracking-wider text-muted">Card</p>
-                <div className="mt-2 flex flex-col gap-1.5">
-                  {CARDS.map((opt) => (
-                    <label key={opt.id} className="flex min-h-[32px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                      <input
-                        type="radio"
-                        name="styling-card"
-                        value={opt.id}
-                        checked={form.styling.card === opt.id}
-                        disabled={!loaded || busy}
-                        onChange={() => setForm({ ...form, styling: { ...form.styling, card: opt.id } })}
-                        className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      />
-                      {opt.label}
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-lg border border-border bg-background p-3">
-                <p className="text-xs font-medium uppercase tracking-wider text-muted">Padding</p>
-                <div className="mt-2 flex flex-col gap-1.5">
-                  {PADDINGS.map((opt) => (
-                    <label key={opt.id} className="flex min-h-[32px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                      <input
-                        type="radio"
-                        name="styling-padding"
-                        value={opt.id}
-                        checked={form.styling.padding === opt.id}
-                        disabled={!loaded || busy}
-                        onChange={() => setForm({ ...form, styling: { ...form.styling, padding: opt.id } })}
-                        className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      />
-                      {opt.label}
-                    </label>
-                  ))}
-                </div>
-              </div>
+              ))}
             </div>
-          </fieldset>
+          </FeatureCard>
 
-          <fieldset className={cardSurface}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium text-foreground">Logo overlay (logo)</legend>
-              <span className="text-xs text-muted">
-                Default:{" "}
-                <span className="font-mono text-foreground">
-                  {formatBool(defaults.logo.enabled)}, {defaults.logo.corner}, {defaults.logo.size}, opacity{" "}
-                  {defaults.logo.opacity}, all_slides {formatBool(defaults.logo.all_slides)}
-                </span>{" "}
-                · Current:{" "}
-                <span className="font-mono text-accent-text">
-                  {formatBool(saved.logo.enabled)}, {saved.logo.corner}, {saved.logo.size}, opacity {saved.logo.opacity}
-                  , all_slides {formatBool(saved.logo.all_slides)}
-                </span>
-              </span>
-            </div>
+          <FeatureCard legend="Logo overlay (logo)" def={logoText(defaults.logo)} current={logoText(saved.logo)}>
             <div className="mt-3 flex flex-col gap-4">
               <div className="flex flex-wrap gap-6">
-                <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={form.logo.enabled}
-                    disabled={!loaded || busy}
-                    onChange={(e) => setForm({ ...form, logo: { ...form.logo, enabled: e.target.checked } })}
-                    className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                  />
+                <Checkbox look="row" box="plain" checked={form.logo.enabled} disabled={off} onChange={(e) => setLogo({ enabled: e.target.checked })}>
                   Logo enabled
-                </label>
-                <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={form.logo.all_slides}
-                    disabled={!loaded || busy}
-                    onChange={(e) => setForm({ ...form, logo: { ...form.logo, all_slides: e.target.checked } })}
-                    className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                  />
+                </Checkbox>
+                <Checkbox look="row" box="plain" checked={form.logo.all_slides} disabled={off} onChange={(e) => setLogo({ all_slides: e.target.checked })}>
                   Show on all slides
-                </label>
+                </Checkbox>
               </div>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                {selectField("logo-corner", "Corner", form.logo.corner, LOGO_CORNERS, (v) => setLogo({ corner: v as FeatureState["logo"]["corner"] }))}
+                {selectField("logo-size", "Size", form.logo.size, SIZES, (v) => setLogo({ size: v as FeatureState["logo"]["size"] }))}
                 <div>
-                  <label htmlFor="logo-corner" className="block text-xs font-medium text-muted">
-                    Corner
-                  </label>
-                  <select
-                    id="logo-corner"
-                    value={form.logo.corner}
-                    disabled={!loaded || busy}
-                    onChange={(e) => setForm({ ...form, logo: { ...form.logo, corner: e.target.value as LogoCorner } })}
-                    className={inputSurface}
-                  >
-                    {LOGO_CORNERS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="logo-size" className="block text-xs font-medium text-muted">
-                    Size
-                  </label>
-                  <select
-                    id="logo-size"
-                    value={form.logo.size}
-                    disabled={!loaded || busy}
-                    onChange={(e) => setForm({ ...form, logo: { ...form.logo, size: e.target.value as LogoSize } })}
-                    className={inputSurface}
-                  >
-                    {LOGO_SIZES.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="logo-opacity" className="block text-xs font-medium text-muted">
-                    Opacity (<span className="font-mono text-foreground">{form.logo.opacity.toFixed(2)}</span>)
-                  </label>
-                  <input
+                  <Field
                     id="logo-opacity"
-                    type="range"
-                    min={0.6}
-                    max={1}
-                    step={0.05}
-                    value={form.logo.opacity}
-                    disabled={!loaded || busy}
-                    onChange={(e) => {
-                      const nextOpacity = Math.round(Number.parseFloat(e.target.value) * 100) / 100;
-                      setForm({ ...form, logo: { ...form.logo, opacity: nextOpacity } });
-                    }}
-                    className={`mt-2 min-h-[28px] w-full accent-accent ${focusRing}`}
-                  />
+                    look="block"
+                    label={
+                      <>
+                        Opacity (<span className="font-mono text-foreground">{form.logo.opacity.toFixed(2)}</span>)
+                      </>
+                    }
+                  >
+                    <input
+                      id="logo-opacity"
+                      type="range"
+                      min={0.6}
+                      max={1}
+                      step={0.05}
+                      value={form.logo.opacity}
+                      disabled={off}
+                      onChange={(e) => setLogo({ opacity: Math.round(Number.parseFloat(e.target.value) * 100) / 100 })}
+                      className={`mt-2 min-h-[28px] w-full accent-accent ${focusRingOffset}`}
+                    />
+                  </Field>
                   <div className="flex justify-between font-mono text-xs text-muted">
                     <span>0.60</span>
                     <span>1.00</span>
@@ -731,269 +358,137 @@ export default function SettingsFlow() {
                 </div>
               </div>
             </div>
-          </fieldset>
+          </FeatureCard>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <fieldset className={cardSurface}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <legend className="px-1 text-sm font-medium text-foreground">Variants per post (variants)</legend>
-                <span className="text-xs text-muted">
-                  Default: <span className="font-mono text-foreground">{defaults.variants}</span> · Current:{" "}
-                  <span className="font-mono text-accent-text">{saved.variants}</span>
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {VARIANTS_OPTIONS.map((opt) => {
-                  const active = form.variants === opt.value;
-                  return (
-                    <label
-                      key={opt.value}
-                      className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-                        active
-                          ? "border-accent bg-accent-soft text-foreground"
-                          : "border-border-strong bg-background text-muted hover:border-accent/60 hover:text-foreground"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="variants"
-                        value={opt.value}
-                        checked={active}
-                        disabled={!loaded || busy}
-                        onChange={() => setForm({ ...form, variants: opt.value })}
-                        className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      />
-                      {opt.label}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-
-            <fieldset className={cardSurface}>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <legend className="px-1 text-sm font-medium text-foreground">Default length tier (length)</legend>
-                <span className="text-xs text-muted">
-                  Default: <span className="font-mono text-foreground">{defaults.length}</span> · Current:{" "}
-                  <span className="font-mono text-accent-text">{saved.length}</span>
-                </span>
-              </div>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {LENGTH_OPTIONS.map((opt) => {
-                  const active = form.length === opt.value;
-                  return (
-                    <label
-                      key={opt.value}
-                      className={`flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
-                        active
-                          ? "border-accent bg-accent-soft text-foreground"
-                          : "border-border-strong bg-background text-muted hover:border-accent/60 hover:text-foreground"
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="length"
-                        value={opt.value}
-                        checked={active}
-                        disabled={!loaded || busy}
-                        onChange={() => setForm({ ...form, length: opt.value })}
-                        className="accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      />
-                      {opt.label}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <FeatureCard legend="Variants per post (variants)" def={defaults.variants} current={saved.variants}>
+              <RadioCards
+                name="variants"
+                value={form.variants}
+                options={[
+                  { value: 1, label: "1 (Off)" },
+                  { value: 2, label: "2" },
+                  { value: 3, label: "3" },
+                ]}
+                onChange={(variants) => set({ variants })}
+                look="card-sm"
+                className="mt-3 flex flex-wrap gap-2"
+                disabled={off}
+              />
+            </FeatureCard>
+            <FeatureCard legend="Default length tier (length)" def={defaults.length} current={saved.length}>
+              <RadioCards
+                name="length"
+                value={form.length}
+                options={opts(LENGTHS)}
+                onChange={(length) => set({ length })}
+                look="card-sm"
+                className="mt-3 flex flex-wrap gap-2"
+                disabled={off}
+              />
+            </FeatureCard>
           </div>
 
-          <fieldset className={cardSurface}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <legend className="px-1 text-sm font-medium text-foreground">Performance loop (performance_loop)</legend>
-              <span className="text-xs text-muted">
-                Default:{" "}
-                <span className="font-mono text-foreground">
-                  {formatBool(defaults.performance_loop.enabled)}, min_posts {defaults.performance_loop.min_posts},
-                  min_group {defaults.performance_loop.min_group}
-                </span>{" "}
-                · Current:{" "}
-                <span className="font-mono text-accent-text">
-                  {formatBool(saved.performance_loop.enabled)}, min_posts {saved.performance_loop.min_posts}, min_group{" "}
-                  {saved.performance_loop.min_group}
-                </span>
-              </span>
-            </div>
+          <FeatureCard legend="Performance loop (performance_loop)" def={perfText(defaults.performance_loop)} current={perfText(saved.performance_loop)}>
             <div className="mt-3 flex flex-col gap-3">
-              <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={form.performance_loop.enabled}
-                  disabled={!loaded || busy}
-                  onChange={(e) =>
-                    setForm({ ...form, performance_loop: { ...form.performance_loop, enabled: e.target.checked } })
-                  }
-                  className="h-4 w-4 accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                />
+              <Checkbox
+                look="row"
+                box="plain"
+                checked={form.performance_loop.enabled}
+                disabled={off}
+                onChange={(e) => set({ performance_loop: { ...form.performance_loop, enabled: e.target.checked } })}
+              >
                 Performance ranking enabled
-              </label>
+              </Checkbox>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label htmlFor="perf-min-posts" className="block text-xs font-medium text-muted">
-                    Minimum logged posts (min_posts)
-                  </label>
-                  <input
-                    id="perf-min-posts"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={minPostsInput}
-                    disabled={!loaded || busy}
-                    onChange={(e) => setMinPostsInput(e.target.value)}
-                    className={inputSurface}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="perf-min-group" className="block text-xs font-medium text-muted">
-                    Minimum posts per topic/format group (min_group)
-                  </label>
-                  <input
-                    id="perf-min-group"
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={minGroupInput}
-                    disabled={!loaded || busy}
-                    onChange={(e) => setMinGroupInput(e.target.value)}
-                    className={inputSurface}
-                  />
-                </div>
+                {numberField("perf-min-posts", "Minimum logged posts (min_posts)", minPostsInput, setMinPostsInput)}
+                {numberField("perf-min-group", "Minimum posts per topic/format group (min_group)", minGroupInput, setMinGroupInput)}
               </div>
             </div>
-          </fieldset>
+          </FeatureCard>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
-            <button type="submit" disabled={!loaded || busy} className={btnPrimary}>
+            <Button type="submit" variant="primary-offset" disabled={off}>
               {busy ? "Saving..." : "Save settings"}
-            </button>
-            <button type="button" onClick={handleResetDefaults} disabled={!loaded || busy} className={btnSecondary}>
+            </Button>
+            <Button type="button" variant="secondary-offset" onClick={() => persistFeatures(defaults, "Reset all switches to default values.")} disabled={off}>
               Reset to defaults
-            </button>
-            <p role="status" className="text-sm text-success-text">
-              {status}
-            </p>
+            </Button>
+            <StatusText ink="success">{status}</StatusText>
           </div>
         </section>
       </form>
 
       <section aria-labelledby="keys-heading" className="flex flex-col gap-3">
-        <div>
-          <h2 id="keys-heading" className="text-lg font-semibold text-foreground">
-            2. API keys status
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            Read from <span className="font-mono text-foreground">.env.local</span> on this computer. Only presence
-            (Configured or Not set) is exposed.
-          </p>
-        </div>
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-          <table className="w-full border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border bg-background/70 text-left text-xs uppercase tracking-wider text-muted">
-                <th className="px-4 py-2.5 font-medium">Environment variable</th>
-                <th className="px-4 py-2.5 font-medium">Purpose</th>
-                <th className="px-4 py-2.5 font-medium">Status</th>
+        <SectionHead id="keys-heading" title="2. API keys status">
+          Read from <span className="font-mono text-foreground">.env.local</span> on this computer. Only presence (Configured or Not set) is
+          exposed.
+        </SectionHead>
+        <Table head={["Environment variable", "Purpose", "Status"]}>
+          {KEY_LABELS.map(({ field, envName, purpose }) => {
+            const configured = settings.keys[field];
+            return (
+              <tr key={field} className="border-b border-border last:border-b-0">
+                <td className="px-4 py-3 font-mono text-xs text-foreground">{envName}</td>
+                <td className="px-4 py-3 text-muted">{purpose}</td>
+                <td className="px-4 py-3">
+                  <span
+                    className={
+                      configured
+                        ? "inline-flex items-center rounded-full border border-success-border bg-success-bg px-2.5 py-0.5 text-xs font-medium text-success-text"
+                        : "inline-flex items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-muted"
+                    }
+                  >
+                    {configured ? "Configured" : "Not set"}
+                  </span>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {KEY_LABELS.map(({ field, envName, purpose }) => {
-                const configured = settings.keys[field];
-                return (
-                  <tr key={field} className="border-b border-border last:border-b-0">
-                    <td className="px-4 py-3 font-mono text-xs text-foreground">{envName}</td>
-                    <td className="px-4 py-3 text-muted">{purpose}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={
-                          configured
-                            ? "inline-flex items-center rounded-full border border-success-border bg-success-bg px-2.5 py-0.5 text-xs font-medium text-success-text"
-                            : "inline-flex items-center rounded-full border border-border bg-background px-2.5 py-0.5 text-xs font-medium text-muted"
-                        }
-                      >
-                        {configured ? "Configured" : "Not set"}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+            );
+          })}
+        </Table>
       </section>
 
       <section aria-labelledby="models-heading" className="flex flex-col gap-3">
-        <div>
-          <h2 id="models-heading" className="text-lg font-semibold text-foreground">
-            3. Task-to-model routing
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            Loaded dynamically from <span className="font-mono text-foreground">config/models.json</span>.
-          </p>
-        </div>
+        <SectionHead id="models-heading" title="3. Task-to-model routing">
+          Loaded dynamically from <span className="font-mono text-foreground">config/models.json</span>.
+        </SectionHead>
         {orderedModelTasks.length === 0 ? (
-          <p className="rounded-xl border border-border bg-surface p-4 text-sm text-muted">
-            No model routes found in config/models.json.
-          </p>
+          <p className="rounded-xl border border-border bg-surface p-4 text-sm text-muted">No model routes found in config/models.json.</p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-border bg-surface">
-            <table className="w-full border-collapse text-sm">
-              <thead>
-                <tr className="border-b border-border bg-background/70 text-left text-xs uppercase tracking-wider text-muted">
-                  <th className="px-4 py-2.5 font-medium">Task</th>
-                  <th className="px-4 py-2.5 font-medium">Primary model</th>
-                  <th className="px-4 py-2.5 font-medium">Fallbacks</th>
+          <Table head={["Task", "Primary model", "Fallbacks"]}>
+            {orderedModelTasks.map((task) => {
+              const route = settings.models[task];
+              return (
+                <tr key={task} className="border-b border-border align-top last:border-b-0">
+                  <td className="px-4 py-3 font-mono text-xs font-medium text-accent-text">{task}</td>
+                  <td className="px-4 py-3 font-mono text-xs break-all text-foreground">{route.primary}</td>
+                  <td className="px-4 py-3 font-mono text-xs break-all text-muted">
+                    {route.fallback.length > 0 ? route.fallback.join(", ") : "None"}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {orderedModelTasks.map((task) => {
-                  const route = settings.models[task];
-                  return (
-                    <tr key={task} className="border-b border-border align-top last:border-b-0">
-                      <td className="px-4 py-3 font-mono text-xs font-medium text-accent-text">{task}</td>
-                      <td className="px-4 py-3 font-mono text-xs break-all text-foreground">{route.primary}</td>
-                      <td className="px-4 py-3 font-mono text-xs break-all text-muted">
-                        {route.fallback.length > 0 ? route.fallback.join(", ") : "None"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+              );
+            })}
+          </Table>
         )}
       </section>
 
       <section aria-labelledby="search-calls-heading" className="flex flex-col gap-3">
-        <div>
-          <h2 id="search-calls-heading" className="text-lg font-semibold text-foreground">
-            4. Session search &amp; scrape calls
-          </h2>
-          <p className="mt-1 text-xs text-muted">
-            Counts external Trend Mode lookups made during this server session. Stays at 0 when Trend Mode is off.
-          </p>
-        </div>
+        <SectionHead id="search-calls-heading" title="4. Session search & scrape calls">
+          Counts external Trend Mode lookups made during this server session. Stays at 0 when Trend Mode is off.
+        </SectionHead>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className={cardSurface}>
-            <p className="text-xs uppercase tracking-wider text-muted">Tavily</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-foreground">{settings.searchCalls.tavily}</p>
-          </div>
-          <div className={cardSurface}>
-            <p className="text-xs uppercase tracking-wider text-muted">Firecrawl</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-foreground">{settings.searchCalls.firecrawl}</p>
-          </div>
-          <div className={cardSurface}>
-            <p className="text-xs uppercase tracking-wider text-muted">Total</p>
-            <p className="mt-1 font-mono text-2xl font-semibold text-success-text">{settings.searchCalls.total}</p>
-          </div>
+          {(
+            [
+              ["Tavily", settings.searchCalls.tavily, "text-foreground"],
+              ["Firecrawl", settings.searchCalls.firecrawl, "text-foreground"],
+              ["Total", settings.searchCalls.total, "text-success-text"],
+            ] as const
+          ).map(([name, n, ink]) => (
+            <Card key={name} pad="p-4">
+              <p className="text-xs uppercase tracking-wider text-muted">{name}</p>
+              <p className={`mt-1 font-mono text-2xl font-semibold ${ink}`}>{n}</p>
+            </Card>
+          ))}
         </div>
       </section>
     </div>

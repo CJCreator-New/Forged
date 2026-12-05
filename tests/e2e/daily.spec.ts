@@ -445,10 +445,8 @@ test.describe("daily: result card actions", () => {
       { date: DATE, platform: "linkedin", length: "long", topic: TOPIC, angle: "The week-two cliff" },
     ]);
     // No lint in the length response, so the card re-lints the new body.
-    // KNOWN BUG (locked as-is): runLint reads activeLength from a stale closure, so the re-lint is sent
-    // with the OLD length ("medium"), not "long". A refactor that fixes this should update this line.
     expect(bodies(calls, "POST /api/lint")).toEqual([
-      { platform: "linkedin", body: "A much longer body.", length: "medium", reviewRequired: false },
+      { platform: "linkedin", body: "A much longer body.", length: "long", reviewRequired: false },
     ]);
   });
 

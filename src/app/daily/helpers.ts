@@ -198,3 +198,64 @@ export function computeLineDiff(before: string, after: string): DiffLine[] {
   }
   return out;
 }
+
+const NOTE_TEXT: Record<string, string> = {
+  voice_missing: "No voice file found, so the draft uses a neutral voice.",
+  humanise_failed: "The natural-sounding rewrite did not work, so the first draft is kept.",
+  length_miss: "The draft is outside the target length.",
+  variant_dropped: "One alternative version was dropped because it changed a number.",
+  variants_failed: "Alternative versions could not be made.",
+};
+
+/** Plain-language text for a draft note code. */
+export function noteText(n: string): string {
+  if (n.startsWith("error:")) return "This platform failed. Nothing was saved for it.";
+  return NOTE_TEXT[n] ?? n;
+}
+
+/** Lint issues arrive as `"ID: message"` strings or `{ id, message }` objects. */
+export function parseIssues(items: unknown): Issue[] {
+  if (!Array.isArray(items)) return [];
+  const out: Issue[] = [];
+  for (const item of items) {
+    if (typeof item === "string") {
+      const idx = item.indexOf(":");
+      if (idx > 0) {
+        out.push({ id: item.slice(0, idx).trim(), message: item.slice(idx + 1).trim() });
+      } else {
+        out.push({ id: "LINT", message: item });
+      }
+    } else if (item && typeof item === "object") {
+      const obj = item as { id?: unknown; message?: unknown };
+      if (typeof obj.message === "string") {
+        out.push({ id: typeof obj.id === "string" ? obj.id : "LINT", message: obj.message });
+      }
+    }
+  }
+  return out;
+}
+
+export type LintState = { hard: Issue[]; soft: Issue[]; passed: boolean };
+
+/** Lint result from any route, or null when the value is not an object. */
+export function parseLint(lint: unknown): LintState | null {
+  if (!lint || typeof lint !== "object") return null;
+  const obj = lint as { hard?: unknown; soft?: unknown; passed?: unknown };
+  const hard = parseIssues(obj.hard);
+  return { hard, soft: parseIssues(obj.soft), passed: typeof obj.passed === "boolean" ? obj.passed : hard.length === 0 };
+}
+
+type SavedVariant = { variant_index: number; selected?: boolean; body: string; data?: { lint?: { hard?: unknown; soft?: unknown } } };
+
+/** Variants saved with a draft (`GET /api/pick`), mapped for the comparison grid. */
+export function mapSavedVariants(variants: SavedVariant[]): VariantItem[] {
+  return variants.map((v) => {
+    const hard = parseIssues(v.data?.lint?.hard);
+    return {
+      variant_index: v.variant_index,
+      hook: v.body.split(/\r?\n/)[0] ?? "",
+      body: v.body,
+      lint: { hard, soft: parseIssues(v.data?.lint?.soft), passed: hard.length === 0 },
+    };
+  });
+}

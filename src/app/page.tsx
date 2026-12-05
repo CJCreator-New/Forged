@@ -2,93 +2,39 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Button, Card, Field, TextInput } from "@/components/ui";
+import { featureValue, useStudioStatus } from "@/lib/client/use-studio-status";
 
 const WORKFLOW_LINKS = [
-  {
-    href: "/daily",
-    title: "Daily",
-    subtitle: "Topic → Angles → 3-channel drafts",
-    description: "Turn one topic into angles, pick one, and draft LinkedIn, Instagram, and Facebook posts.",
-  },
-  {
-    href: "/week",
-    title: "Week",
-    subtitle: "Brief → Pillar → 21 posts + reach",
-    description: "Build a pillar draft, generate a 7-day × 3-channel schedule, log reach, and export ZIP.",
-  },
-  {
-    href: "/carousel",
-    title: "Carousel",
-    subtitle: "Slides, live canvas & PNG/PDF render",
-    description: "Generate slide outlines, customize themes with a live preview, and render decks locally.",
-  },
-  {
-    href: "/voice",
-    title: "Voice",
-    subtitle: "Writing style profile (voice.md)",
-    description: "Paste 3 to 5 writing samples or inspect your voice guide used across all drafts.",
-  },
-  {
-    href: "/settings",
-    title: "Settings",
-    subtitle: "Feature switches, keys & models",
-    description: "Toggle optional features, verify local API key status, and inspect model routing.",
-  },
+  { href: "/daily", title: "Daily", subtitle: "Topic → Angles → 3-channel drafts", description: "Turn one topic into angles, pick one, and draft LinkedIn, Instagram, and Facebook posts." },
+  { href: "/week", title: "Week", subtitle: "Brief → Pillar → 21 posts + reach", description: "Build a pillar draft, generate a 7-day × 3-channel schedule, log reach, and export ZIP." },
+  { href: "/carousel", title: "Carousel", subtitle: "Slides, live canvas & PNG/PDF render", description: "Generate slide outlines, customize themes with a live preview, and render decks locally." },
+  { href: "/voice", title: "Voice", subtitle: "Writing style profile (voice.md)", description: "Paste 3 to 5 writing samples or inspect your voice guide used across all drafts." },
+  { href: "/settings", title: "Settings", subtitle: "Feature switches, keys & models", description: "Toggle optional features, verify local API key status, and inspect model routing." },
 ] as const;
+
+function Stat({ label, value, note, noteInk = "text-muted", capitalize }: { label: string; value: ReactNode; note: string; noteInk?: string; capitalize?: boolean }) {
+  return (
+    <Card pad="p-4">
+      <div className="text-xs text-muted">{label}</div>
+      <div className={`mt-1 text-xl font-semibold ${capitalize ? "capitalize " : ""}text-foreground`}>{value}</div>
+      <div className={`mt-1 text-xs ${noteInk}`}>{note}</div>
+    </Card>
+  );
+}
 
 export default function Home() {
   const router = useRouter();
   const [quickTopic, setQuickTopic] = useState("");
-  const [statusLoaded, setStatusLoaded] = useState(false);
-  const [voiceExists, setVoiceExists] = useState<boolean | null>(null);
-  const [savedWeeksCount, setSavedWeeksCount] = useState<number | null>(null);
-  const [activeTheme, setActiveTheme] = useState<string>("clean-light");
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const [voiceRes, weekRes, featRes] = await Promise.all([
-          fetch("/api/voice").catch(() => null),
-          fetch("/api/week").catch(() => null),
-          fetch("/api/features").catch(() => null),
-        ]);
-        if (cancelled) return;
-        if (voiceRes?.ok) {
-          const v = (await voiceRes.json().catch(() => ({}))) as { exists?: boolean };
-          setVoiceExists(v.exists === true);
-        }
-        if (weekRes?.ok) {
-          const w = (await weekRes.json().catch(() => ({}))) as { weeks?: unknown };
-          if (Array.isArray(w.weeks)) setSavedWeeksCount(w.weeks.length);
-        }
-        if (featRes?.ok) {
-          const rows = (await featRes.json().catch(() => [])) as Array<{ key?: string; currentValue?: unknown }>;
-          if (Array.isArray(rows)) {
-            const themeRow = rows.find((r) => r.key === "theme");
-            if (typeof themeRow?.currentValue === "string") setActiveTheme(themeRow.currentValue);
-          }
-        }
-      } catch {
-        // Non-critical overview metrics.
-      } finally {
-        if (!cancelled) setStatusLoaded(true);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { loaded, voiceReady, weeks, features } = useStudioStatus("page");
+  const theme = featureValue(features, "theme");
+  const activeTheme = typeof theme === "string" ? theme : "clean-light";
 
   function handleQuickStart(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = quickTopic.trim();
-    if (!trimmed) {
-      router.push("/daily");
-      return;
-    }
-    router.push(`/daily?topic=${encodeURIComponent(trimmed)}`);
+    router.push(trimmed ? `/daily?topic=${encodeURIComponent(trimmed)}` : "/daily");
   }
 
   return (
@@ -110,64 +56,41 @@ export default function Home() {
       </header>
 
       {/* Quick-start Topic Launcher */}
-      <form
-        onSubmit={handleQuickStart}
-        className="mt-6 rounded-xl border border-border bg-surface p-4 sm:p-5"
-      >
-        <label htmlFor="home-quick-topic" className="block text-sm font-medium text-foreground">
-          Quick-start a daily topic
-        </label>
+      <form onSubmit={handleQuickStart} className="mt-6 rounded-xl border border-border bg-surface p-4 sm:p-5">
+        <Field id="home-quick-topic" look="block-sm" label="Quick-start a daily topic" />
         <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
-          <input
+          <TextInput
             id="home-quick-topic"
             type="text"
             value={quickTopic}
             onChange={(e) => setQuickTopic(e.target.value)}
             placeholder="e.g. Why local-first tools beat SaaS bloat"
-            className="min-h-[42px] flex-1 rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
+            look="hero"
           />
-          <button
-            type="submit"
-            className="min-h-[42px] rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"
-          >
+          <Button type="submit" variant="primary-hero">
             Draft angles →
-          </button>
+          </Button>
         </div>
       </form>
 
       {/* Live Readiness Cards */}
       <section aria-label="Studio readiness" className="mt-6 grid gap-4 sm:grid-cols-3">
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="text-xs text-muted">Voice Profile</div>
-          <div className="mt-1 text-xl font-semibold text-foreground">
-            {!statusLoaded ? "Checking…" : voiceExists === null ? "Unavailable" : voiceExists ? "voice.md" : "Not set"}
-          </div>
-          <div
-            className={`mt-1 text-xs ${
-              voiceExists === true ? "text-success-text" : voiceExists === false ? "text-warning-text" : "text-muted"
-            }`}
-          >
-            {!statusLoaded
+        <Stat
+          label="Voice Profile"
+          value={!loaded ? "Checking…" : voiceReady === null ? "Unavailable" : voiceReady ? "voice.md" : "Not set"}
+          noteInk={voiceReady === true ? "text-success-text" : voiceReady === false ? "text-warning-text" : "text-muted"}
+          note={
+            !loaded
               ? "Loading status"
-              : voiceExists === null
+              : voiceReady === null
                 ? "Could not reach /api/voice"
-                : voiceExists
+                : voiceReady
                   ? "Active across drafts"
-                  : "Add 3–5 samples in Voice"}
-          </div>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="text-xs text-muted">Saved Weeks</div>
-          <div className="mt-1 text-xl font-semibold text-foreground">
-            {!statusLoaded ? "…" : savedWeeksCount === null ? "—" : savedWeeksCount}
-          </div>
-          <div className="mt-1 text-xs text-muted">7-day × 3-channel plans</div>
-        </div>
-        <div className="rounded-xl border border-border bg-surface p-4">
-          <div className="text-xs text-muted">Carousel Theme</div>
-          <div className="mt-1 text-xl font-semibold capitalize text-foreground">{activeTheme.replace("-", " ")}</div>
-          <div className="mt-1 text-xs text-accent-text">Live 4:5 preview ready</div>
-        </div>
+                  : "Add 3–5 samples in Voice"
+          }
+        />
+        <Stat label="Saved Weeks" value={!loaded ? "…" : weeks === null ? "—" : weeks.length} note="7-day × 3-channel plans" />
+        <Stat label="Carousel Theme" capitalize value={activeTheme.replace("-", " ")} noteInk="text-accent-text" note="Live 4:5 preview ready" />
       </section>
 
       {/* Workflow Directory */}

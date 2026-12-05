@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Alert, Button, Card, Select, StatusText, TextInput } from "@/components/ui";
+import { apiJson, errorText } from "@/lib/client/api";
+import { useAction, useMountLoad } from "@/lib/client/use-action";
 import {
   buildPerfPostPayload,
   CHANNELS,
   normalizePerfResponse,
+  PLATFORM_LABELS,
   type Channel,
   type PerfState,
   type PostFormat,
@@ -24,8 +28,26 @@ type PerfPanelProps = {
   syncTrigger?: number;
 };
 
-const FIELD_CLASS =
-  "min-h-[38px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground placeholder:text-muted focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/40";
+const NET = "Could not reach /api/perf.";
+const WIDE = " sm:col-span-2 md:col-span-3";
+const EMPTY_METRICS = { reach: "", likes: "", comments: "", shares: "", followers: "" };
+type Metric = keyof typeof EMPTY_METRICS;
+const METRICS: Array<[Metric, string, string]> = [
+  ["reach", "Reach", "e.g. 1200"],
+  ["likes", "Likes", "0"],
+  ["comments", "Comments", "0"],
+  ["shares", "Shares", "0"],
+  ["followers", "Followers", "e.g. 540"],
+];
+
+function F({ label, wide = "", children }: { label: string; wide?: string; children: ReactNode }) {
+  return (
+    <label className={`flex flex-col gap-1 text-xs font-medium text-muted${wide}`}>
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
 
 export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelProps) {
   const [perf, setPerf] = useState<PerfState | null>(null);
@@ -44,142 +66,46 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   const [manualPlatform, setManualPlatform] = useState<Channel>("linkedin");
   const [manualTopic, setManualTopic] = useState("");
   const [manualFormat, setManualFormat] = useState<PostFormat>("text");
-  const [reach, setReach] = useState("");
-  const [likes, setLikes] = useState("");
-  const [comments, setComments] = useState("");
-  const [shares, setShares] = useState("");
-  const [followers, setFollowers] = useState("");
-
-  const [busy, setBusy] = useState<"" | "save" | "reset">("");
-  const [error, setError] = useState("");
-  const [status, setStatus] = useState("");
+  const [metrics, setMetrics] = useState(EMPTY_METRICS);
   const [showForm, setShowForm] = useState(false);
+  const { busy, error, status, setError, setStatus, run } = useAction<"save" | "reset">();
 
-  const loadPerf = useCallback(async () => {
-    try {
-      const res = await fetch("/api/perf?sync=true");
-      if (!res.ok) {
-        setUnavailable(true);
-        return;
-      }
-      const raw = (await res.json().catch(() => null)) as unknown;
-      const normalized = normalizePerfResponse(raw);
-      if (!normalized) {
-        setUnavailable(true);
-        return;
-      }
+  async function loadPerf(isCancelled: () => boolean = () => false) {
+    const r = await apiJson<unknown>("/api/perf?sync=true");
+    if (isCancelled()) return;
+    const normalized = r.ok ? normalizePerfResponse(r.data) : null;
+    if (normalized) {
       setPerf(normalized);
       setUnavailable(false);
-    } catch {
-      setUnavailable(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    } else setUnavailable(true);
+    setLoading(false);
+  }
 
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetch("/api/perf?sync=true");
-        if (cancelled) return;
-        if (!res.ok) {
-          setUnavailable(true);
-          return;
-        }
-        const raw = (await res.json().catch(() => null)) as unknown;
-        if (cancelled) return;
-        const normalized = normalizePerfResponse(raw);
-        if (!normalized) {
-          setUnavailable(true);
-          return;
-        }
-        setPerf(normalized);
-        setUnavailable(false);
-      } catch {
-        if (!cancelled) setUnavailable(true);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [syncTrigger]);
+  useMountLoad(loadPerf, [syncTrigger]);
 
   async function handleLogMetrics(e: React.FormEvent) {
     e.preventDefault();
-    if (busy) return;
-    setError("");
-    setStatus("");
-
     const selected = postOptions.find((p) => p.id === selectedPostId);
+    const { reach, followers } = metrics;
     const payload = buildPerfPostPayload(
       selected
-        ? {
-            postId: selected.id,
-            date: selected.date,
-            platform: selected.platform,
-            topic: selected.topic,
-            format: selected.format,
-            reach,
-            followers,
-          }
-        : {
-            date: manualDate,
-            platform: manualPlatform,
-            topic: manualTopic,
-            format: manualFormat,
-            reach,
-            followers,
-          },
+        ? { postId: selected.id, date: selected.date, platform: selected.platform, topic: selected.topic, format: selected.format, reach, followers }
+        : { date: manualDate, platform: manualPlatform, topic: manualTopic, format: manualFormat, reach, followers },
     );
-
-    setBusy("save");
-    try {
-      const res = await fetch("/api/perf", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      setBusy("");
-      if (!res.ok) {
-        setError(typeof raw.error === "string" ? raw.error : "Could not save performance metrics.");
-        return;
-      }
-      await loadPerf();
-      setReach("");
-      setLikes("");
-      setComments("");
-      setShares("");
-      setFollowers("");
-      setStatus("Metrics logged.");
-    } catch {
-      setBusy("");
-      setError("Could not reach /api/perf.");
-    }
+    const r = await run("save", () => apiJson("/api/perf", { method: "POST", body: payload, networkError: NET }));
+    if (!r) return;
+    if (!r.ok) return setError(errorText(r.data, "Could not save performance metrics."));
+    await loadPerf();
+    setMetrics(EMPTY_METRICS);
+    setStatus("Metrics logged.");
   }
 
   async function handleReset() {
-    if (busy) return;
-    setError("");
-    setStatus("");
-    setBusy("reset");
-    try {
-      const res = await fetch("/api/perf", { method: "DELETE" });
-      const raw = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      setBusy("");
-      if (!res.ok) {
-        setError(typeof raw.error === "string" ? raw.error : "Could not reset performance log.");
-        return;
-      }
-      await loadPerf();
-      setStatus("Performance log reset.");
-    } catch {
-      setBusy("");
-      setError("Could not reach /api/perf.");
-    }
+    const r = await run("reset", () => apiJson("/api/perf", { method: "DELETE", networkError: NET }));
+    if (!r) return;
+    if (!r.ok) return setError(errorText(r.data, "Could not reset performance log."));
+    await loadPerf();
+    setStatus("Performance log reset.");
   }
 
   const loggedCount = perf?.loggedCount ?? 0;
@@ -189,10 +115,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   const pct = Math.min(100, Math.round((loggedCount / Math.max(1, threshold)) * 100));
 
   return (
-    <section
-      aria-labelledby="perf-heading"
-      className="rounded-xl border border-border bg-surface p-5 text-foreground"
-    >
+    <Card as="section" aria-labelledby="perf-heading" pad="p-5" append="text-foreground">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -201,18 +124,12 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
             </h2>
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                active
-                  ? "border border-success-border bg-success-bg text-success-text"
-                  : "border border-border bg-background text-muted"
+                active ? "border border-success-border bg-success-bg text-success-text" : "border border-border bg-background text-muted"
               }`}
             >
               {loggedCount} / {threshold} posts logged
             </span>
-            {active && (
-              <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">
-                Ranking active
-              </span>
-            )}
+            {active && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">Ranking active</span>}
           </div>
           <p className="mt-1 text-xs text-muted">
             {loading
@@ -228,22 +145,17 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowForm((v) => !v)}
-            disabled={unavailable}
-            className="min-h-[36px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
-          >
+          <Button type="button" variant="secondary-36-xs" onClick={() => setShowForm((v) => !v)} disabled={unavailable}>
             {showForm ? "Hide metrics form" : "Log metrics"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="secondary-36-xs-muted"
             onClick={() => void handleReset()}
             disabled={unavailable || busy !== "" || loggedCount === 0}
-            className="min-h-[36px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-surface-elevated hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
           >
             {busy === "reset" ? "Resetting..." : "Reset Log"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -255,19 +167,14 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
         aria-valuemax={100}
         className="mt-3 h-2 w-full overflow-hidden rounded-full border border-border bg-background"
       >
-        <div
-          className={`h-full transition-all ${active ? "bg-success-text" : "bg-accent"}`}
-          style={{ width: `${pct}%` }}
-        />
+        <div className={`h-full transition-all ${active ? "bg-success-text" : "bg-accent"}`} style={{ width: `${pct}%` }} />
       </div>
 
       {active && perf && (
         <div className="mt-4 rounded-xl border border-border bg-background p-3.5">
           <h3 className="text-sm font-semibold text-foreground">Ranked angle insights</h3>
           {perf.ranked.length === 0 ? (
-            <p className="mt-1 text-xs text-muted">
-              No topic + format pair has at least 3 logged posts yet.
-            </p>
+            <p className="mt-1 text-xs text-muted">No topic + format pair has at least 3 logged posts yet.</p>
           ) : (
             <ol className="mt-2.5 flex flex-col gap-2">
               {perf.ranked.map((item, idx) => (
@@ -282,9 +189,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
                     <p className="mt-0.5 text-muted">{item.reason}</p>
                   </div>
                   <div className="text-right text-foreground">
-                    <div className="font-medium text-success-text">
-                      {Math.round(item.avgReach).toLocaleString()} avg reach
-                    </div>
+                    <div className="font-medium text-success-text">{Math.round(item.avgReach).toLocaleString()} avg reach</div>
                     <div className="text-xs text-muted">{item.count} posts</div>
                   </div>
                 </li>
@@ -295,158 +200,92 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
       )}
 
       {showForm && (
-        <form
-          onSubmit={handleLogMetrics}
-          className="mt-4 flex flex-col gap-3 border-t border-border pt-4"
-        >
+        <form onSubmit={handleLogMetrics} className="mt-4 flex flex-col gap-3 border-t border-border pt-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted sm:col-span-2 md:col-span-3">
-              <span>Post (optional)</span>
-              <select
-                value={selectedPostId}
-                onChange={(e) => setSelectedPostId(e.target.value)}
-                className={FIELD_CLASS}
-              >
+            <F label="Post (optional)" wide={WIDE}>
+              <Select look="field-tight" value={selectedPostId} onChange={(e) => setSelectedPostId(e.target.value)}>
                 <option value="">General / manual entry</option>
                 {postOptions.map((opt) => (
                   <option key={opt.id} value={opt.id}>
                     {opt.label}
                   </option>
                 ))}
-              </select>
-            </label>
+              </Select>
+            </F>
 
             {selectedPostId === "" && (
               <>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-                  <span>Date</span>
-                  <input
-                    type="date"
-                    value={manualDate}
-                    onChange={(e) => setManualDate(e.target.value)}
-                    className={FIELD_CLASS}
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-                  <span>Platform</span>
-                  <select
+                <F label="Date">
+                  <TextInput look="field-tight" type="date" value={manualDate} onChange={(e) => setManualDate(e.target.value)} />
+                </F>
+                <F label="Platform">
+                  <Select
+                    look="field-tight"
                     value={manualPlatform}
                     onChange={(e) => {
                       const v = e.target.value;
                       if (CHANNELS.includes(v as Channel)) setManualPlatform(v as Channel);
                     }}
-                    className={FIELD_CLASS}
                   >
-                    <option value="linkedin">LinkedIn</option>
-                    <option value="instagram">Instagram</option>
-                    <option value="facebook">Facebook</option>
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-                  <span>Format</span>
-                  <select
+                    {CHANNELS.map((ch) => (
+                      <option key={ch} value={ch}>
+                        {PLATFORM_LABELS[ch]}
+                      </option>
+                    ))}
+                  </Select>
+                </F>
+                <F label="Format">
+                  <Select
+                    look="field-tight"
                     value={manualFormat}
                     onChange={(e) => setManualFormat(e.target.value === "carousel" ? "carousel" : "text")}
-                    className={FIELD_CLASS}
                   >
                     <option value="text">Text</option>
                     <option value="carousel">Carousel</option>
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1 text-xs font-medium text-muted sm:col-span-2 md:col-span-3">
-                  <span>Topic (for angle ranking)</span>
-                  <input
+                  </Select>
+                </F>
+                <F label="Topic (for angle ranking)" wide={WIDE}>
+                  <TextInput
+                    look="field-tight"
                     type="text"
                     value={manualTopic}
                     onChange={(e) => setManualTopic(e.target.value)}
                     placeholder="e.g. AI Ops"
-                    className={FIELD_CLASS}
                   />
-                </label>
+                </F>
               </>
             )}
 
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-              <span>Reach</span>
-              <input
-                type="number"
-                min={0}
-                value={reach}
-                onChange={(e) => setReach(e.target.value)}
-                placeholder="e.g. 1200"
-                className={FIELD_CLASS}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-              <span>Likes</span>
-              <input
-                type="number"
-                min={0}
-                value={likes}
-                onChange={(e) => setLikes(e.target.value)}
-                placeholder="0"
-                className={FIELD_CLASS}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-              <span>Comments</span>
-              <input
-                type="number"
-                min={0}
-                value={comments}
-                onChange={(e) => setComments(e.target.value)}
-                placeholder="0"
-                className={FIELD_CLASS}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-              <span>Shares</span>
-              <input
-                type="number"
-                min={0}
-                value={shares}
-                onChange={(e) => setShares(e.target.value)}
-                placeholder="0"
-                className={FIELD_CLASS}
-              />
-            </label>
-
-            <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-              <span>Followers</span>
-              <input
-                type="number"
-                min={0}
-                value={followers}
-                onChange={(e) => setFollowers(e.target.value)}
-                placeholder="e.g. 540"
-                className={FIELD_CLASS}
-              />
-            </label>
+            {METRICS.map(([key, label, placeholder]) => (
+              <F key={key} label={label}>
+                <TextInput
+                  look="field-tight"
+                  type="number"
+                  min={0}
+                  value={metrics[key]}
+                  onChange={(e) => setMetrics((m) => ({ ...m, [key]: e.target.value }))}
+                  placeholder={placeholder}
+                />
+              </F>
+            ))}
           </div>
 
           <div className="flex items-center gap-3">
-            <button
-              type="submit"
-              disabled={busy !== ""}
-              className="min-h-[36px] rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
-            >
+            <Button type="submit" variant="primary-36-xs" disabled={busy !== ""}>
               {busy === "save" ? "Saving..." : "Save metrics"}
-            </button>
+            </Button>
           </div>
         </form>
       )}
 
-      {error && (
-        <p role="alert" className="mt-3 rounded-lg border border-danger-border bg-danger-bg p-2.5 text-xs text-danger-text">
-          {error}
-        </p>
-      )}
+      <Alert mode="bare" pad="p-2.5" size="xs" className="mt-3">
+        {error}
+      </Alert>
       {status && !error && (
-        <p role="status" className="mt-3 text-xs text-success-text">{status}</p>
+        <StatusText ink="success" size="xs" className="mt-3">
+          {status}
+        </StatusText>
       )}
-    </section>
+    </Card>
   );
 }

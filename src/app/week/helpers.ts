@@ -248,3 +248,64 @@ export function buildPerfPostPayload(input: BuildPerfPayloadInput): Record<strin
 
   return payload;
 }
+
+export const PLATFORM_LABELS: Record<Channel, string> = {
+  linkedin: "LinkedIn",
+  instagram: "Instagram",
+  facebook: "Facebook",
+};
+
+/** Export errors: `reasons` joined by spaces when present, else `error`, else the fallback. */
+export function reasonsOrError(data: Record<string, unknown>, fallback: string): string {
+  const reasons = Array.isArray(data.reasons) ? data.reasons.filter((r): r is string => typeof r === "string") : [];
+  if (reasons.length > 0) return reasons.join(" ");
+  return typeof data.error === "string" ? data.error : fallback;
+}
+
+export interface BriefForm {
+  goal: string;
+  audience: string;
+  topic: string;
+  angle: string;
+  keyPoints: string;
+  cta: string;
+  link: string;
+  format: PostFormat;
+  reviewRequired: boolean;
+}
+
+const str = (data: Record<string, unknown>, key: string) => (typeof data[key] === "string" ? (data[key] as string) : "");
+
+/** The brief form as a saved brief.md fills it; empty when there is none. */
+export function briefFromData(data: Record<string, unknown> | undefined): BriefForm {
+  const d = data ?? {};
+  const kp = d.key_points;
+  return {
+    goal: str(d, "goal"),
+    audience: str(d, "audience"),
+    topic: str(d, "topic"),
+    angle: str(d, "angle"),
+    keyPoints: Array.isArray(kp) ? kp.filter((v): v is string => typeof v === "string").join("\n") : str(d, "key_points"),
+    cta: str(d, "cta"),
+    link: str(d, "link"),
+    format: d.format === "carousel" ? "carousel" : "text",
+    reviewRequired: d.review_required === true,
+  };
+}
+
+/** The `brief` object POST /api/week expects: trimmed, empty optional fields left out. */
+export function buildBriefPayload(b: BriefForm): Record<string, unknown> {
+  const opt = (key: string, v: string) => (v.trim() ? { [key]: v.trim() } : {});
+  const keyPoints = b.keyPoints.split("\n").map((l) => l.trim()).filter(Boolean);
+  return {
+    goal: b.goal.trim(),
+    ...opt("audience", b.audience),
+    ...opt("topic", b.topic),
+    ...opt("angle", b.angle),
+    ...(b.keyPoints.trim() ? { key_points: keyPoints } : {}),
+    ...opt("cta", b.cta),
+    ...opt("link", b.link),
+    format: b.format,
+    review_required: b.reviewRequired,
+  };
+}

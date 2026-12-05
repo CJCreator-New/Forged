@@ -1,196 +1,102 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { apiJson, errorText, type Json } from "@/lib/client/api";
+import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextArea } from "@/components/ui";
 import {
   computeLineDiff,
   formatExportError,
+  mapSavedVariants,
+  noteText,
+  parseLint,
   type DraftResult,
-  type Issue,
+  type LintState,
   type PostLength,
   type VariantItem,
 } from "./helpers";
 
-const PLATFORM_NAMES: Record<string, string> = {
-  linkedin: "LinkedIn",
-  instagram: "Instagram",
-  facebook: "Facebook",
-};
-
-const NOTE_TEXT: Record<string, string> = {
-  voice_missing: "No voice file found, so the draft uses a neutral voice.",
-  humanise_failed: "The natural-sounding rewrite did not work, so the first draft is kept.",
-  length_miss: "The draft is outside the target length.",
-  variant_dropped: "One alternative version was dropped because it changed a number.",
-  variants_failed: "Alternative versions could not be made.",
-};
-
+const PLATFORM_NAMES: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
 const LENGTH_OPTIONS: Array<{ value: PostLength; label: string }> = [
   { value: "short", label: "Short" },
   { value: "medium", label: "Standard (Medium)" },
   { value: "long", label: "Long" },
 ];
-
-const RATING_OPTIONS: Array<{ value: number; label: string }> = [
-  { value: 1, label: "1 — Heavy rewrite" },
-  { value: 2, label: "2 — Major edits" },
-  { value: 3, label: "3 — Light edits" },
-  { value: 4, label: "4 — Minor tweak" },
-  { value: 5, label: "5 — Ready as-is" },
-];
-
-function noteText(n: string): string {
-  if (n.startsWith("error:")) return "This platform failed. Nothing was saved for it.";
-  return NOTE_TEXT[n] ?? n;
-}
-
-async function callJson(
-  url: string,
-  method: "POST" | "PATCH",
-  body: unknown,
-): Promise<{ ok: boolean; status: number; data: Record<string, unknown> }> {
-  try {
-    const res = await fetch(url, {
-      method,
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    return { ok: res.ok, status: res.status, data };
-  } catch {
-    return { ok: false, status: 0, data: { error: "Could not reach the app. Is it still running?" } };
-  }
-}
-
-function errMsg(data: Record<string, unknown>): string {
-  return typeof data.error === "string" ? data.error : "Something went wrong.";
-}
-
-function parseIssues(items: unknown): Issue[] {
-  if (!Array.isArray(items)) return [];
-  const out: Issue[] = [];
-  for (const item of items) {
-    if (typeof item === "string") {
-      const idx = item.indexOf(":");
-      if (idx > 0) {
-        out.push({ id: item.slice(0, idx).trim(), message: item.slice(idx + 1).trim() });
-      } else {
-        out.push({ id: "LINT", message: item });
-      }
-    } else if (item && typeof item === "object") {
-      const obj = item as { id?: unknown; message?: unknown };
-      if (typeof obj.message === "string") {
-        out.push({ id: typeof obj.id === "string" ? obj.id : "LINT", message: obj.message });
-      }
-    }
-  }
-  return out;
-}
-
-type ResultCardProps = {
-  r: DraftResult;
-  date: string;
-  usedTopic: string;
-  picked: string;
-  defaultLength: PostLength;
+const RATING_OPTIONS = ["Heavy rewrite", "Major edits", "Light edits", "Minor tweak", "Ready as-is"].map((t, i) => ({ value: i + 1, label: `${i + 1} — ${t}` }));
+const TONE = {
+  ok: "border-success-border bg-success-bg text-success-text",
+  warn: "border-warning-border bg-warning-bg text-warning-text",
+  bad: "border-danger-border bg-danger-bg text-danger-text",
 };
+const CAP = "text-xs font-medium uppercase text-muted";
+const MUTED_PILL = "rounded-full border border-border bg-background px-2.5 py-0.5 text-xs";
+const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
+const errMsg = (data: Json) => errorText(data, "Something went wrong.");
+
+type Busy = "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick" | "export";
+type ResultCardProps = { r: DraftResult; date: string; usedTopic: string; picked: string; defaultLength: PostLength };
+
+function Bullets({ items, className }: { items: string[]; className: string }) {
+  if (items.length === 0) return null;
+  return (
+    <ul className={className}>
+      {items.map((t, i) => (
+        <li key={i}>{t}</li>
+      ))}
+    </ul>
+  );
+}
 
 export default function ResultCard({ r, date, usedTopic, picked, defaultLength }: ResultCardProps) {
   const initialVariants = Array.isArray(r.variants) ? r.variants : [];
   const initialVariantCount = typeof r.variants === "number" ? r.variants : initialVariants.length;
+  const name = PLATFORM_NAMES[r.platform] ?? r.platform;
 
   const [currentBody, setCurrentBody] = useState(r.body);
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
-
   const [activeLength, setActiveLength] = useState<PostLength>(r.length ?? defaultLength);
   const [selectedLength, setSelectedLength] = useState<PostLength>(r.length ?? defaultLength);
   const [lengthNote, setLengthNote] = useState("");
-
-  const [hard, setHard] = useState<Issue[]>(r.hard);
-  const [soft, setSoft] = useState<Issue[]>(r.soft);
-  const [passed, setPassed] = useState<boolean>(r.passed);
-
+  const [lint, setLint] = useState<LintState>({ hard: r.hard, soft: r.soft, passed: r.passed });
   const [variants, setVariants] = useState<VariantItem[]>(initialVariants);
   const [selectedVariantIndex, setSelectedVariantIndex] = useState<number | null>(
-    r.selected_variant_index ?? (initialVariants[0]?.variant_index ?? null),
+    r.selected_variant_index ?? initialVariants[0]?.variant_index ?? null,
   );
   const [variantNote, setVariantNote] = useState(
     initialVariants.length === 0 && initialVariantCount > 0
       ? `${initialVariantCount} variant(s) were saved with this draft. Click "Generate variants" to view and compare options side by side.`
       : "",
   );
-
-  const [beforeBody, setBeforeBody] = useState<string | null>(r.rawBody ?? null);
-  const [afterBody, setAfterBody] = useState<string | null>(r.rawBody ? r.body : null);
-  const [humaniseChanges, setHumaniseChanges] = useState<string[]>([]);
+  const [diff, setDiff] = useState(r.rawBody ? { before: r.rawBody, after: r.body, changes: [] as string[] } : null);
   const [humaniseNote, setHumaniseNote] = useState("");
   const [showDiff, setShowDiff] = useState(Boolean(r.rawBody));
-
   const [reviewRequired, setReviewRequired] = useState(Boolean(r.review_required));
   const [reviewed, setReviewed] = useState(r.status === "reviewed");
   const [exported, setExported] = useState(r.status === "exported");
   const [exportPath, setExportPath] = useState<string | null>(null);
-  const [editRating, setEditRating] = useState<number | null>(
-    typeof r.edit_rating === "number" ? r.edit_rating : null,
+  const [editRating, setEditRating] = useState<number | null>(typeof r.edit_rating === "number" ? r.edit_rating : null);
+  const { busy, error: cardError, status: cardStatus, setError: setCardError, setStatus: setCardStatus, run } = useAction<Busy>();
+
+  useMountLoad(
+    async (cancelled) => {
+      if (initialVariants.length > 0 || initialVariantCount === 0 || !date || r.path === "") return;
+      const { ok, data } = await apiJson<{ variants?: Parameters<typeof mapSavedVariants>[0] }>(
+        `/api/pick?date=${encodeURIComponent(date)}&platform=${encodeURIComponent(r.platform)}`,
+      );
+      if (!ok || cancelled() || !Array.isArray(data.variants) || data.variants.length === 0) return;
+      setVariants(mapSavedVariants(data.variants));
+      const sel = data.variants.find((v) => v.selected);
+      if (sel) setSelectedVariantIndex(sel.variant_index);
+      setVariantNote("");
+    },
+    [date, initialVariantCount, initialVariants.length, r.path, r.platform],
   );
 
-  const [busy, setBusy] = useState<
-    "" | "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick" | "export"
-  >("");
-  const [cardError, setCardError] = useState("");
-  const [cardStatus, setCardStatus] = useState("");
-
-  useEffect(() => {
-    if (initialVariants.length > 0 || initialVariantCount === 0 || !date || r.path === "") return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const res = await fetch(
-          `/api/pick?date=${encodeURIComponent(date)}&platform=${encodeURIComponent(r.platform)}`,
-        );
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          variants?: Array<{
-            variant_index: number;
-            selected?: boolean;
-            body: string;
-            data?: { lint?: { hard?: unknown; soft?: unknown } };
-          }>;
-        };
-        if (cancelled || !Array.isArray(data.variants) || data.variants.length === 0) return;
-        const mapped: VariantItem[] = data.variants.map((v) => {
-          const vHard = parseIssues(v.data?.lint?.hard);
-          const vSoft = parseIssues(v.data?.lint?.soft);
-          return {
-            variant_index: v.variant_index,
-            hook: v.body.split(/\r?\n/)[0] ?? "",
-            body: v.body,
-            lint: { hard: vHard, soft: vSoft, passed: vHard.length === 0 },
-          };
-        });
-        setVariants(mapped);
-        const sel = data.variants.find((v) => v.selected);
-        if (sel) setSelectedVariantIndex(sel.variant_index);
-        setVariantNote("");
-      } catch {
-        // Keep fallback note if GET /api/pick fails.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [date, initialVariantCount, initialVariants.length, r.path, r.platform]);
-
-  function applyLintResult(lint: unknown) {
-    if (!lint || typeof lint !== "object") return;
-    const obj = lint as { hard?: unknown; soft?: unknown; passed?: boolean };
-    const nextHard = parseIssues(obj.hard);
-    const nextSoft = parseIssues(obj.soft);
-    const nextPassed = typeof obj.passed === "boolean" ? obj.passed : nextHard.length === 0;
-    setHard(nextHard);
-    setSoft(nextSoft);
-    setPassed(nextPassed);
-  }
+  const applyLint = (value: unknown) => {
+    const next = parseLint(value);
+    if (next) setLint(next);
+  };
 
   async function handleCopy() {
     if (!currentBody) return;
@@ -203,216 +109,112 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     }
   }
 
-  async function runLint(bodyToLint: string, nextReviewRequired = reviewRequired) {
-    const res = await callJson("/api/lint", "POST", {
-      platform: r.platform,
-      body: bodyToLint,
-      length: activeLength,
-      reviewRequired: nextReviewRequired,
-    });
-    if (res.ok) {
-      applyLintResult(res.data);
-    } else {
-      setCardError(errMsg(res.data));
-    }
+  async function runLint(body: string, nextReviewRequired = reviewRequired, length = activeLength) {
+    const res = await apiJson("/api/lint", { body: { platform: r.platform, body, length, reviewRequired: nextReviewRequired } });
+    if (res.ok) applyLint(res.data);
+    else setCardError(errMsg(res.data));
   }
 
+  /** Request under a busy key that is released as soon as the response arrives. Returns data on success. */
+  async function act(key: Busy, url: string, body: Json, opts: { method?: "PATCH"; before?: () => void; err?: (d: Json) => string } = {}) {
+    const res = await run(key, () => {
+      opts.before?.();
+      return apiJson(url, { method: opts.method ?? "POST", body });
+    });
+    if (res && !res.ok) setCardError((opts.err ?? errMsg)(res.data));
+    return res?.ok ? res.data : undefined;
+  }
+
+  const patchPick = (fields: Json) => act("pick", "/api/pick", { date, platform: r.platform, ...fields }, { method: "PATCH" });
+
   async function handleRelint() {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setBusy("lint");
-    await runLint(currentBody, reviewRequired);
-    setBusy("");
-    setCardStatus("Lint updated.");
+    const done = await run("lint", async () => {
+      await runLint(currentBody, reviewRequired);
+      return true;
+    });
+    if (done) setCardStatus("Lint updated.");
   }
 
   async function handleGenerateVariants() {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setVariantNote("");
-    setBusy("variants");
-    const res = await callJson("/api/variants", "POST", {
-      date,
-      platform: r.platform,
-      body: currentBody,
-      topic: usedTopic,
-      angle: picked,
-      length: activeLength,
-    });
-    setBusy("");
-    if (!res.ok) {
-      setCardError(errMsg(res.data));
-      return;
-    }
-    if (res.data.skipped === true) {
-      setVariantNote(
-        typeof res.data.reason === "string"
-          ? res.data.reason
-          : "Variants are turned off (set to 1 in Settings).",
-      );
-      return;
-    }
-    const list = Array.isArray(res.data.variants) ? (res.data.variants as VariantItem[]) : [];
+    const body = { date, platform: r.platform, body: currentBody, topic: usedTopic, angle: picked, length: activeLength };
+    const data = await act("variants", "/api/variants", body, { before: () => setVariantNote("") });
+    if (!data) return;
+    if (data.skipped === true) return setVariantNote(str(data.reason, "Variants are turned off (set to 1 in Settings)."));
+    const list = Array.isArray(data.variants) ? (data.variants as VariantItem[]) : [];
     setVariants(list);
     setSelectedVariantIndex(null);
-    if (list.length === 0) {
-      setVariantNote("No variants were returned.");
-    }
+    if (list.length === 0) setVariantNote("No variants were returned.");
   }
 
   async function handleSelectVariant(v: VariantItem) {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setBusy("select-variant");
-    const res = await callJson("/api/pick", "PATCH", {
-      date,
-      platform: r.platform,
-      selected_variant_index: v.variant_index,
-    });
-    setBusy("");
-    if (!res.ok) {
-      setCardError(errMsg(res.data));
-      return;
-    }
-    const promotedBody = typeof res.data.body === "string" ? res.data.body : v.body;
-    const nestedLint = (res.data.data as { lint?: unknown } | undefined)?.lint;
+    const body = { date, platform: r.platform, selected_variant_index: v.variant_index };
+    const data = await act("select-variant", "/api/pick", body, { method: "PATCH" });
+    if (!data) return;
     setSelectedVariantIndex(v.variant_index);
-    setCurrentBody(promotedBody);
-    applyLintResult(res.data.lint ?? nestedLint ?? v.lint);
+    setCurrentBody(str(data.body, v.body));
+    applyLint(data.lint ?? (data.data as { lint?: unknown } | undefined)?.lint ?? v.lint);
     setCardStatus(`Selected variant ${v.variant_index}.`);
   }
 
   async function handleRegenerateLength() {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setLengthNote("");
-    setBusy("length");
-    const res = await callJson("/api/length", "POST", {
-      date,
-      platform: r.platform,
-      length: selectedLength,
-      topic: usedTopic,
-      angle: picked,
-    });
-    setBusy("");
-    if (!res.ok) {
-      setCardError(errMsg(res.data));
-      return;
-    }
-    const nextLength = (res.data.length as PostLength | undefined) ?? selectedLength;
-    const nextBody = typeof res.data.body === "string" ? res.data.body : currentBody;
+    const body = { date, platform: r.platform, length: selectedLength, topic: usedTopic, angle: picked };
+    const data = await act("length", "/api/length", body, { before: () => setLengthNote("") });
+    if (!data) return;
+    const nextLength = (data.length as PostLength | undefined) ?? selectedLength;
+    const nextBody = str(data.body, currentBody);
     setActiveLength(nextLength);
     setCurrentBody(nextBody);
-    if (res.data.lint) {
-      applyLintResult(res.data.lint);
-    } else {
-      await runLint(nextBody, reviewRequired);
-    }
-    if (typeof res.data.previousPath === "string" && res.data.previousPath !== "") {
-      setLengthNote(`Previous version kept at content/${res.data.previousPath}.`);
+    // Pass the new length: activeLength in this closure still holds the old one.
+    if (data.lint) applyLint(data.lint);
+    else await runLint(nextBody, reviewRequired, nextLength);
+    if (typeof data.previousPath === "string" && data.previousPath !== "") {
+      setLengthNote(`Previous version kept at content/${data.previousPath}.`);
     }
     setCardStatus(`Regenerated at ${nextLength} length.`);
   }
 
   async function handleHumanise() {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setHumaniseNote("");
     const previousText = currentBody;
-    setBusy("humanise");
-    const res = await callJson("/api/humanise", "POST", {
-      text: previousText,
-      date,
-      platform: r.platform,
+    await run("humanise", async () => {
+      setHumaniseNote("");
+      const { ok, data } = await apiJson("/api/humanise", { body: { text: previousText, date, platform: r.platform } });
+      if (!ok) return setCardError(errMsg(data));
+      if (data.skipped === true) return setHumaniseNote(str(data.reason, "Humanise pass is turned off in Settings."));
+      if (data.keptNumbers === false) {
+        return setHumaniseNote("Humanise rewrite changed a number in the post, so the original draft was kept.");
+      }
+      const rewrite = str(data.rewrite, "");
+      if (!rewrite) return setHumaniseNote("No rewrite was returned.");
+      const changes = Array.isArray(data.changes) ? data.changes.filter((c): c is string => typeof c === "string") : [];
+      setDiff({ before: previousText, after: rewrite, changes });
+      setCurrentBody(rewrite);
+      setShowDiff(true);
+      if (data.lint) applyLint(data.lint);
+      else await runLint(rewrite, reviewRequired);
+      setCardStatus("Humanise pass applied.");
     });
-    if (!res.ok) {
-      setBusy("");
-      setCardError(errMsg(res.data));
-      return;
-    }
-    if (res.data.skipped === true) {
-      setBusy("");
-      setHumaniseNote(
-        typeof res.data.reason === "string" ? res.data.reason : "Humanise pass is turned off in Settings.",
-      );
-      return;
-    }
-    if (res.data.keptNumbers === false) {
-      setBusy("");
-      setHumaniseNote("Humanise rewrite changed a number in the post, so the original draft was kept.");
-      return;
-    }
-    const rewrite = typeof res.data.rewrite === "string" ? res.data.rewrite : "";
-    if (!rewrite) {
-      setBusy("");
-      setHumaniseNote("No rewrite was returned.");
-      return;
-    }
-    setBeforeBody(previousText);
-    setAfterBody(rewrite);
-    setCurrentBody(rewrite);
-    setHumaniseChanges(
-      Array.isArray(res.data.changes) ? (res.data.changes.filter((c): c is string => typeof c === "string")) : [],
-    );
-    setShowDiff(true);
-    if (res.data.lint) {
-      applyLintResult(res.data.lint);
-    } else {
-      await runLint(rewrite, reviewRequired);
-    }
-    setBusy("");
-    setCardStatus("Humanise pass applied.");
   }
 
   async function handleReviewRequiredChange(nextRequired: boolean) {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    const nextReviewed = nextRequired ? reviewed : false;
-    const nextStatus = nextRequired && nextReviewed ? "reviewed" : "draft";
-    setBusy("pick");
-    const res = await callJson("/api/pick", "PATCH", {
-      date,
-      platform: r.platform,
-      review_required: nextRequired,
-      status: nextStatus,
+    await run("pick", async () => {
+      const nextReviewed = nextRequired ? reviewed : false;
+      const status = nextRequired && nextReviewed ? "reviewed" : "draft";
+      const { ok, data } = await apiJson("/api/pick", {
+        method: "PATCH",
+        body: { date, platform: r.platform, review_required: nextRequired, status },
+      });
+      if (!ok) return setCardError(errMsg(data));
+      setReviewRequired(nextRequired);
+      setReviewed(nextReviewed);
+      setExported(false);
+      setExportPath(null);
+      await runLint(currentBody, nextRequired);
+      setCardStatus(nextRequired ? "Marked as requiring review." : "Review requirement cleared.");
     });
-    if (!res.ok) {
-      setBusy("");
-      setCardError(errMsg(res.data));
-      return;
-    }
-    setReviewRequired(nextRequired);
-    setReviewed(nextReviewed);
-    setExported(false);
-    setExportPath(null);
-    await runLint(currentBody, nextRequired);
-    setBusy("");
-    setCardStatus(nextRequired ? "Marked as requiring review." : "Review requirement cleared.");
   }
 
   async function handleReviewedChange(nextReviewed: boolean) {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    const nextStatus = nextReviewed ? "reviewed" : "draft";
-    setBusy("pick");
-    const res = await callJson("/api/pick", "PATCH", {
-      date,
-      platform: r.platform,
-      review_required: reviewRequired,
-      status: nextStatus,
-    });
-    setBusy("");
-    if (!res.ok) {
-      setCardError(errMsg(res.data));
-      return;
-    }
+    if (!(await patchPick({ review_required: reviewRequired, status: nextReviewed ? "reviewed" : "draft" }))) return;
     setReviewed(nextReviewed);
     setExported(false);
     setExportPath(null);
@@ -420,74 +222,33 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   }
 
   async function handleExportPost() {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setBusy("export");
-    const res = await callJson("/api/export/post", "POST", {
-      date,
-      channel: r.platform,
-    });
-    setBusy("");
-    if (!res.ok) {
-      setCardError(formatExportError(res.data));
-      return;
-    }
-    const pathStr = typeof res.data.path === "string" ? `content/${res.data.path}` : "";
+    const data = await act("export", "/api/export/post", { date, channel: r.platform }, { err: formatExportError });
+    if (!data) return;
+    const pathStr = typeof data.path === "string" ? `content/${data.path}` : "";
     setExported(true);
     setExportPath(pathStr || null);
-    setCardStatus(
-      pathStr ? `Exported to ${pathStr} (status: exported).` : "Exported (status: exported).",
-    );
+    setCardStatus(pathStr ? `Exported to ${pathStr} (status: exported).` : "Exported (status: exported).");
   }
 
   async function handleEditRatingChange(nextRating: number) {
-    if (busy) return;
-    setCardError("");
-    setCardStatus("");
-    setBusy("pick");
-    const res = await callJson("/api/pick", "PATCH", {
-      date,
-      platform: r.platform,
-      edit_rating: nextRating,
-    });
-    setBusy("");
-    if (!res.ok) {
-      setCardError(errMsg(res.data));
-      return;
-    }
+    if (!(await patchPick({ edit_rating: nextRating }))) return;
     setEditRating(nextRating);
     setCardStatus(`Saved edit rating (${nextRating}/5).`);
   }
 
-  const diffLines = beforeBody !== null && afterBody !== null ? computeLineDiff(beforeBody, afterBody) : [];
-  const variantColsClass =
-    variants.length >= 3 ? "grid grid-cols-1 gap-3 md:grid-cols-3" : "grid grid-cols-1 gap-3 md:grid-cols-2";
-
-  const btnSecondary =
-    "min-h-[36px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50";
+  const diffLines = diff ? computeLineDiff(diff.before, diff.after) : [];
+  const isBusy = busy !== "";
+  const { hard, soft, passed } = lint;
 
   return (
-    <li className="rounded-xl border border-border bg-surface p-5">
+    <Card as="li" pad="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold text-foreground">{PLATFORM_NAMES[r.platform] ?? r.platform}</h3>
-          <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs text-muted">
-            {activeLength}
-          </span>
-          {r.path !== "" && (
-            <span className="rounded-full border border-border bg-background px-2.5 py-0.5 text-xs tabular-nums text-muted">
-              {currentBody.length} chars
-            </span>
-          )}
+          <h3 className="font-semibold text-foreground">{name}</h3>
+          <span className={`${MUTED_PILL} text-muted`}>{activeLength}</span>
+          {r.path !== "" && <span className={`${MUTED_PILL} tabular-nums text-muted`}>{currentBody.length} chars</span>}
           {reviewRequired && (
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                reviewed
-                  ? "border-success-border bg-success-bg text-success-text"
-                  : "border-warning-border bg-warning-bg text-warning-text"
-              }`}
-            >
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${reviewed ? TONE.ok : TONE.warn}`}>
               {reviewed ? "Reviewed" : "Needs review"}
             </span>
           )}
@@ -498,17 +259,9 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
           )}
         </div>
         {r.path !== "" && (
-          <p
-            className={`rounded-full border px-2.5 py-0.5 text-xs ${
-              passed
-                ? "border-success-border bg-success-bg text-success-text"
-                : "border-danger-border bg-danger-bg text-danger-text"
-            }`}
-          >
+          <p className={`rounded-full border px-2.5 py-0.5 text-xs ${passed ? TONE.ok : TONE.bad}`}>
             Check result:{" "}
-            <strong className={passed ? "text-success-text" : "text-danger-text"}>
-              {passed ? "Passed" : "Needs a fix"}
-            </strong>
+            <strong className={passed ? "text-success-text" : "text-danger-text"}>{passed ? "Passed" : "Needs a fix"}</strong>
           </p>
         )}
       </div>
@@ -517,63 +270,35 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
         <p className="mt-2 text-sm text-danger-text">This draft could not be made.</p>
       ) : (
         <>
-          {hard.length > 0 && (
-            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-danger-text">
-              {hard.map((i) => (
-                <li key={i.id + i.message}>{i.message}</li>
-              ))}
-            </ul>
-          )}
-          {soft.length > 0 && (
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
-              {soft.map((i) => (
-                <li key={i.id + i.message}>{i.message}</li>
-              ))}
-            </ul>
-          )}
+          <Bullets items={hard.map((i) => i.message)} className="mt-3 list-disc space-y-1 pl-5 text-sm text-danger-text" />
+          <Bullets items={soft.map((i) => i.message)} className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted" />
           <p className="mt-2 text-xs text-muted">Saved as content/{r.path}</p>
         </>
       )}
 
-      {r.notes.length > 0 && (
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
-          {r.notes.map((n) => (
-            <li key={n}>{noteText(n)}</li>
-          ))}
-        </ul>
-      )}
+      <Bullets items={r.notes.map(noteText)} className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted" />
 
       {r.path !== "" && (
         <div className="mt-4 flex flex-col gap-4">
-          {/* Body display or inline edit */}
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wide text-muted">Draft body</span>
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopy}
-                  disabled={!currentBody}
-                  className="inline-flex min-h-[32px] items-center rounded px-2 py-1 text-xs font-medium text-muted underline hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
-                >
+                <Button type="button" variant="link" onClick={handleCopy} disabled={!currentBody}>
                   {copied ? "Copied" : "Copy"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing((v) => !v)}
-                  className="inline-flex min-h-[32px] items-center rounded px-2 py-1 text-xs font-medium text-muted underline hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                >
+                </Button>
+                <Button type="button" variant="link-nofade" onClick={() => setEditing((v) => !v)}>
                   {editing ? "Done editing" : "Edit text"}
-                </button>
+                </Button>
               </div>
             </div>
             {editing ? (
-              <textarea
-                aria-label={`${PLATFORM_NAMES[r.platform] ?? r.platform} draft body`}
+              <TextArea
+                look="area-mono"
+                aria-label={`${name} draft body`}
                 value={currentBody}
                 onChange={(e) => setCurrentBody(e.target.value)}
                 rows={8}
-                className="w-full rounded-lg border border-border-strong bg-background p-3.5 font-mono text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
               />
             ) : (
               currentBody !== "" && (
@@ -584,95 +309,64 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
             )}
           </div>
 
-          {/* Action bar: Humanise, Re-lint, Generate variants, Length switcher */}
           <div className="flex flex-wrap items-end gap-3 border-t border-border pt-4">
-            <button type="button" onClick={handleHumanise} disabled={busy !== ""} className={btnSecondary}>
+            <Button type="button" variant="secondary-36" onClick={handleHumanise} disabled={isBusy}>
               {busy === "humanise" ? "Humanising..." : "Humanise"}
-            </button>
-            <button type="button" onClick={handleRelint} disabled={busy !== ""} className={btnSecondary}>
+            </Button>
+            <Button type="button" variant="secondary-36" onClick={handleRelint} disabled={isBusy}>
               {busy === "lint" ? "Linting..." : "Re-lint"}
-            </button>
-            <button type="button" onClick={handleGenerateVariants} disabled={busy !== ""} className={btnSecondary}>
+            </Button>
+            <Button type="button" variant="secondary-36" onClick={handleGenerateVariants} disabled={isBusy}>
               {busy === "variants" ? "Generating variants..." : "Generate variants"}
-            </button>
+            </Button>
 
             <div className="flex flex-wrap items-end gap-2">
               <div>
-                <label htmlFor={`len-${r.platform}`} className="mb-1 block text-xs font-medium text-muted">
-                  Length
-                </label>
-                <select
-                  id={`len-${r.platform}`}
-                  value={selectedLength}
-                  onChange={(e) => setSelectedLength(e.target.value as PostLength)}
-                  disabled={busy !== ""}
-                  className="min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                >
-                  {LENGTH_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </option>
-                  ))}
-                </select>
+                <Field id={`len-${r.platform}`} label="Length" look="block-mb">
+                  <Select
+                    look="select-sm"
+                    id={`len-${r.platform}`}
+                    value={selectedLength}
+                    onChange={(e) => setSelectedLength(e.target.value as PostLength)}
+                    disabled={isBusy}
+                  >
+                    {LENGTH_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
               </div>
-              <button type="button" onClick={handleRegenerateLength} disabled={busy !== ""} className={btnSecondary}>
+              <Button type="button" variant="secondary-36" onClick={handleRegenerateLength} disabled={isBusy}>
                 {busy === "length" ? "Regenerating..." : "Regenerate at length"}
-              </button>
+              </Button>
             </div>
 
-            {beforeBody !== null && afterBody !== null && (
-              <button
-                type="button"
-                onClick={() => setShowDiff((v) => !v)}
-                className={btnSecondary}
-              >
+            {diff && (
+              <Button type="button" variant="secondary-36" onClick={() => setShowDiff((v) => !v)}>
                 {showDiff ? "Hide diff" : "Show before/after diff"}
-              </button>
+              </Button>
             )}
-            <button
-              type="button"
-              onClick={handleExportPost}
-              disabled={busy !== "" || !date}
-              className="min-h-[36px] rounded-lg bg-accent px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
-            >
+            <Button type="button" variant="primary-36" onClick={handleExportPost} disabled={isBusy || !date}>
               {busy === "export" ? "Exporting..." : "Export Post"}
-            </button>
+            </Button>
           </div>
 
-          {/* Informative notes & errors */}
-          {cardError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-danger-border bg-danger-bg p-2.5 text-sm text-danger-text"
-            >
-              {cardError}
-            </p>
-          )}
-          {humaniseNote && (
-            <p
-              role="status"
-              className="rounded-lg border border-warning-border bg-warning-bg p-2.5 text-sm text-warning-text"
-            >
-              {humaniseNote}
-            </p>
-          )}
-          {lengthNote && (
-            <p role="status" className="text-xs text-muted">
-              {lengthNote}
-            </p>
-          )}
-          {variantNote && (
-            <p
-              role="status"
-              className="rounded-lg border border-border bg-background p-2.5 text-sm text-muted"
-            >
-              {variantNote}
-            </p>
-          )}
+          <Alert mode="bare" pad="p-2.5">
+            {cardError}
+          </Alert>
+          <Alert mode="bare" role="status" tone="warning" pad="p-2.5">
+            {humaniseNote}
+          </Alert>
+          {lengthNote && <StatusText size="xs">{lengthNote}</StatusText>}
+          <Alert mode="bare" role="status" tone="neutral" pad="p-2.5">
+            {variantNote}
+          </Alert>
           {cardStatus && (
-            <p role="status" className="text-xs text-success-text">
+            <StatusText size="xs" ink="success">
               {cardStatus}
-            </p>
+            </StatusText>
           )}
           {exportPath && (
             <p className="text-xs text-muted">
@@ -680,29 +374,29 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
             </p>
           )}
 
-          {/* S3.3 Humanise Before vs After Diff */}
-          {showDiff && beforeBody !== null && afterBody !== null && (
+          {showDiff && diff && (
             <div className="rounded-lg border border-border bg-background p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <h4 className="text-sm font-medium text-foreground">Humanise before vs after</h4>
               </div>
               <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-2">
-                <div>
-                  <p className="text-xs font-medium uppercase text-muted">Before</p>
-                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground">
-                    {beforeBody}
-                  </pre>
-                </div>
-                <div>
-                  <p className="text-xs font-medium uppercase text-muted">After</p>
-                  <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground">
-                    {afterBody}
-                  </pre>
-                </div>
+                {(
+                  [
+                    ["Before", diff.before],
+                    ["After", diff.after],
+                  ] as const
+                ).map(([label, text]) => (
+                  <div key={label}>
+                    <p className={CAP}>{label}</p>
+                    <pre className="mt-1 whitespace-pre-wrap break-words rounded-lg border border-border bg-surface p-2.5 text-xs text-foreground">
+                      {text}
+                    </pre>
+                  </div>
+                ))}
               </div>
               {diffLines.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs font-medium uppercase text-muted">Line diff</p>
+                  <p className={CAP}>Line diff</p>
                   <div className="mt-1 max-h-48 overflow-y-auto rounded-lg border border-border bg-surface p-2 font-mono text-xs">
                     {diffLines.map((line, idx) => (
                       <div
@@ -724,24 +418,19 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                   </div>
                 </div>
               )}
-              {humaniseChanges.length > 0 && (
+              {diff.changes.length > 0 && (
                 <div className="mt-3">
-                  <p className="text-xs font-medium uppercase text-muted">Changes</p>
-                  <ul className="mt-1 list-disc pl-5 text-xs text-muted">
-                    {humaniseChanges.map((c, idx) => (
-                      <li key={idx}>{c}</li>
-                    ))}
-                  </ul>
+                  <p className={CAP}>Changes</p>
+                  <Bullets items={diff.changes} className="mt-1 list-disc pl-5 text-xs text-muted" />
                 </div>
               )}
             </div>
           )}
 
-          {/* E10 Side-by-side variants */}
           {variants.length > 0 && (
             <div className="border-t border-border pt-4">
               <h4 className="text-sm font-medium text-foreground">Variants comparison</h4>
-              <div className={`mt-2 ${variantColsClass}`}>
+              <div className={`mt-2 grid grid-cols-1 gap-3 ${variants.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
                 {variants.map((v) => {
                   const isSelected = selectedVariantIndex === v.variant_index;
                   const vHard = v.lint?.hard ?? [];
@@ -750,58 +439,35 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                     <div
                       key={v.variant_index}
                       className={`flex flex-col justify-between rounded-lg border p-3.5 ${
-                        isSelected
-                          ? "border-accent bg-accent-soft ring-1 ring-accent"
-                          : "border-border bg-background"
+                        isSelected ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-border bg-background"
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold uppercase text-muted">
-                            Variant {v.variant_index}
-                          </span>
-                          {isSelected && (
-                            <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-white">
-                              Selected
-                            </span>
-                          )}
+                          <span className="text-xs font-semibold uppercase text-muted">Variant {v.variant_index}</span>
+                          {isSelected && <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-white">Selected</span>}
                         </div>
-                        {v.hook && (
-                          <p className="mt-1.5 text-xs font-medium text-foreground">Hook: {v.hook}</p>
-                        )}
+                        {v.hook && <p className="mt-1.5 text-xs font-medium text-foreground">Hook: {v.hook}</p>}
                         <pre className="mt-2 whitespace-pre-wrap break-words rounded border border-border bg-surface p-2.5 text-xs text-foreground">
                           {v.body}
                         </pre>
                         <div className="mt-2 text-xs">
-                          <span className={vHard.length === 0 ? "text-success-text" : "text-danger-text"}>
-                            Hard issues: {vHard.length}
-                          </span>
+                          <span className={vHard.length === 0 ? "text-success-text" : "text-danger-text"}>Hard issues: {vHard.length}</span>
                           <span className="text-muted">{" · "}</span>
                           <span className="text-muted">Soft warnings: {vSoft.length}</span>
                         </div>
-                        {vHard.length > 0 && (
-                          <ul className="mt-1 list-disc pl-4 text-xs text-danger-text">
-                            {vHard.map((issue) => (
-                              <li key={issue.id + issue.message}>{issue.message}</li>
-                            ))}
-                          </ul>
-                        )}
-                        {vSoft.length > 0 && (
-                          <ul className="mt-1 list-disc pl-4 text-xs text-muted">
-                            {vSoft.map((issue) => (
-                              <li key={issue.id + issue.message}>{issue.message}</li>
-                            ))}
-                          </ul>
-                        )}
+                        <Bullets items={vHard.map((i) => i.message)} className="mt-1 list-disc pl-4 text-xs text-danger-text" />
+                        <Bullets items={vSoft.map((i) => i.message)} className="mt-1 list-disc pl-4 text-xs text-muted" />
                       </div>
-                      <button
+                      <Button
                         type="button"
+                        variant="surface-36-xs-tight"
+                        className="mt-3"
                         onClick={() => handleSelectVariant(v)}
-                        disabled={busy !== "" || isSelected}
-                        className="mt-3 min-h-[36px] rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"
+                        disabled={isBusy || isSelected}
                       >
                         {isSelected ? "Selected" : "Select variant"}
-                      </button>
+                      </Button>
                     </div>
                   );
                 })}
@@ -809,62 +475,44 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
             </div>
           )}
 
-          {/* S5.2 Review required & S5.3 Edit rating */}
           <div className="flex flex-col gap-3 border-t border-border pt-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-wrap items-center gap-4">
-              <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                <input
-                  type="checkbox"
-                  checked={reviewRequired}
-                  disabled={busy !== ""}
-                  onChange={(e) => handleReviewRequiredChange(e.target.checked)}
-                  className="h-4 w-4 rounded border-border-strong bg-background accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                />
+              <Checkbox look="row" box="boxed" checked={reviewRequired} disabled={isBusy} onChange={(e) => handleReviewRequiredChange(e.target.checked)}>
                 Review required (HR / Healthcare check)
-              </label>
+              </Checkbox>
               {reviewRequired && (
-                <label className="flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-foreground">
-                  <input
-                    type="checkbox"
-                    checked={reviewed}
-                    disabled={busy !== ""}
-                    onChange={(e) => handleReviewedChange(e.target.checked)}
-                    className="h-4 w-4 rounded border-border-strong bg-background accent-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                  />
+                <Checkbox look="row" box="boxed" checked={reviewed} disabled={isBusy} onChange={(e) => handleReviewedChange(e.target.checked)}>
                   Mark as reviewed
-                </label>
+                </Checkbox>
               )}
             </div>
 
             <div className="flex items-center gap-2">
-              <label htmlFor={`rating-${r.platform}`} className="text-sm font-medium text-foreground">
-                Edit rating
-              </label>
-              <select
-                id={`rating-${r.platform}`}
-                value={editRating === null ? "" : String(editRating)}
-                disabled={busy !== ""}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  if (Number.isInteger(val) && val >= 1 && val <= 5) {
-                    void handleEditRatingChange(val);
-                  }
-                }}
-                className="min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-              >
-                <option value="" disabled>
-                  Select 1–5
-                </option>
-                {RATING_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
+              <Field id={`rating-${r.platform}`} label="Edit rating" look="inline">
+                <Select
+                  look="select-sm"
+                  id={`rating-${r.platform}`}
+                  value={editRating === null ? "" : String(editRating)}
+                  disabled={isBusy}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    if (Number.isInteger(val) && val >= 1 && val <= 5) void handleEditRatingChange(val);
+                  }}
+                >
+                  <option value="" disabled>
+                    Select 1–5
                   </option>
-                ))}
-              </select>
+                  {RATING_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
             </div>
           </div>
         </div>
       )}
-    </li>
+    </Card>
   );
 }
