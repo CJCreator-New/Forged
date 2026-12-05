@@ -6,8 +6,10 @@
     "dev": "next dev -H 127.0.0.1 -p 3000",
     "test": "vitest run",
     "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "start": "next start -H 127.0.0.1 -p 3000",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm test"
   },
   "dependencies": {
     "archiver": "^8.0.0",

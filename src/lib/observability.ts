@@ -11,6 +11,17 @@ function runWithRequestContext<T>(requestId: string, fn: () => Promise<T>): Prom
   return requestStorage.run({ requestId }, fn);
 }
 
+const SECRET_ENV_NAME = /(?:_API_KEY|_TOKEN|_SECRET)$/;
+
+/** Replaces any secret env value (API keys, tokens) found in a log line with [redacted]. */
+export function redactSecrets(line: string): string {
+  let out = line;
+  for (const [name, value] of Object.entries(process.env)) {
+    if (SECRET_ENV_NAME.test(name) && value && value.trim().length >= 8) out = out.split(value.trim()).join("[redacted]");
+  }
+  return out;
+}
+
 export function logStructured(event: string, fields: Record<string, unknown>): void {
   const payload = {
     ts: new Date().toISOString(),
@@ -18,7 +29,7 @@ export function logStructured(event: string, fields: Record<string, unknown>): v
     ...(getRequestId() ? { requestId: getRequestId() } : {}),
     ...fields,
   };
-  console.log(JSON.stringify(payload));
+  console.log(redactSecrets(JSON.stringify(payload)));
 }
 
 export async function withApiObservability(

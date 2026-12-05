@@ -6,7 +6,7 @@
 - **Git.** Repository initialised with a baseline commit of the docs. Work for this step is on a worktree branch.
 - **Writes rule.** "Writes stay inside content/, templates/, config/" is read as applying to what the running app writes. Scaffolding creates `src/`, `package.json`, and similar.
 - **Placeholders.** Empty folders from doc 04 section 2 (and the `perf`, `assets`, `features` folders from section 9) hold a `.gitkeep`. `content/assets/` is git-ignored as required, so it gets no placeholder file.
-- **No model config yet.** `config/models.json` and `config/channels.json` are not created. Model IDs must be checked before use, not guessed.
+- **No model config yet.** `config/models.json` and a channels config are not created. Model IDs must be checked before use, not guessed.
 - **Feature defaults.** Read from doc 04 section 9. Kept in `src/lib/features/defaults.ts` so the settings page can show default and current values. A test checks they match `config/features.json`.
 - **Flags are static.** `flags.ts` imports the JSON at build time, so there is no runtime file access.
 - **Path safety.** A path is accepted only if it resolves inside `content/`. Symlinks inside `content/` are not checked yet.
@@ -26,6 +26,6 @@
 
 - **Search provider: Tavily + Firecrawl replace Brave Search.** `.env.local.example` replaces `BRAVE_API_KEY` with `TAVILY_API_KEY` and `FIRECRAWL_API_KEY` (`FIRECRAWL_API_KEY` is optional when unconfigured).
 - **Dynamic feature flags (`flags.ts` & `switches.ts`).** `src/lib/features/flags.ts` now reads `config/features.json` dynamically on the server per call (`fs.readFileSync`) instead of static JSON import, so `PATCH /api/features` updates take effect immediately without restarting `next dev`.
-- **Expanded `PATCH /api/features`.** `src/app/api/features/patch.ts` validates and merges all 11 switches (`trend_mode`, `humanise`, `carousel_render`, `icons`, `theme`, `styling`, `logo` including all 5 sub-fields `enabled`/`corner`/`size`/`opacity`/`all_slides`, `variants` `1 | 2 | 3`, `length` `short | medium | long`, `performance_loop`, and `linter_soft_warnings`).
+- **Expanded `PATCH /api/features`.** `src/lib/features/patch.ts` validates and merges all 11 switches (`trend_mode`, `humanise`, `carousel_render`, `icons`, `theme`, `styling`, `logo` including all 5 sub-fields `enabled`/`corner`/`size`/`opacity`/`all_slides`, `variants` `1 | 2 | 3`, `length` `short | medium | long`, `performance_loop`, and `linter_soft_warnings`).
 - **Model config update.** `config/models.json` replaces `openrouter:inclusionai/ling-3.2-flash:free` with `openrouter:nvidia/nemotron-3.5-lightning:free` across `ideas.fallback`, `slides.fallback`, and `variants.primary`.
 - **ZIP export dependency & `.gitignore`.** Added `archiver` (`@types/archiver`) for week ZIP streaming, and updated `.gitignore` to ignore generated `content/daily/`, `content/ideas/*.md`, `content/weeks/*` (preserving `content/weeks/keep.txt`), and `content/log.md` while keeping `content/voice.md` and `keep.txt` files tracked.
