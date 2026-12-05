@@ -1,26 +1,15 @@
-// Prompt builders for the daily flow (doc 04 section 7 and 10, doc 03 sections 2 and 6).
+// Prompt builders for the daily flow. Channel limits come from src/lib/channels.
 // User text (topic, angle, drafts) always sits inside marked blocks and is described as data.
 
-export type Platform = "linkedin" | "instagram" | "facebook";
-export type Length = "short" | "medium" | "long";
+import { BODY_RANGES, HOOK_LIMIT, UNIT, hashtagRule, type Length, type Platform } from "../channels";
+
+export { BODY_RANGES, UNIT };
+export type { Length, Platform };
 
 export const RULES_LINE =
   "Do not use emojis, em dashes, or engagement-bait phrases. Do not invent facts, numbers, or sources.";
 
 export const NO_VOICE = "No voice profile yet.";
-
-// Body ranges from doc 03 section 6. LinkedIn and Instagram count characters, Facebook counts words.
-export const BODY_RANGES: Record<Platform, Record<Length, [number, number]>> = {
-  linkedin: { short: [300, 600], medium: [600, 1300], long: [1300, 2000] },
-  instagram: { short: [80, 150], medium: [150, 600], long: [600, 1200] },
-  facebook: { short: [20, 50], medium: [50, 150], long: [150, 300] },
-};
-
-export const UNIT: Record<Platform, "characters" | "words"> = {
-  linkedin: "characters",
-  instagram: "characters",
-  facebook: "words",
-};
 
 export function countWords(text: string): number {
   const t = text.trim();
@@ -45,12 +34,12 @@ function channelSpec(platform: Platform, length: Length): string {
   const [min, max] = BODY_RANGES[platform][length];
   const unit = UNIT[platform];
   if (platform === "linkedin") {
-    return `Channel: LinkedIn. Hook within 200 characters. Length tier ${length}: body must be ${min} to ${max} ${unit}. 0 to 3 hashtags. At most one question, at the end. Short paragraphs with one blank line between them.`;
+    return `Channel: LinkedIn. Hook within ${HOOK_LIMIT.linkedin} characters. Length tier ${length}: body must be ${min} to ${max} ${unit}. ${hashtagRule("linkedin")}. At most one question, at the end. Short paragraphs with one blank line between them.`;
   }
   if (platform === "instagram") {
-    return `Channel: Instagram caption. Hook within 125 characters. Length tier ${length}: caption must be ${min} to ${max} ${unit}. 3 to 5 hashtags at the end. At most one question. Line breaks, short lines.`;
+    return `Channel: Instagram caption. Hook within ${HOOK_LIMIT.instagram} characters. Length tier ${length}: caption must be ${min} to ${max} ${unit}. ${hashtagRule("instagram")} at the end. At most one question. Line breaks, short lines.`;
   }
-  return `Channel: Facebook. Length tier ${length}: post must be ${min} to ${max} ${unit}. Plain paragraphs. 0 to 2 hashtags. At most one question.`;
+  return `Channel: Facebook. Length tier ${length}: post must be ${min} to ${max} ${unit}. Plain paragraphs. ${hashtagRule("facebook")}. At most one question.`;
 }
 
 /** System prompt shared by adapt calls: voice, channel spec, rules. */
@@ -78,10 +67,10 @@ export function adaptUser(
   const unit = UNIT[platform];
   const task =
     platform === "linkedin"
-      ? `Write one LinkedIn post. Length tier: ${length}. Body must be ${min} to ${max} ${unit}. Hook within 200 characters. 0 to 3 hashtags. At most one question at the end. Keep every fact from the angle.`
+      ? `Write one LinkedIn post. Length tier: ${length}. Body must be ${min} to ${max} ${unit}. Hook within ${HOOK_LIMIT.linkedin} characters. ${hashtagRule("linkedin")}. At most one question at the end. Keep every fact from the angle.`
       : platform === "instagram"
-        ? `Write one Instagram caption. Length tier: ${length}. Hook within 125 characters, total ${min} to ${max} ${unit}, 3 to 5 hashtags at the end.`
-        : `Write one Facebook post. Length tier: ${length}. ${min} to ${max} ${unit}, plain paragraphs, 0 to 2 hashtags, at most one question.`;
+        ? `Write one Instagram caption. Length tier: ${length}. Hook within ${HOOK_LIMIT.instagram} characters, total ${min} to ${max} ${unit}, ${hashtagRule("instagram")} at the end.`
+        : `Write one Facebook post. Length tier: ${length}. ${min} to ${max} ${unit}, plain paragraphs, ${hashtagRule("facebook")}, at most one question.`;
   return [
     `PLATFORM: ${platform}`,
     "<topic>",

@@ -1,5 +1,6 @@
-export type Platform = "linkedin" | "instagram" | "facebook";
-export type Length = "short" | "medium" | "long";
+import { BODY_RANGES, HARD_MAX, HASHTAG_RANGE, HOOK_LIMIT, type Length, type Platform } from "../channels";
+
+export type { Length, Platform };
 
 export interface LintInput {
   platform: Platform;
@@ -58,29 +59,7 @@ const AI_TELLS = [
   "here's the thing",
 ];
 
-const HARD_MAX: Record<Platform, number | null> = {
-  linkedin: 3000,
-  instagram: 2200,
-  facebook: null,
-};
-
-const HOOK_LIMIT: Record<Platform, number | null> = {
-  linkedin: 200,
-  instagram: 125,
-  facebook: null,
-};
-
-const HASHTAG_LIMIT: Record<Platform, number> = {
-  linkedin: 3,
-  instagram: 5,
-  facebook: 2,
-};
-
-const LENGTH_RANGES: Record<Platform, Record<Length, [number, number]>> = {
-  linkedin: { short: [300, 600], medium: [600, 1300], long: [1300, 2000] },
-  instagram: { short: [80, 150], medium: [150, 600], long: [600, 1200] },
-  facebook: { short: [20, 50], medium: [50, 150], long: [150, 300] },
-};
+const LENGTH_RANGES = BODY_RANGES;
 
 function normalise(text: string): string {
   return text.toLowerCase().replace(/[\u2018\u2019]/g, "'");
@@ -171,7 +150,7 @@ export function lintPost(input: LintInput): LintResult {
       });
     }
 
-    const limit = HASHTAG_LIMIT[platform];
+    const limit = HASHTAG_RANGE[platform].max;
     const tagCount = input.hashtags ? input.hashtags.length : (body.match(/(^|\s)#\w+/g) ?? []).length;
     if (tagCount > limit) {
       soft.push({

@@ -24,6 +24,13 @@ const docs = execSync("git ls-files '*.md'", { cwd: ROOT, encoding: "utf8" })
   .filter((f) => f && !USER_DATA.has(f));
 
 describe("doc path references", () => {
+  it("source comments cite only docs that exist", () => {
+    const cited = execSync("git grep -hoE 'docs/[A-Za-z0-9_.-]+\\.md' -- src ':!src/guardrails' || true", { cwd: ROOT, encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+    expect([...new Set(cited)].filter((p) => !fs.existsSync(path.join(ROOT, p)))).toEqual([]);
+  });
+
   it.each(docs)("%s cites only paths that exist", (doc) => {
     const text = fs.readFileSync(path.join(ROOT, doc), "utf8");
     const missing = [...text.matchAll(PATH_TOKEN)]
