@@ -18,11 +18,11 @@ The guardrails catch drift only where a rule exists. These seams have none.
 Add typed seams at three boundaries and keep one implementation behind each. No rewrite: every step lands on its own and keeps `npm run check` green.
 
 1. **One schema module, shared by store, routes and client.** `src/lib/schemas/` holds zod schemas and the inferred types for post frontmatter, week state, every API request body and response, and lint and perf payloads. It has no node imports, so client code can import it. `readPost`/`readWeekPost` parse frontmatter through it. `apiJson` takes an endpoint key and returns its response type.
-2. **One route wrapper with typed errors.** A new `lib/http/route.ts` exports `route({ body?: Schema }, fn)`. The wrapper:
+2. **One route wrapper with typed errors.** `src/lib/http/handler.ts` exports `route({ body?: Schema }, fn)`. It isn't named `route.ts`, because the route-exports guardrail treats every `route.ts` as a Next.js route file. The wrapper:
    - runs `rejectIfNotLocal`
    - parses and validates the body
    - wraps the handler in `withApiObservability`
-   - maps errors to statuses. `ValidationError` gives 400, `NotFoundError` 404, `ConflictError` 409 and `UpstreamError` (the model provider failed) 502; anything else gives 500 with a generic message.
+   - maps errors to statuses. `ValidationError` gives 400, `NotFoundError` 404, `ConflictError` 409 and `UnprocessableError` 422 (export blocked, render refused), `UpstreamError` (the model provider failed) 502; anything else gives 500 with a generic message.
    - returns one error shape, `{ error, reasons? }`.
 
    Lib throws typed errors and never relies on message text. The `logo` route moves to the same shape.
@@ -81,13 +81,13 @@ Phase 0 is independent bug fixes, safe to ship today. Phases 1a, 1b and 1c run i
    - `saveFeature` and `searchIcons` go through `useAction` (fixes the double click)
    - export calls the store's `assertWeek` instead of keeping its own copy
    - the duplicate `exportError` banner in the carousel is removed
-1a. [ ] `src/lib/schemas/`: frontmatter, week and API request/response schemas, plus typed `apiJson`. Remove duplicated client types and parsers from `daily/helpers.ts` and `week/helpers.ts`.
-1b. [ ] A new `lib/http/route.ts`, plus typed errors in lib. Migrate the 20 route files, smallest first. Move `week/route.ts` validation into schemas and pillar merging into the store.
-1c. [ ] `pipeline/draft.ts` and `pipeline/deck.ts`. Dedupe `readVoice`, `issueText`, `isEnoent` and `VariantsSchema`. `callJson` returns `{ data, model, attempts }`.
+1a. [x] (2026-12-06) `src/lib/schemas/`: enums, calendar, post frontmatter, week and request schemas, all with no node imports. Client lint, perf and error parsers are in `src/lib/client/parsers.ts`. **Still open:** response schemas plus typed `apiJson` per endpoint, and replacing the client's own copies of the types with `src/lib/schemas` (1d).
+1b. [x] (2026-12-06) All 20 route files use `route()`. `week/route.ts` went from 345 to 26 lines, and `updatePillarBody` is now in the store. Status changes: "already exists" 500→409, unknown platform 500→400, model failure 500→502, non-boolean `reviewRequired` is now 400.
+1c. [x] (2026-12-06) `pipeline/draft.ts` `draftPost()` serves daily, week and regenerate. `deck/generate.ts` `generateDeckSlides()` serves daily and week. Shared helpers each live in one place (`store/voice.ts`, `store/fs-utils.ts`, `pipeline/shared.ts`), and `callJson` returns `{ data, model, attempts }`. **Deferred:** splitting `daily-actions.ts`; moving the deck to `callJson` (it needs validation errors fed back to the model on retry); `updateWeekPost` parsing through the schema.
 2. [ ] Layer guardrail and the deck/gateway moves. Split `store/log.ts` (codec, scan) and `store/weeks.ts` (calendar, paths, io). `export/zip.ts` goes through the store.
 3. [ ] **Owner approval needed:** the guardrail allowlist changes listed under Trade-off analysis.
 4. [ ] Follow-ups: ADR 0010 (flags loaded on the server), then the carousel and result-card split.
 
 ## Code
 
-Planned: `lib/http/route.ts`, `lib/pipeline/draft.ts`, `lib/pipeline/deck.ts`. Existing: `src/lib/schemas/`, `src/lib/client/api.ts`, `src/guardrails/`
+`src/lib/schemas/`, `src/lib/http/handler.ts`, `src/lib/http/errors.ts`, `src/lib/pipeline/draft.ts`, `src/lib/deck/generate.ts`, `src/lib/client/parsers.ts`, `src/lib/client/api.ts`, `src/guardrails/`

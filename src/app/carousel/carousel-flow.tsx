@@ -201,7 +201,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       async () => {
         setLogoMsg("");
         const res = await apiJson("/api/logo", { method: "POST", body: form });
-        setLogoMsg(errText(res.data));
+        setLogoMsg(res.ok ? (str(res.data.message) ?? "") : errText(res.data));
         return res;
       },
       { clear: false },

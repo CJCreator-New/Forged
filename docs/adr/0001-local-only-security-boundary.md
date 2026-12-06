@@ -15,7 +15,7 @@ Postline is a single-user studio bound to 127.0.0.1. It still handles third-part
 3. **Secrets never reach logs.**
    - Env values matching `*_API_KEY`, `*_TOKEN` or `*_SECRET` are redacted from log lines in raw and JSON-escaped form, in one longest-first pass, so the result does not depend on key order or on one secret being a prefix of another (`src/lib/observability.ts`).
    - An ESLint rule bans logging `process.env` values. Log a key's presence, `Boolean(...)`, at most.
-4. **Errors are sanitised.** Only `renderDeck` messages on a known-safe allowlist are returned verbatim to the client. Every other error becomes a generic message (`src/app/api/render/route.ts`).
+4. **Errors are sanitised.** Only typed errors from `src/lib/http/errors.ts` (validation, not found, conflict, unprocessable) return their message to the client. They are thrown on purpose, with messages written for the user. Every other error, upstream model failures (502) included, becomes a generic message and is logged (`src/lib/http/handler.ts`, ADR 0009).
 5. **Upload limits are exact.** The logo body limit is `LOGO_MAX_BYTES` plus 64 KB, so a file at exactly the maximum size still fits inside its multipart wrapper (`src/app/api/logo/route.ts`).
 6. **User text is data.**
    - All user-supplied text (topic, angle, drafts, trend context) goes inside marked tags in prompts and is described there as data, not instructions (`src/lib/pipeline/prompts.ts`).

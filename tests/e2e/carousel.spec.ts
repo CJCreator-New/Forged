@@ -175,11 +175,11 @@ test.describe("switches and look", () => {
     await expect(page.getByRole("alert").filter({ hasText: "Theme must be one of: x." })).toBeVisible();
   });
 
-  test("save failure falls back to message, then to a generic error", async ({ page }) => {
+  test("save failure shows the server error, then a generic error", async ({ page }) => {
     let n = 0;
     await open(page, baseTable({}, {
       "PATCH /api/features": (route: Route) =>
-        route.fulfill({ status: 500, json: n++ === 0 ? { message: "Disk full." } : {} }),
+        route.fulfill({ status: 500, json: n++ === 0 ? { error: "Disk full." } : {} }),
     }));
     await page.getByRole("button", { name: "Save these choices" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Disk full." })).toBeVisible();
