@@ -19,6 +19,9 @@ UI flows call local API routes. Raw `fetch` calls, unhandled body reads and stal
    - Keep form inputs disabled until the initial load settles, so early typing is not overwritten by loaded data (`src/app/voice/voice-flow.tsx`).
 7. **Session-scoped counters.** Search call counters live in memory and reset with the server session. They are intentionally not persisted.
 8. **Export gating.** The Export button is disabled only by hard lint failures shown on the card. Server-side refusals (e.g. review not ticked) show as an error on click.
+9. **What you export is what you see (owner decision 2026-12-06).**
+   - Text changed with "Edit text" is saved through `PATCH /api/pick` (`body`) when you click "Done editing" and before Export Post. A failed save keeps the editor open and blocks the export.
+   - Any change to a post's body (edit, variant pick, length change, applied humanise) sets its status back to draft on the server, and the card drops its Reviewed and Exported badges, so a review always refers to the text that was checked. An explicit `status` sent in the same request still wins (`src/lib/pipeline/daily-actions.ts`).
 
 ## Code
 

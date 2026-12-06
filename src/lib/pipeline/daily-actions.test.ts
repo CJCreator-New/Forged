@@ -263,6 +263,69 @@ describe("pickIdeaAngle, getDailyPostState, updateDailyPostMeta", () => {
   });
 });
 
+describe("body changes reset the review", () => {
+  async function reviewedPost(platform: "linkedin" | "facebook" = "linkedin", body = LINKEDIN_MEDIUM) {
+    await savePost({ date: DATE, platform, topic: "Ops", angle: "Angle", model: "m", body, length: "medium", humanised: false });
+    await updateDailyPostMeta({ date: DATE, platform, status: "reviewed" });
+  }
+
+  it("saves an edited body, re-lints it and sets status back to draft", async () => {
+    await reviewedPost();
+    const out = await updateDailyPostMeta({ date: DATE, platform: "linkedin", body: "  Edited by hand. 42 teams.  " });
+    expect(out.body).toBe("Edited by hand. 42 teams.");
+    expect(out.data.status).toBe("draft");
+    const saved = await readPost(DATE, "linkedin");
+    expect(saved.body.trim()).toBe("Edited by hand. 42 teams.");
+    expect(saved.data.status).toBe("draft");
+    expect(Array.isArray((saved.data.lint as { hard: unknown }).hard)).toBe(true);
+  });
+
+  it("an explicit status in the same request still wins", async () => {
+    await reviewedPost();
+    const out = await updateDailyPostMeta({ date: DATE, platform: "linkedin", body: "Edited. 42 teams.", status: "reviewed" });
+    expect(out.data.status).toBe("reviewed");
+  });
+
+  it("rejects an empty body, and body together with a variant pick", async () => {
+    await reviewedPost();
+    await expect(updateDailyPostMeta({ date: DATE, platform: "linkedin", body: "   " })).rejects.toBeInstanceOf(ValidationError);
+    await expect(
+      updateDailyPostMeta({ date: DATE, platform: "linkedin", body: "x", selected_variant_index: 1 }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  it("picking a variant resets a reviewed post to draft", async () => {
+    await reviewedPost();
+    await saveVariant({
+      date: DATE, platform: "linkedin", topic: "Ops", angle: "Angle", model: "m",
+      body: LINKEDIN_MEDIUM.replace("Ops teams", "Variant teams"), length: "medium", humanised: false, variantIndex: 1, selected: false,
+    });
+    const out = await updateDailyPostMeta({ date: DATE, platform: "linkedin", selected_variant_index: 1 });
+    expect(out.data.status).toBe("draft");
+  });
+
+  it("an applied humanise rewrite resets a reviewed post to draft", async () => {
+    await reviewedPost("linkedin", "Original 42 stats.");
+    state.humanise = true;
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "Rewritten 42 stats.", changes: ["tone"] }));
+    await humaniseText({ text: "Original 42 stats.", date: DATE, platform: "linkedin" });
+    expect((await readPost(DATE, "linkedin")).data.status).toBe("draft");
+  });
+
+  it("regenerating the length resets a reviewed post to draft", async () => {
+    await reviewedPost("facebook", "Old facebook body 42.");
+    state.humanise = false;
+    mCallModel.mockResolvedValue({
+      text: Array.from({ length: 65 }, (_, i) => `word${i}`).join(" "),
+      model: "test/adapt",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt"],
+    });
+    await regenerateLength({ date: DATE, platform: "facebook", length: "medium" });
+    expect((await readPost(DATE, "facebook")).data.status).toBe("draft");
+  });
+});
+
 describe("humaniseText", () => {
   it("makes zero model calls when humanise flag is off", async () => {
     state.humanise = false;

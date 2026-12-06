@@ -261,6 +261,10 @@ export async function getDailyPostState(input: { date: unknown; platform: unknow
   };
 }
 
+function resetReview(doc: PostDoc): void {
+  if (doc.data.status !== undefined && doc.data.status !== "draft") doc.data.status = "draft";
+}
+
 export async function updateDailyPostMeta(input: {
   date: unknown;
   platform: unknown;
@@ -268,6 +272,7 @@ export async function updateDailyPostMeta(input: {
   status?: unknown;
   edit_rating?: unknown;
   selected_variant_index?: unknown;
+  body?: unknown;
 }) {
   let date: string;
   let platform: Platform;
@@ -295,6 +300,13 @@ export async function updateDailyPostMeta(input: {
     throw new ValidationError("edit_rating must be null or an integer from 1 to 5.");
   }
 
+  if (input.body !== undefined && (typeof input.body !== "string" || input.body.trim() === "")) {
+    throw new ValidationError("body must be non-empty text.");
+  }
+  if (input.body !== undefined && input.selected_variant_index !== undefined) {
+    throw new ValidationError("Send either body or selected_variant_index, not both.");
+  }
+
   let selectedVariantIdx: number | undefined;
   if (input.selected_variant_index !== undefined) {
     try {
@@ -308,7 +320,8 @@ export async function updateDailyPostMeta(input: {
     input.review_required === undefined &&
     input.status === undefined &&
     input.edit_rating === undefined &&
-    selectedVariantIdx === undefined
+    selectedVariantIdx === undefined &&
+    input.body === undefined
   ) {
     throw new ValidationError("Provide at least one field to update.");
   }
@@ -335,6 +348,7 @@ export async function updateDailyPostMeta(input: {
       post.data.lint = chosen.data.lint;
     }
     post.data.variant_index = selectedVariantIdx;
+    resetReview(post);
 
     const allVariants = await listPostVariants(date, platform);
     for (const v of allVariants) {
@@ -344,14 +358,19 @@ export async function updateDailyPostMeta(input: {
     }
   }
 
-  if (input.review_required !== undefined) {
-    post.data.review_required = input.review_required;
+  if (typeof input.body === "string") {
+    post.body = `\n${input.body.trim()}\n`;
+    resetReview(post);
+  }
+
+  if (input.review_required !== undefined || typeof input.body === "string") {
+    if (input.review_required !== undefined) post.data.review_required = input.review_required;
     const bodyText = post.body.trim();
     const lint = lintPost({
       platform,
       body: bodyText,
       length: validLengthOrUndefined(post.data.length),
-      reviewRequired: input.review_required,
+      reviewRequired: Boolean(post.data.review_required),
       softWarnings: linterSoftWarnings(),
     });
     post.data.lint = {
@@ -474,6 +493,7 @@ export async function humaniseText(input: {
 
     postDoc.body = `\n${rewrite}\n`;
     postDoc.data.humanised = true;
+    resetReview(postDoc);
     postDoc.data.lint = {
       hard: lint.hard.map(issueText),
       soft: lint.soft.map(issueText),
@@ -798,6 +818,7 @@ export async function regenerateLength(input: {
       soft: lint.soft.map(issueText),
     };
     existing.body = `\n${text}\n`;
+    resetReview(existing);
     await writeMarkdown(postPath(date, platform), existing);
   } else {
     const rel = await savePost({

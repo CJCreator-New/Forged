@@ -50,6 +50,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   const name = platformLabel(r.platform);
 
   const [currentBody, setCurrentBody] = useState(r.body);
+  const [savedBody, setSavedBody] = useState(r.body);
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [activeLength, setActiveLength] = useState<PostLength>(r.length ?? defaultLength);
@@ -127,6 +128,32 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
   const patchPick = (fields: Json) => act("pick", "/api/pick", { date, platform: r.platform, ...fields }, { method: "PATCH" });
 
+  function bodySaved(body: string) {
+    setSavedBody(body);
+    setReviewed(false);
+    setExported(false);
+    setExportPath(null);
+  }
+
+  async function saveEdits(): Promise<boolean> {
+    if (r.path === "" || currentBody === savedBody) return true;
+    if (currentBody.trim() === "") {
+      setCardError("The post text is empty. Add text before saving.");
+      return false;
+    }
+    const data = await patchPick({ body: currentBody });
+    if (!data) return false;
+    bodySaved(currentBody);
+    applyLint((data.data as { lint?: unknown } | undefined)?.lint);
+    setCardStatus("Saved your edits. Review again before exporting.");
+    return true;
+  }
+
+  async function handleToggleEditing() {
+    if (!editing) return setEditing(true);
+    if (await saveEdits()) setEditing(false);
+  }
+
   async function handleRelint() {
     const done = await run("lint", async () => {
       await runLint(currentBody, reviewRequired);
@@ -152,6 +179,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     if (!data) return;
     setSelectedVariantIndex(v.variant_index);
     setCurrentBody(str(data.body, v.body));
+    bodySaved(str(data.body, v.body));
     applyLint(data.lint ?? (data.data as { lint?: unknown } | undefined)?.lint ?? v.lint);
     setCardStatus(`Selected variant ${v.variant_index}.`);
   }
@@ -164,6 +192,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     const nextBody = str(data.body, currentBody);
     setActiveLength(nextLength);
     setCurrentBody(nextBody);
+    bodySaved(nextBody);
     if (data.lint) applyLint(data.lint);
     else await runLint(nextBody, reviewRequired, nextLength);
     if (typeof data.previousPath === "string" && data.previousPath !== "") {
@@ -187,6 +216,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
       const changes = Array.isArray(data.changes) ? data.changes.filter((c): c is string => typeof c === "string") : [];
       setDiff({ before: previousText, after: rewrite, changes });
       setCurrentBody(rewrite);
+      bodySaved(rewrite);
       setShowDiff(true);
       if (data.lint) applyLint(data.lint);
       else await runLint(rewrite, reviewRequired);
@@ -229,6 +259,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   }
 
   async function handleExportPost() {
+    if (!(await saveEdits())) return;
     const data = await act("export", "/api/export/post", { date, channel: r.platform }, { err: (d) => reasonsOrError(d, "Could not export the post.") });
     if (!data) return;
     const pathStr = typeof data.path === "string" ? `content/${data.path}` : "";
@@ -295,7 +326,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
                 <Button type="button" variant="link" onClick={handleCopy} disabled={!currentBody}>
                   {copied ? "Copied" : "Copy"}
                 </Button>
-                <Button type="button" variant="link-nofade" onClick={() => setEditing((v) => !v)}>
+                <Button type="button" variant="link-nofade" onClick={() => void handleToggleEditing()}>
                   {editing ? "Done editing" : "Edit text"}
                 </Button>
               </div>

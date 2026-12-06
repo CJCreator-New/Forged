@@ -314,8 +314,8 @@ test.describe("daily: drafts", () => {
 test.describe("daily: result card actions", () => {
   const drafted = (extra: ApiTable = {}) => ({ "POST /api/ideas": IDEAS_OK, "POST /api/pick": PICK_OK, ...extra });
 
-  test("edit text toggles a labelled textarea and updates the char count", async ({ page }) => {
-    await open(page, drafted());
+  test("edit text toggles a labelled textarea, updates the char count and saves on Done", async ({ page }) => {
+    const calls = await open(page, drafted({ "PATCH /api/pick": { ok: true, data: { status: "draft" }, body: "Short body" } }));
     await toDrafts(page);
     const li = card(page, "LinkedIn");
     await li.getByRole("button", { name: "Edit text" }).click();
@@ -325,6 +325,49 @@ test.describe("daily: result card actions", () => {
     await li.getByRole("button", { name: "Done editing" }).click();
     await expect(box).toHaveCount(0);
     await expect(li.getByText("Short body", { exact: true })).toBeVisible();
+    await expect(li.getByRole("status").filter({ hasText: "Saved your edits. Review again before exporting." })).toBeVisible();
+    expect(bodies(calls, "PATCH /api/pick")).toEqual([{ date: DATE, platform: "linkedin", body: "Short body" }]);
+  });
+
+  test("Done editing without changes does not save", async ({ page }) => {
+    const calls = await open(page, drafted({ "PATCH /api/pick": { ok: true } }));
+    await toDrafts(page);
+    const li = card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Edit text" }).click();
+    await li.getByRole("button", { name: "Done editing" }).click();
+    await expect(li.getByRole("textbox", { name: "LinkedIn draft body" })).toHaveCount(0);
+    expect(bodies(calls, "PATCH /api/pick")).toEqual([]);
+  });
+
+  test("a failed save keeps the editor open with the error", async ({ page }) => {
+    await open(page, drafted({ "PATCH /api/pick": fail(500, { error: "Disk full." }) }));
+    await toDrafts(page);
+    const li = card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Edit text" }).click();
+    await li.getByRole("textbox", { name: "LinkedIn draft body" }).fill("Short body");
+    await li.getByRole("button", { name: "Done editing" }).click();
+    await expect(li.getByRole("alert").filter({ hasText: "Disk full." })).toBeVisible();
+    await expect(li.getByRole("textbox", { name: "LinkedIn draft body" })).toHaveValue("Short body");
+  });
+
+  test("Export Post saves unsaved edits first, and a reviewed badge resets after the save", async ({ page }) => {
+    const calls = await open(page, drafted({
+      "PATCH /api/pick": { ok: true },
+      "POST /api/lint": { hard: [], soft: [] },
+      "POST /api/export/post": { path: `exports/${DATE}-x.md` },
+    }));
+    await toDrafts(page);
+    const li = card(page, "LinkedIn");
+    await li.getByRole("checkbox", { name: "Review required (HR / Healthcare check)" }).click();
+    await li.getByRole("checkbox", { name: "Mark as reviewed" }).click();
+    await expect(li.getByText("Reviewed", { exact: true })).toBeVisible();
+    await li.getByRole("button", { name: "Edit text" }).click();
+    await li.getByRole("textbox", { name: "LinkedIn draft body" }).fill("Edited before export. 42 teams.");
+    await li.getByRole("button", { name: "Export Post" }).click();
+    await expect(li.getByText("Needs review", { exact: true })).toBeVisible();
+    const keys = calls.map((c) => c.key).filter((k) => k === "PATCH /api/pick" || k === "POST /api/export/post");
+    expect(keys.slice(-2)).toEqual(["PATCH /api/pick", "POST /api/export/post"]);
+    expect(bodies(calls, "PATCH /api/pick").at(-1)).toEqual({ date: DATE, platform: "linkedin", body: "Edited before export. 42 teams." });
   });
 
   test("copy puts the body on the clipboard", async ({ page, context }) => {
