@@ -24,6 +24,7 @@ import {
   type Platform,
 } from "./prompts";
 import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
+import { ConflictError } from "../http/errors";
 
 export type { Platform } from "./prompts";
 
@@ -39,7 +40,7 @@ async function exists(rel: string): Promise<boolean> {
 async function assertNoneExist(rels: string[]): Promise<void> {
   for (const rel of rels) {
     if (await exists(rel)) {
-      throw new Error(`Target already exists, stopping without writing: content/${rel}`);
+      throw new ConflictError(`Target already exists, stopping without writing: content/${rel}`);
     }
   }
 }

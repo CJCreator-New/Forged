@@ -33,12 +33,11 @@ import {
   variantsUser,
 } from "./prompts";
 import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
+import { ConflictError, NotFoundError, ValidationError } from "../http/errors";
 
 export { HumaniseSchema, keepsNumbers, numbersIn, stripFences } from "./shared";
 
-export class ValidationError extends Error {}
-export class NotFoundError extends Error {}
-export class ConflictError extends Error {}
+export { ConflictError, NotFoundError, ValidationError };
 
 export const VariantsSchema = z.array(
   z.object({
@@ -197,7 +196,7 @@ export async function pickIdeaAngle(input: {
       ...(typeof input.voiceFile === "string" ? { voiceFile: input.voiceFile.trim() } : {}),
     });
   } catch (err) {
-    if (err instanceof Error && /already exists/i.test(err.message)) {
+    if (err instanceof ConflictError) {
       throw new ConflictError("Drafts for this date already exist. Nothing was overwritten.");
     }
     throw err;

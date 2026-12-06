@@ -65,7 +65,7 @@ describe("/api/export/post", () => {
     );
     expect(lintRes.status).toBe(422);
     const lintBody = await lintRes.json();
-    expect(lintBody.hardFails.length).toBeGreaterThan(0);
+    expect(lintBody.reasons.join(" ")).toMatch(/Hard lint failed/);
 
     await writeMarkdown(`daily/${DATE}/instagram.md`, {
       data: { id: `${DATE}-instagram`, platform: "instagram", status: "draft", review_required: true },
@@ -79,7 +79,7 @@ describe("/api/export/post", () => {
     );
     expect(reviewRes.status).toBe(422);
     const reviewBody = await reviewRes.json();
-    expect(reviewBody.reviewBlocked).toBe(true);
+    expect(reviewBody.reasons.join(" ")).toMatch(/Review required/);
   });
 
   it("exports valid daily and week posts and supports markdown download format", async () => {

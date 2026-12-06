@@ -6,6 +6,7 @@ vi.mock("../../../lib/deck", () => ({ validateDeck: vi.fn() }));
 vi.mock("../../../lib/store/paths", () => ({ resolveContentPath: (p: string) => `/nonexistent-temp/${p}` }));
 
 import { renderDeck } from "../../../lib/render/render";
+import { UnprocessableError } from "../../../lib/http/errors";
 import { readDeckJson } from "../../../lib/store/decks";
 import { validateDeck } from "../../../lib/deck";
 import { POST } from "./route";
@@ -51,7 +52,7 @@ describe("POST /api/render", () => {
     expect((await (await POST(req(body))).json()).files).toEqual(["a.png"]);
   });
   it("returns 422 with the message for a known render refusal", async () => {
-    vi.mocked(renderDeck).mockRejectedValue(new Error("Render folder already has files: content/x. Nothing was changed."));
+    vi.mocked(renderDeck).mockRejectedValue(new UnprocessableError("Render folder already has files: content/x. Nothing was changed."));
     expect((await POST(req(body))).status).toBe(422);
   });
   it("hides unknown render errors", async () => {

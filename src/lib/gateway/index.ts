@@ -5,6 +5,7 @@ import {
   type ModelsRoutingMap,
   type TaskModelRoute,
 } from "../config";
+import { UpstreamError } from "../http/errors";
 import { logStructured } from "../observability";
 import { stripFences } from "../pipeline/shared";
 
@@ -232,7 +233,7 @@ export async function callModel(
       throw err;
     }
   }
-  throw new Error(`All models failed for task "${task}". Tried: ${attempts.join(", ")}`);
+  throw new UpstreamError(`All models failed for task "${task}". Tried: ${attempts.join(", ")}`);
 }
 
 export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<T>): Promise<T> {
@@ -252,5 +253,5 @@ export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<
     lastMessage = check.error.message;
     logStructured("gateway.json_error", { task, model: res.model, status: "schema_mismatch" });
   }
-  throw new Error(`JSON validation failed after retry: ${lastMessage}`);
+  throw new UpstreamError(`JSON validation failed after retry: ${lastMessage}`);
 }

@@ -12,6 +12,7 @@ vi.mock("../../../lib/pipeline", () => ({
   draftDaily: vi.fn(),
 }));
 
+import { ConflictError } from "../../../lib/http/errors";
 import { generateAngles } from "../../../lib/pipeline";
 import { POST } from "./route";
 
@@ -46,6 +47,12 @@ describe("POST /api/ideas", () => {
     expect(json.angles).toHaveLength(2);
     expect(json.angles.map((a: { format: string }) => a.format)).toEqual(["text", "carousel"]);
     expect(json.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+  it("returns 409 when angles for the topic were already saved today", async () => {
+    vi.mocked(generateAngles).mockRejectedValueOnce(new ConflictError("Target already exists: content/ideas/x"));
+    const res = await POST(req({ topic: "x" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already saved today/);
   });
   it("hides error details on failure", async () => {
     vi.mocked(generateAngles).mockRejectedValueOnce(new Error("secret-ish stack detail"));

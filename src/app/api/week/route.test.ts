@@ -42,12 +42,7 @@ vi.mock("../../../lib/store/weeks", async (importOriginal) => {
       pillar: { path: `weeks/${week}/pillar.md`, data: {}, body: "Pillar" },
       days: [],
     })),
-    readPillar: vi.fn(async (week: string) => ({
-      path: `weeks/${week}/pillar.md`,
-      data: { topic: "Ops", angle: "Clarity", model: "openrouter/test" },
-      body: "Old pillar",
-    })),
-    savePillar: vi.fn(async (week: string) => `weeks/${week}/pillar.md`),
+    updatePillarBody: vi.fn(async (week: string) => `weeks/${week}/pillar.md`),
     updateWeekPost: vi.fn(async (week: string, date: string, platform: string, patch: Record<string, unknown>) => ({
       path: `weeks/${week}/days/${date}/${platform}.md`,
       data: { status: patch.status ?? "draft", review_required: patch.review_required ?? false, edit_rating: patch.edit_rating ?? null },
@@ -56,8 +51,9 @@ vi.mock("../../../lib/store/weeks", async (importOriginal) => {
   };
 });
 
+import { NotFoundError } from "../../../lib/http/errors";
 import { generateWeekPillar, generateWeekPosts } from "../../../lib/pipeline/week";
-import { listWeeks, readWeekState, savePillar, updateWeekPost } from "../../../lib/store/weeks";
+import { listWeeks, readWeekState, updatePillarBody, updateWeekPost } from "../../../lib/store/weeks";
 import { GET, PATCH, POST } from "./route";
 
 const localHeaders = { host: "localhost:3000" };
@@ -137,8 +133,7 @@ describe("/api/week", () => {
     expect((await POST(postReq({ week: "2026-W48", brief: "g", dayFormats: { "2026-11-30": "carousel" } }))).status).toBe(400);
     expect((await POST(postReq({ week: "2026-W48", brief: "g", dayAngles: { "2026-11-23": 123 } }))).status).toBe(400);
 
-    const enoent = Object.assign(new Error("missing"), { code: "ENOENT" });
-    vi.mocked(generateWeekPosts).mockRejectedValueOnce(enoent);
+    vi.mocked(generateWeekPosts).mockRejectedValueOnce(new NotFoundError("missing"));
     expect((await POST(postReq({ week: "2026-W48", action: "posts" }))).status).toBe(404);
 
     vi.mocked(generateWeekPillar).mockRejectedValueOnce(new Error("C:\\secret\\path"));
@@ -150,7 +145,7 @@ describe("/api/week", () => {
   it("PATCH updates pillar.md or post frontmatter", async () => {
     const pRes = await PATCH(patchReq({ week: "2026-W48", pillar: "Edited pillar text" }));
     expect(pRes.status).toBe(200);
-    expect(savePillar).toHaveBeenCalledOnce();
+    expect(updatePillarBody).toHaveBeenCalledWith("2026-W48", "Edited pillar text");
 
     const postRes = await PATCH(
       patchReq({

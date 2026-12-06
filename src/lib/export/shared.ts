@@ -1,24 +1,15 @@
+import { NotFoundError, UnprocessableError, ValidationError } from "../http/errors";
 import { lintPost, type Issue } from "../linter";
 import { assertDate, assertPlatform, postPath, type Platform } from "../store/daily";
 import type { MarkdownDoc } from "../store/markdown";
 import { assertWeek as assertStoreWeek } from "../store/weeks";
 
 
-export class ExportValidationError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ExportValidationError";
-  }
-}
+export class ExportValidationError extends ValidationError {}
 
-export class ExportNotFoundError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ExportNotFoundError";
-  }
-}
+export class ExportNotFoundError extends NotFoundError {}
 
-export class ExportBlockedError extends Error {
+export class ExportBlockedError extends UnprocessableError {
   readonly reasons: string[];
   readonly hardFails: string[];
   readonly reviewBlocked: boolean;
@@ -27,8 +18,7 @@ export class ExportBlockedError extends Error {
     message: string,
     details: { reasons: string[]; hardFails: string[]; reviewBlocked: boolean },
   ) {
-    super(message);
-    this.name = "ExportBlockedError";
+    super(message, details.reasons);
     this.reasons = details.reasons;
     this.hardFails = details.hardFails;
     this.reviewBlocked = details.reviewBlocked;

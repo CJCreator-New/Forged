@@ -8,6 +8,7 @@ import {
   dailyDir,
   type Platform,
 } from "./daily";
+import { ValidationError } from "../http/errors";
 import { readMarkdown } from "./markdown";
 import { resolveContentPath } from "./paths";
 import type { PostLength } from "./posts";
@@ -359,7 +360,7 @@ export async function mergedLog(): Promise<LogEntry[]> {
   );
 }
 
-export class LogInputError extends Error {}
+export class LogInputError extends ValidationError {}
 
 function asInput<T>(check: () => T): T {
   try {
