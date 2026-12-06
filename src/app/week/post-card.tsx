@@ -101,7 +101,7 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
     const r = await run("regen", () => apiJson("POST /api/week/regenerate", { body, networkError: NET }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not regenerate post."));
-    if ("skipped" in r.data && r.data.skipped === true) return setNote("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
+    if (r.data.result?.skipped === true) return setNote("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
     await onRefreshWeek();
     setFeedback("");
     setShowFeedback(false);

@@ -81,12 +81,18 @@ Phase 0 is independent bug fixes, safe to ship today. Phases 1a, 1b and 1c run i
    - `saveFeature` and `searchIcons` go through `useAction` (fixes the double click)
    - export calls the store's `assertWeek` instead of keeping its own copy
    - the duplicate `exportError` banner in the carousel is removed
-1a. [x] (2026-12-06) `src/lib/schemas/`: enums, calendar, post frontmatter, week and request schemas, all with no node imports. Client lint, perf and error parsers are in `src/lib/client/parsers.ts`. **Still open:** response schemas plus typed `apiJson` per endpoint, and replacing the client's own copies of the types with `src/lib/schemas` (1d).
+1a. [x] (2026-12-06) `src/lib/schemas/`: enums, calendar, post frontmatter, week and request schemas, all with no node imports. Client lint, perf and error parsers are in `src/lib/client/parsers.ts`. 1d (2026-12-06): `src/lib/schemas/api.ts` maps 29 endpoints to request and response types (type-only imports from lib). `apiJson("POST /api/week", …)` is typed per endpoint, all 37 client calls are migrated, and the client's own copies of the types are replaced with `src/lib/schemas`. Blob downloads stay on `apiRaw`.
 1b. [x] (2026-12-06) All 20 route files use `route()`. `week/route.ts` went from 345 to 26 lines, and `updatePillarBody` is now in the store. Status changes: "already exists" 500→409, unknown platform 500→400, model failure 500→502, non-boolean `reviewRequired` is now 400.
-1c. [x] (2026-12-06) `pipeline/draft.ts` `draftPost()` serves daily, week and regenerate. `pipeline/deck.ts` (was `deck/generate.ts`) `generateDeckSlides()` serves daily and week. Shared helpers each live in one place (`store/voice.ts`, `store/fs-utils.ts`, `pipeline/shared.ts`), and `callJson` returns `{ data, model, attempts }`. **Deferred:** splitting `daily-actions.ts`; moving the deck to `callJson` (it needs validation errors fed back to the model on retry); `updateWeekPost` parsing through the schema.
-2. [ ] The deck/gateway moves (the layer guardrail landed in item 3). Split `store/log.ts` (codec, scan) and `store/weeks.ts` (calendar, paths, io). `export/zip.ts` goes through the store.
+1c. [x] (2026-12-06) `pipeline/draft.ts` `draftPost()` serves daily, week and regenerate. `pipeline/deck.ts` (was `deck/generate.ts`) `generateDeckSlides()` serves daily and week. Shared helpers each live in one place (`store/voice.ts`, `store/fs-utils.ts`, `pipeline/shared.ts`), and `callJson` returns `{ data, model, attempts }`. Splitting `daily-actions.ts` was done in Phase 2. **Deferred:** moving the deck to `callJson` (it needs validation errors fed back to the model on retry); `updateWeekPost` parsing through the schema.
+2. [x] (2026-12-06) Phase 2:
+   - The deck generator moved to `pipeline/deck.ts`, so `deck/` is pure.
+   - `daily-actions.ts` went from 852 to 523 lines (`daily-input.ts`, `daily-doc.ts`, `text.ts`).
+   - `store/log.ts` went from 481 to 210 lines (`log-codec.ts`, `log-scan.ts`); `store/weeks.ts` was split into `week-paths.ts` and `week-format.ts`.
+   - `export/` reads through the store and `formatMarkdown`.
+   - Provider transports are in `gateway/providers/`, and `gateway/index.ts` went from 291 to 149 lines.
+   - `render/html.ts` gets icon SVGs passed in, proven byte-identical by hash snapshots.
    - [x] (2026-12-06) Gateway and render part: provider transports live in `src/lib/gateway/providers/` (shared `transport.ts`, one file per provider), and routing, fallback, `callModel` and `callJson` stay in `src/lib/gateway/index.ts`. `render/render.ts` resolves icon SVGs and passes them into `render/html.ts`, so the `render/html → icons` allowlist entry is gone. `src/lib/render/html.golden.test.ts` pins slide and deck HTML byte for byte.
-3. [x] (2026-12-06, owner approved) Guardrails: `route-exports` catches type, interface, enum, default and list exports; `client-fetch` scans `src/lib/client`; new `route-wrapper` and `layers`. The layer allowlist holds `render/html → icons` and `schemas/requests → store/daily` and can only shrink. Model route types moved to `src/lib/schemas/models.ts`.
+3. [x] (2026-12-06, owner approved) Guardrails: `route-exports` catches type, interface, enum, default and list exports; `client-fetch` scans `src/lib/client`; new `route-wrapper` and `layers`. The layer allowlist is now empty. Model route types moved to `src/lib/schemas/models.ts`.
 4. [ ] Follow-ups: ADR 0010 (flags loaded on the server), then the carousel and result-card split.
 
 ## Code

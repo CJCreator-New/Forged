@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { GenerateDeckResult } from "../deck/generate";
+import type { GenerateDeckResult } from "../pipeline/deck";
 import type { ExportDeckInput, ExportDeckResult } from "../export/deck";
 import type { ExportPostInput, ExportPostResult } from "../export/post";
 import type { logo } from "../features/flags";

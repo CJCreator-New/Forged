@@ -482,7 +482,7 @@ test.describe("week planner: schedule and post cards", () => {
   test("regenerate on a reviewed post explains it was kept and does not refetch", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      "POST /api/week/regenerate": () => ({ ok: true, skipped: true, notes: ["skipped_reviewed"] }),
+      "POST /api/week/regenerate": () => ({ ok: true, result: { skipped: true, notes: ["skipped_reviewed"] } }),
     };
     const calls = await setup(page, table);
     await tab(page, "Schedule (21)").click();
