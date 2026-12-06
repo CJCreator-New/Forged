@@ -18,6 +18,4 @@ async function runDeckExport(p: Record<string, unknown>): Promise<unknown> {
   });
 }
 
-export const GET = route({ query: JsonObject, error: ERROR }, ({ query }) => runDeckExport(query));
-
 export const POST = route({ body: JsonObject, error: ERROR }, ({ body }) => runDeckExport(body));

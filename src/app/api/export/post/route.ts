@@ -16,6 +16,4 @@ async function runPostExport(p: Record<string, unknown>): Promise<unknown> {
   });
 }
 
-export const GET = route({ query: JsonObject, error: ERROR }, ({ query }) => runPostExport(query));
-
 export const POST = route({ body: JsonObject, error: ERROR }, ({ body }) => runPostExport(body));

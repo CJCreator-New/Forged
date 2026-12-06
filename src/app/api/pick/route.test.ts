@@ -66,6 +66,19 @@ describe("/api/pick", () => {
     expect(JSON.stringify(await errRes.json())).not.toContain("secret");
   });
 
+  it("POST ignores a client voiceFile", async () => {
+    mPick.mockResolvedValueOnce({ ok: true, path: "ideas/2099-05-10-ai.md", picked: "Angle A", format: "text" });
+    const res = await POST(
+      new Request("http://127.0.0.1:3000/api/pick", {
+        method: "POST",
+        headers: localHeaders,
+        body: JSON.stringify({ date: "2099-05-10", slug: "ai", angleTitle: "Angle A", draft: true, voiceFile: "../outside.md" }),
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(mPick).toHaveBeenCalledWith({ date: "2099-05-10", slug: "ai", angleTitle: "Angle A", draft: true });
+  });
+
   it("GET loads persisted state or returns 404 when missing", async () => {
     mGet.mockResolvedValueOnce({
       ok: true,

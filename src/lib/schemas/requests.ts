@@ -87,7 +87,7 @@ export const DraftBody = z.object(
   {
     date: DateField,
     topic: text(300, "Topic is missing or too long."),
-    angle: text(1000, "Angle is missing or too long."),
+    angle: text(ANGLE_MAX, "Angle is missing or too long."),
     platforms: z
       .array(z.enum(PLATFORMS, choice(`Platform must be one of: ${PLATFORMS.join(", ")}.`)), typed("Platforms must be a list of names."))
       .min(1, "Pick at least one platform.")
@@ -96,7 +96,15 @@ export const DraftBody = z.object(
   typed("Send the request as JSON."),
 );
 
-const STYLING_MESSAGE = "Styling needs a valid corner, card and padding choice.";
+type PickFields = { date: unknown; slug: unknown; angleTitle: unknown; draft?: unknown; platforms?: unknown };
+
+export const PickBody = JsonObject.transform((obj) => {
+  const fields = { ...obj };
+  delete fields.voiceFile;
+  return fields as PickFields;
+});
+
+const STYLING_MESSAGE ="Styling needs a valid corner, card and padding choice.";
 const TOGGLE_MESSAGE = "Icons and logo must be on or off.";
 const COLOR_KEYS = ["bg", "text", "accent", "muted"] as const;
 
@@ -117,7 +125,7 @@ export const DeckBody = z.object(
   {
     date: DateField,
     topic: text(300, "Please type a topic of up to 300 characters."),
-    angle: text(300, "Please type an angle title of up to 300 characters."),
+    angle: text(ANGLE_MAX, `Please type an angle title of up to ${ANGLE_MAX} characters.`),
     channel: z.enum(CHANNELS, choice(`Channel must be one of: ${CHANNELS.join(", ")}.`)),
     theme: z.enum(THEME_NAMES, choice(`Theme must be one of: ${THEME_NAMES.join(", ")}.`)).optional(),
     styling: z

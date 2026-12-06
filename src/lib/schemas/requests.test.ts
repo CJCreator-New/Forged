@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
 import {
+  ANGLE_MAX,
   DeckBody,
   DraftBody,
   IconsQuery,
   IdeasBody,
   JsonObject,
   PerfUpsertBody,
+  PickBody,
   WeekPatchBody,
   WeekPostBody,
   WeekRegenerateBody,
@@ -39,6 +41,25 @@ describe("request schemas", () => {
     expect(error(DraftBody, { date: MON, topic: "t", angle: "a", platforms: ["tiktok"] })).toMatch(/Platform must be one of/);
     expect(error(DraftBody, { date: MON, topic: "t", angle: "a", platforms: [] })).toBe("Pick at least one platform.");
     expect(error(DraftBody, { date: MON, topic: "t", angle: "a", platforms: "linkedin" })).toBe("Platforms must be a list of names.");
+  });
+
+  it("DraftBody and DeckBody share one angle cap", () => {
+    expect(ANGLE_MAX).toBe(1000);
+    const draft = { date: MON, topic: "t" };
+    const deck = { date: MON, topic: "t", channel: "linkedin" };
+    expect(DraftBody.safeParse({ ...draft, angle: "a".repeat(ANGLE_MAX) }).success).toBe(true);
+    expect(DeckBody.safeParse({ ...deck, angle: "a".repeat(ANGLE_MAX) }).success).toBe(true);
+    expect(DraftBody.safeParse({ ...draft, angle: "a".repeat(ANGLE_MAX + 1) }).success).toBe(false);
+    expect(DeckBody.safeParse({ ...deck, angle: "a".repeat(ANGLE_MAX + 1) }).success).toBe(false);
+  });
+
+  it("PickBody drops a client voiceFile and keeps the other fields", () => {
+    expect(PickBody.parse({ date: MON, slug: "ai", angleTitle: "A", voiceFile: "../../secret.md" })).toEqual({
+      date: MON,
+      slug: "ai",
+      angleTitle: "A",
+    });
+    expect(error(PickBody, [1])).toBe("Send the request as a JSON object.");
   });
 
   it("DeckBody validates colours, theme and styling", () => {
