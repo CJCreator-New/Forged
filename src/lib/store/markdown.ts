@@ -14,8 +14,12 @@ export async function readMarkdown(relativePath: string): Promise<MarkdownDoc> {
   return { data: parsed.data, body: parsed.content };
 }
 
+export function formatMarkdown(doc: MarkdownDoc): string {
+  return matter.stringify(doc.body, doc.data, NO_CACHE);
+}
+
 export async function writeMarkdown(relativePath: string, doc: MarkdownDoc): Promise<void> {
   const file = resolveContentPath(relativePath);
-  const out = matter.stringify(doc.body, doc.data, NO_CACHE);
+  const out = formatMarkdown(doc);
   await withFileLock(file, () => writeFileAtomic(file, out));
 }

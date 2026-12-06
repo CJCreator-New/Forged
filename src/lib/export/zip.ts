@@ -1,10 +1,10 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ZipArchive } from "archiver";
-import matter from "gray-matter";
-import { PLATFORMS, assertDate, type Platform } from "../store/daily";
-import { readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
+import { PLATFORMS, type Platform } from "../store/daily";
+import { formatMarkdown, readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
+import { listWeekDays, weekExists, weekPostPath } from "../store/weeks";
 import { exportDeck, type ExportDeckResult } from "./deck";
 import {
   ExportBlockedError,
@@ -125,38 +125,11 @@ export async function exportWeekZip(
   options: ExportWeekOptions = {},
 ): Promise<ExportWeekResult> {
   const week = assertWeek(rawWeek);
-  const weekDirRel = `weeks/${week}`;
-
-  try {
-    const stat = await fs.stat(resolveContentPath(weekDirRel));
-    if (!stat.isDirectory()) {
-      throw new ExportNotFoundError(`Week ${week} not found.`);
-    }
-  } catch (err) {
-    if (isEnoent(err)) {
-      throw new ExportNotFoundError(`Week ${week} not found.`);
-    }
-    throw err;
+  if (!(await weekExists(week))) {
+    throw new ExportNotFoundError(`Week ${week} not found.`);
   }
 
-  const daysDirRel = `${weekDirRel}/days`;
-  let dayEntries: string[] = [];
-  try {
-    dayEntries = await fs.readdir(resolveContentPath(daysDirRel));
-  } catch (err) {
-    if (!isEnoent(err)) throw err;
-  }
-
-  const dates: string[] = [];
-  for (const entry of dayEntries) {
-    try {
-      const date = assertDate(entry);
-      const st = await fs.stat(resolveContentPath(`${daysDirRel}/${date}`));
-      if (st.isDirectory()) dates.push(date);
-    } catch {
-    }
-  }
-  dates.sort();
+  const dates = await listWeekDays(week);
 
   const pendingExportable: PendingPost[] = [];
   const blockedPosts: BlockedWeekPost[] = [];
@@ -164,7 +137,7 @@ export async function exportWeekZip(
 
   for (const date of dates) {
     for (const platform of PLATFORMS) {
-      const contentPath = `${daysDirRel}/${date}/${platform}.md`;
+      const contentPath = weekPostPath(week, date, platform);
       let doc: MarkdownDoc;
       try {
         doc = await readMarkdown(contentPath);
@@ -220,7 +193,7 @@ export async function exportWeekZip(
       body: item.doc.body,
     };
     await writeMarkdown(item.contentPath, updatedDoc);
-    const markdown = matter.stringify(updatedDoc.body, updatedData);
+    const markdown = formatMarkdown(updatedDoc);
     exportedPosts.push({
       date: item.date,
       platform: item.platform,

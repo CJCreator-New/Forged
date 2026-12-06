@@ -18,8 +18,8 @@ Markdown files under `content/` are the owner's data and the app's only database
    - `src/lib/store/atomic.ts` deletes only its own temp files.
    - `src/lib/store/weeks.ts` deletes the stale `raw/` copy when a post is regenerated with humanise off.
 3. **Never overwrite.** Generators check every target file before any model call and throw if one exists. Owner content is never overwritten and no model spend is wasted (`src/lib/pipeline/index.ts`).
-4. **Read-only merges.** `mergedLog` merges the log with post metadata and must never write. Rows reach the log only through `upsertLogEntry` (`src/lib/store/log.ts`).
-5. **Lossy log table.** Newlines in cells become spaces and cells are trimmed. Everything else, pipes and backslashes included, must round-trip.
+4. **Read-only merges.** `mergedLog` merges the log with post metadata (scanned by `src/lib/store/log-scan.ts`) and must never write. Rows reach the log only through `upsertLogEntry` (`src/lib/store/log.ts`).
+5. **Lossy log table.** Newlines in cells become spaces and cells are trimmed. Everything else, pipes and backslashes included, must round-trip (`src/lib/store/log-codec.ts`).
 6. **gray-matter without cache.** Always pass an options object to gray-matter so its content-keyed cache is skipped. That cache returns shared objects and crashes on bodies such as `valueOf` or `__proto__` (`src/lib/store/markdown.ts`).
 7. **Read config per call.**
    - Feature switches are read from `config/features.json` on every call, so `PATCH /api/features` takes effect without a restart (`src/lib/features/flags.ts`).
@@ -31,4 +31,4 @@ Tests that touch `content/` use throwaway far-future dates and weeks (2098/2099)
 
 ## Code
 
-`src/lib/store/paths.ts`, `src/lib/store/atomic.ts`, `src/lib/store/log.ts`, `src/lib/store/markdown.ts`, `src/lib/store/weeks.ts`, `src/lib/features/flags.ts`, `src/guardrails/write-boundary.test.ts`, `src/properties/store.property.test.ts`
+`src/lib/store/paths.ts`, `src/lib/store/atomic.ts`, `src/lib/store/log.ts`, `src/lib/store/log-codec.ts`, `src/lib/store/log-scan.ts`, `src/lib/store/markdown.ts`, `src/lib/store/weeks.ts`, `src/lib/store/week-paths.ts`, `src/lib/store/week-format.ts`, `src/lib/features/flags.ts`, `src/guardrails/write-boundary.test.ts`, `src/properties/store.property.test.ts`

@@ -2,7 +2,7 @@ import { NotFoundError, UnprocessableError, ValidationError } from "../http/erro
 import { lintPost, type Issue } from "../linter";
 import { assertDate, assertPlatform, postPath, type Platform } from "../store/daily";
 import type { MarkdownDoc } from "../store/markdown";
-import { assertWeek as assertStoreWeek } from "../store/weeks";
+import { assertWeek as assertStoreWeek, weekPostPath } from "../store/weeks";
 
 
 export class ExportValidationError extends ValidationError {}
@@ -75,7 +75,7 @@ export function resolvePostRelativePath(target: {
   week?: string;
 }): string {
   if (target.week) {
-    return `weeks/${target.week}/days/${target.date}/${target.channel}.md`;
+    return weekPostPath(target.week, target.date, target.channel);
   }
   return postPath(target.date, target.channel);
 }

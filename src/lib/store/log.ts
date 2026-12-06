@@ -1,55 +1,17 @@
 import { promises as fs } from "node:fs";
 import { withFileLock, writeFileAtomic } from "./atomic";
-import {
-  PLATFORMS,
-  assertDate,
-  assertPlatform,
-  assertVariantIndex,
-  dailyDir,
-  type Platform,
-} from "./daily";
+import { assertDate, assertPlatform, assertVariantIndex } from "./daily";
 import { ValidationError } from "../http/errors";
-import { readMarkdown } from "./markdown";
+import { formatLogMarkdown, parseLogMarkdown, type LogEntry } from "./log-codec";
+import { collectPostMetadata } from "./log-scan";
 import { resolveContentPath } from "./paths";
 import type { PostLength } from "./posts";
-import {
-  EDIT_RATINGS,
-  assertWeek,
-  listWeekDays,
-  listWeeks,
-  weekPostPath,
-  type EditRating,
-} from "./weeks";
+import { EDIT_RATINGS, type EditRating } from "./weeks";
+
+export { LOG_COLUMNS, formatLogMarkdown, parseLogMarkdown, type LogEntry } from "./log-codec";
+export { collectPostMetadata, type PostMetadata } from "./log-scan";
 
 export const LOG_FILE = "log.md";
-
-export const LOG_COLUMNS = [
-  "date",
-  "post_id",
-  "platform",
-  "topic",
-  "format",
-  "length",
-  "variant",
-  "minutes",
-  "edit_rating",
-  "reach",
-  "followers",
-] as const;
-
-export interface LogEntry {
-  date: string;
-  post_id: string;
-  platform: Platform | string;
-  topic: string;
-  format: "text" | "carousel" | string;
-  length: PostLength | string;
-  variant: number;
-  minutes: number | null;
-  edit_rating: EditRating | null;
-  reach: number | null;
-  followers: number | null;
-}
 
 export interface UpsertLogInput {
   post_id: string;
@@ -65,153 +27,7 @@ export interface UpsertLogInput {
   followers?: number | null;
 }
 
-interface PostMetadata {
-  date: string;
-  post_id: string;
-  platform: Platform;
-  topic: string;
-  format: "text" | "carousel";
-  length: PostLength;
-  variant: number;
-  edit_rating: EditRating | null;
-}
-
 const LENGTHS: readonly string[] = ["short", "medium", "long"];
-
-function escapeCell(value: string): string {
-  return value.replace(/\r?\n/g, " ").replace(/\|/g, "\\|").trim();
-}
-
-function unescapeCell(value: string): string {
-  return value.replace(/\\\|/g, "|").trim();
-}
-
-function splitRow(line: string): string[] {
-  const trimmed = line.trim();
-  const inner = trimmed.startsWith("|") ? trimmed.slice(1) : trimmed;
-  const body = inner.endsWith("|") ? inner.slice(0, -1) : inner;
-
-  const cells: string[] = [];
-  let current = "";
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i];
-    if (ch === "\\" && i + 1 < body.length && body[i + 1] === "|") {
-      current += "\\|";
-      i++;
-    } else if (ch === "|") {
-      cells.push(unescapeCell(current));
-      current = "";
-    } else {
-      current += ch;
-    }
-  }
-  cells.push(unescapeCell(current));
-  return cells;
-}
-
-function parseNullableNumber(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed === "" || trimmed === "-") return null;
-  const normalized = trimmed.replace(/,/g, "");
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : null;
-}
-
-function parseEditRating(raw: string): EditRating | null {
-  const trimmed = raw.trim();
-  if (trimmed === "" || trimmed === "-") return null;
-  if ((EDIT_RATINGS as readonly string[]).includes(trimmed)) {
-    return trimmed as EditRating;
-  }
-  return null;
-}
-
-function formatNullableNumber(value: number | null): string {
-  return value === null || !Number.isFinite(value) ? "" : String(value);
-}
-
-export function formatLogMarkdown(entries: readonly LogEntry[]): string {
-  const header = `| ${LOG_COLUMNS.join(" | ")} |`;
-  const separator = `| ${LOG_COLUMNS.map(() => "---").join(" | ")} |`;
-  const rows = entries.map((e) => {
-    const cells = [
-      escapeCell(e.date),
-      escapeCell(e.post_id),
-      escapeCell(String(e.platform)),
-      escapeCell(e.topic),
-      escapeCell(String(e.format)),
-      escapeCell(String(e.length)),
-      String(e.variant),
-      formatNullableNumber(e.minutes),
-      e.edit_rating ?? "",
-      formatNullableNumber(e.reach),
-      formatNullableNumber(e.followers),
-    ];
-    return `| ${cells.join(" | ")} |`;
-  });
-
-  return ["# Performance Log", "", header, separator, ...rows, ""].join("\n");
-}
-
-function isSeparatorRow(cells: string[]): boolean {
-  return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c.trim()));
-}
-
-export function parseLogMarkdown(markdown: string): LogEntry[] {
-  const lines = markdown.split(/\r?\n/);
-  let headerIndex = -1;
-  let columnMap: number[] = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line.startsWith("|")) continue;
-    const cells = splitRow(line).map((c) => c.toLowerCase());
-    if (cells.includes("date") && cells.includes("post_id")) {
-      headerIndex = i;
-      columnMap = LOG_COLUMNS.map((col) => cells.indexOf(col));
-      break;
-    }
-  }
-
-  if (headerIndex === -1) return [];
-
-  const entries: LogEntry[] = [];
-  for (let i = headerIndex + 1; i < lines.length; i++) {
-    const line = lines[i].trim();
-    if (!line.startsWith("|")) {
-      if (entries.length > 0 && line === "") break;
-      continue;
-    }
-    const cells = splitRow(line);
-    if (isSeparatorRow(cells)) continue;
-
-    const get = (colIdx: number): string => {
-      const pos = columnMap[colIdx];
-      return pos >= 0 && pos < cells.length ? cells[pos] : "";
-    };
-
-    const date = get(0);
-    const post_id = get(1);
-    if (!date && !post_id) continue;
-
-    const variantNum = parseNullableNumber(get(6));
-    entries.push({
-      date,
-      post_id,
-      platform: get(2),
-      topic: get(3),
-      format: get(4) || "text",
-      length: get(5) || "medium",
-      variant: variantNum !== null && variantNum >= 1 ? Math.trunc(variantNum) : 1,
-      minutes: parseNullableNumber(get(7)),
-      edit_rating: parseEditRating(get(8)),
-      reach: parseNullableNumber(get(9)),
-      followers: parseNullableNumber(get(10)),
-    });
-  }
-
-  return entries;
-}
 
 export async function readLog(): Promise<LogEntry[]> {
   const file = resolveContentPath(LOG_FILE);
@@ -231,93 +47,6 @@ async function writeLog(entries: readonly LogEntry[]): Promise<void> {
 
 function withLogLock<T>(fn: () => Promise<T>): Promise<T> {
   return withFileLock(resolveContentPath(LOG_FILE), fn);
-}
-
-function extractMetadataFromDoc(
-  date: string,
-  platform: Platform,
-  data: Record<string, unknown>,
-): PostMetadata {
-  const post_id = typeof data.id === "string" && data.id.trim() ? data.id.trim() : `${date}-${platform}`;
-  const topic = typeof data.topic === "string" ? data.topic : "";
-  const format = data.format === "carousel" ? "carousel" : "text";
-  const length =
-    typeof data.length === "string" && LENGTHS.includes(data.length)
-      ? (data.length as PostLength)
-      : "medium";
-  const variant =
-    typeof data.variant_index === "number" && Number.isInteger(data.variant_index) && data.variant_index >= 1
-      ? data.variant_index
-      : 1;
-  const edit_rating =
-    typeof data.edit_rating === "string" && (EDIT_RATINGS as readonly string[]).includes(data.edit_rating)
-      ? (data.edit_rating as EditRating)
-      : null;
-
-  return {
-    date,
-    post_id,
-    platform,
-    topic,
-    format,
-    length,
-    variant,
-    edit_rating,
-  };
-}
-
-export async function collectPostMetadata(): Promise<PostMetadata[]> {
-  const byId = new Map<string, PostMetadata>();
-
-  let dailyEntries: import("node:fs").Dirent[] = [];
-  try {
-    dailyEntries = await fs.readdir(resolveContentPath("daily"), { withFileTypes: true });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-  }
-
-  for (const entry of dailyEntries) {
-    if (!entry.isDirectory()) continue;
-    let date: string;
-    try {
-      date = assertDate(entry.name);
-    } catch {
-      continue;
-    }
-    const dir = dailyDir(date);
-    for (const platform of PLATFORMS) {
-      const rel = `${dir}/${platform}.md`;
-      try {
-        const doc = await readMarkdown(rel);
-        const meta = extractMetadataFromDoc(date, platform, doc.data);
-        byId.set(meta.post_id, meta);
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      }
-    }
-  }
-
-  const weeks = await listWeeks();
-  for (const week of weeks) {
-    const w = assertWeek(week);
-    const days = await listWeekDays(w);
-    for (const date of days) {
-      for (const platform of PLATFORMS) {
-        const rel = weekPostPath(w, date, platform);
-        try {
-          const doc = await readMarkdown(rel);
-          const meta = extractMetadataFromDoc(date, platform, doc.data);
-          byId.set(meta.post_id, meta);
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-        }
-      }
-    }
-  }
-
-  return Array.from(byId.values()).sort((a, b) =>
-    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
-  );
 }
 
 export async function mergedLog(): Promise<LogEntry[]> {

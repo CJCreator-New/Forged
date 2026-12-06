@@ -28,30 +28,21 @@ import { NotFoundError } from "../http/errors";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
 import type { PostDoc } from "./posts";
+import {
+  briefFrontmatter,
+  formatBriefBody,
+  formatPillarBody,
+  pillarFrontmatter,
+  type WeekBriefInput,
+  type WeekPillarInput,
+} from "./week-format";
+import { briefPath, pillarPath, weekDayDir, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
 
 export { assertDateInWeek, assertWeek, getWeekDates, isoWeekMonday } from "../schemas/calendar";
 export { EDIT_RATINGS, POST_STATUSES, type EditRating, type PostStatus } from "../schemas/enums";
 export type { WeekDayState, WeekState } from "../schemas/week";
-
-export interface WeekBriefInput {
-  goal: string;
-  audience?: string;
-  key_points?: string[] | string;
-  cta?: string;
-  link?: string;
-  topic?: string;
-  angle?: string;
-  format?: PostFormat;
-  review_required?: boolean;
-}
-
-export interface WeekPillarInput {
-  topic?: string;
-  angle?: string;
-  model?: string;
-  created?: string;
-  body: string;
-}
+export type { WeekBriefInput, WeekPillarInput } from "./week-format";
+export { briefPath, pillarPath, weekPostPath } from "./week-paths";
 
 export interface WeekPostInput {
   week: string;
@@ -83,34 +74,6 @@ export interface WeekPostPatch {
   body?: string;
 }
 
-function weekDir(week: string): string {
-  return `weeks/${assertWeek(week)}`;
-}
-
-export function briefPath(week: string): string {
-  return `${weekDir(week)}/brief.md`;
-}
-
-export function pillarPath(week: string): string {
-  return `${weekDir(week)}/pillar.md`;
-}
-
-function weekDayDir(week: string, date: string): string {
-  return `${weekDir(week)}/days/${assertDate(date)}`;
-}
-
-export function weekPostPath(week: string, date: string, platform: string): string {
-  return `${weekDayDir(week, date)}/${assertPlatform(platform)}.md`;
-}
-
-function weekRawPath(week: string, date: string, platform: string): string {
-  return `${weekDayDir(week, date)}/raw/${assertPlatform(platform)}.md`;
-}
-
-function weekDeckPath(week: string, date: string, channel: string): string {
-  return `${weekDayDir(week, date)}/${assertPlatform(channel)}-deck.json`;
-}
-
 export async function listWeeks(): Promise<string[]> {
   let entries: import("node:fs").Dirent[];
   try {
@@ -128,27 +91,6 @@ export async function listWeeks(): Promise<string[]> {
     }
   }
   return weeks.sort((a, b) => b.localeCompare(a));
-}
-
-function formatBriefBody(b: WeekBriefInput): string {
-  const lines: string[] = [`# Campaign Brief`, "", `**Goal:** ${b.goal}`];
-  if (b.audience) lines.push(`**Audience:** ${b.audience}`);
-  if (b.topic) lines.push(`**Topic:** ${b.topic}`);
-  if (b.angle) lines.push(`**Angle:** ${b.angle}`);
-  if (b.cta) lines.push(`**CTA:** ${b.cta}`);
-  if (b.link) lines.push(`**Link:** ${b.link}`);
-  if (b.key_points !== undefined) {
-    const pts = Array.isArray(b.key_points)
-      ? b.key_points
-      : b.key_points
-          .split("\n")
-          .map((s) => s.trim())
-          .filter(Boolean);
-    if (pts.length > 0) {
-      lines.push("", "## Key Points", ...pts.map((p) => `- ${p}`));
-    }
-  }
-  return `\n${lines.join("\n")}\n`;
 }
 
 export async function readBrief(week: string): Promise<WeekBriefDoc> {
@@ -169,19 +111,7 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
   if (format !== "text" && format !== "carousel") {
     throw new Error("format must be text or carousel.");
   }
-  const data: Record<string, unknown> = {
-    week: w,
-    goal: obj.goal,
-    audience: obj.audience ?? null,
-    key_points: obj.key_points ?? [],
-    cta: obj.cta ?? null,
-    link: obj.link ?? null,
-    topic: obj.topic ?? obj.goal.slice(0, 80),
-    angle: obj.angle ?? obj.goal,
-    format,
-    review_required: obj.review_required ?? false,
-    updated: new Date().toISOString(),
-  };
+  const data = briefFrontmatter(w, obj, format, new Date().toISOString());
   await writeMarkdown(rel, { data, body: formatBriefBody(obj) });
   return rel;
 }
@@ -221,15 +151,8 @@ export async function savePillar(week: string, pillar: WeekPillarInput | string)
   if (typeof input.body !== "string" || input.body.trim() === "") {
     throw new Error("Pillar body must be a non-empty string.");
   }
-  const data: Record<string, unknown> = {
-    week: w,
-    topic: input.topic ?? "",
-    angle: input.angle ?? "",
-    model: input.model ?? "manual",
-    created: input.created ?? new Date().toISOString(),
-    updated: new Date().toISOString(),
-  };
-  await writeMarkdown(rel, { data, body: `\n${input.body.trim()}\n` });
+  const data = pillarFrontmatter(w, input, new Date().toISOString());
+  await writeMarkdown(rel, { data, body: formatPillarBody(input.body) });
   return rel;
 }
 
@@ -393,6 +316,15 @@ export async function listWeekDayPosts(week: string, date: string): Promise<stri
     throw err;
   }
   return PLATFORMS.filter((p) => names.includes(`${p}.md`)).map((p) => `${dir}/${p}.md`);
+}
+
+export async function weekExists(week: string): Promise<boolean> {
+  try {
+    return (await fs.stat(resolveContentPath(weekDir(week)))).isDirectory();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
+  }
 }
 
 export async function listWeekDays(week: string): Promise<string[]> {

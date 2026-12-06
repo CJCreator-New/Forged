@@ -1,6 +1,5 @@
-import matter from "gray-matter";
 import type { Platform } from "../store/daily";
-import { readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
+import { formatMarkdown, readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
 import {
   ExportBlockedError,
   ExportNotFoundError,
@@ -63,7 +62,7 @@ export async function exportPost(input: ExportPostInput): Promise<ExportPostResu
   };
 
   await writeMarkdown(relPath, updatedDoc);
-  const markdown = matter.stringify(updatedDoc.body, updatedData);
+  const markdown = formatMarkdown(updatedDoc);
   const id =
     typeof updatedData.id === "string" && updatedData.id.trim() !== ""
       ? updatedData.id.trim()
