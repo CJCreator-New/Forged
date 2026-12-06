@@ -4,19 +4,13 @@ import { useState, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, Field, RadioCards, Select, StatusText, TextInput, focusRingOffset as focusRing } from "@/components/ui";
 import { apiJson, apiRaw, downloadBlob, errorText, todayLocal, type Json } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { DEFAULT_THEME, HEX_RE, THEMES as THEME_PALETTES, type Colors as Palette, type ThemeName } from "@/lib/deck/themes";
 
 type Row = { key: string; currentValue: unknown };
 type Slide = { type: string; title: string; body: string };
-type Palette = { bg: string; text: string; accent: string; muted: string };
-
-const THEME_PALETTES: Record<string, Palette> = {
-  "clean-light": { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#52525b" },
-  "dark-tech": { bg: "#0b1220", text: "#f5f7fa", accent: "#4fd1c5", muted: "#94a3b8" },
-  "warm-paper": { bg: "#f7f1e3", text: "#2b2118", accent: "#c2410c", muted: "#78685a" },
-};
 const opts = (s: string) => s.split("|").map((p) => ({ value: p.split(":")[0], label: p.split(":")[1] }));
 const THEMES = opts("clean-light:Clean light|dark-tech:Dark tech|warm-paper:Warm paper").map((o) => {
-  const p = THEME_PALETTES[o.value];
+  const p = THEME_PALETTES[o.value as ThemeName];
   return { ...o, swatch: [p.bg, p.text, p.accent] };
 });
 const CORNERS = opts("square:Square|rounded:Rounded|very-rounded:Very rounded");
@@ -24,7 +18,6 @@ const CARDS = opts("flat:Flat|outlined:Outlined|shadow:Shadow");
 const PADDINGS = opts("small:Small|medium:Medium|large:Large");
 const CHANNELS = opts("linkedin:LinkedIn|instagram:Instagram|facebook:Facebook");
 const COLOR_FIELDS = [["bg", "Background"], ["text", "Text"], ["accent", "Accent"], ["muted", "Muted text"]] as const;
-const HEX = /^#[0-9a-fA-F]{6}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SHADOW = "0 20px 45px -12px rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.35)";
 
@@ -86,6 +79,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
 
   const { busy, error, setError, run } = useAction<"save" | "deck" | "render" | "export" | "logo">();
   const isBusy = busy !== "";
+  const { busy: iconBusy, run: runIcons } = useAction<"icons">();
 
   async function loadLogo() {
     const l = await apiJson("/api/logo");
@@ -121,7 +115,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       else setSaveMsg("Saved. If a switch looks unchanged on the next step, reload the page.");
     });
 
-  const badColors = COLOR_FIELDS.filter(([k]) => colors[k] !== "" && !HEX.test(colors[k]));
+  const badColors = COLOR_FIELDS.filter(([k]) => colors[k] !== "" && !HEX_RE.test(colors[k]));
 
   async function makeSlides(e: React.FormEvent) {
     e.preventDefault();
@@ -170,18 +164,11 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ date, channel, ...(zip ? { format: "zip" } : {}) }),
       });
-      if (!r.ok || !r.res) {
-        setExportError(errText(r.data));
-        return setError(errText(r.data));
-      }
+      if (!r.ok || !r.res) return setExportError(errText(r.data));
       const name = `${date}-${channel}-deck.zip`;
       if (zip) {
         const blob = await r.res.blob().catch(() => null);
-        if (!blob) {
-          const msg = "Could not reach the app. Is it still running?";
-          setExportError(msg);
-          return setError(msg);
-        }
+        if (!blob) return setExportError("Could not reach the app. Is it still running?");
         downloadBlob(blob, name, { revokeDelayMs: 1000 });
         return setExportNote(`Downloaded ${name}.`);
       }
@@ -192,12 +179,14 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
 
   async function searchIcons(e: React.FormEvent) {
     e.preventDefault();
-    setIconNote("");
-    const r = await apiJson(`/api/icons?q=${encodeURIComponent(q)}`);
-    if (!r.ok) return setIconNote(errText(r.data));
-    const list = (r.data.names as string[]) ?? [];
-    setNames(list);
-    if (list.length === 0) setIconNote("No icons match that search.");
+    await runIcons("icons", async () => {
+      setIconNote("");
+      const r = await apiJson(`/api/icons?q=${encodeURIComponent(q)}`);
+      if (!r.ok) return setIconNote(errText(r.data));
+      const list = (r.data.names as string[]) ?? [];
+      setNames(list);
+      if (list.length === 0) setIconNote("No icons match that search.");
+    });
   }
 
   async function uploadLogo(e: React.ChangeEvent<HTMLInputElement>) {
@@ -242,8 +231,9 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const navBtn = (label: string, step: (i: number) => number, disabled: boolean) =>
     ({ type: "button", variant: "secondary-38-offset", "aria-label": label, onClick: () => setActiveSlideIdx(step), disabled }) as const;
 
-  const basePalette = THEME_PALETTES[theme] ?? THEME_PALETTES["clean-light"];
-  const pc = Object.fromEntries(COLOR_FIELDS.map(([k]) => [k, HEX.test(colors[k]) ? colors[k] : basePalette[k]])) as Palette;
+  const basePalette = THEME_PALETTES[theme as ThemeName] ?? THEME_PALETTES[DEFAULT_THEME];
+  const pick = (k: keyof Palette) => (HEX_RE.test(colors[k]) ? colors[k] : basePalette[k]);
+  const pc: Palette = { bg: pick("bg"), text: pick("text"), accent: pick("accent"), muted: pick("muted") };
   const radiusClass = corner === "square" ? "rounded-none" : corner === "very-rounded" ? "rounded-3xl" : "rounded-xl";
   const paddingClass = padding === "small" ? "p-4" : padding === "large" ? "p-8" : "p-6";
   const cardStyleObj: React.CSSProperties = {
@@ -323,7 +313,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
                 <legend className="text-xs font-medium uppercase tracking-wider text-muted">Colour overrides (optional, like #1a2b3c)</legend>
                 <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {COLOR_FIELDS.map(([k, label]) => {
-                    const invalid = colors[k] !== "" && !HEX.test(colors[k]);
+                    const invalid = colors[k] !== "" && !HEX_RE.test(colors[k]);
                     return (
                       <div key={k}>
                         <Field id={`c-${k}`} label={label} look="block-mb-plain">
@@ -462,8 +452,8 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
                 <Field id="i-q" label="Search icons" look="block-mb" wrap="flex-1">
                   <TextInput look="offset" id="i-q" value={q} maxLength={60} onChange={(e) => setQ(e.target.value)} />
                 </Field>
-                <Button type="submit" variant="secondary-38-offset">
-                  Search
+                <Button type="submit" variant="secondary-38-offset" disabled={iconBusy !== ""}>
+                  {iconBusy ? "Searching..." : "Search"}
                 </Button>
               </form>
               <StatusText className="mt-2" size="xs">

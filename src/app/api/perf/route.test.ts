@@ -185,6 +185,33 @@ describe("/api/perf", () => {
     });
   });
 
+  it("POST returns the store's input message as 400", async () => {
+    const res = await POST(localReq("POST", { post_id: "custom-id", platform: "linkedin" }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("date is required when it cannot be inferred from post_id or content.");
+  });
+
+  it("file errors become a generic 500 that never leaks a path", async () => {
+    rmSync(LOG_ABS, { force: true });
+    mkdirSync(LOG_ABS, { recursive: true });
+    try {
+      const cases: [Promise<Response>, string][] = [
+        [GET(localReq("GET")), "Could not read the performance log."],
+        [POST(localReq("POST", { date: DAILY_DATE, platform: "linkedin", reach: 1 })), "Could not update the performance log."],
+        [DELETE(localReq("DELETE")), "Could not reset the performance log."],
+      ];
+      for (const [pending, message] of cases) {
+        const res = await pending;
+        expect(res.status).toBe(500);
+        const text = await res.text();
+        expect(JSON.parse(text)).toEqual({ error: message });
+        expect(text).not.toContain(CONTENT_ROOT);
+      }
+    } finally {
+      rmSync(LOG_ABS, { recursive: true, force: true });
+    }
+  });
+
   it("DELETE clears content/log.md metrics while preserving content/daily/ and content/weeks/", async () => {
     const dailyRel = await savePost({
       date: DAILY_DATE,

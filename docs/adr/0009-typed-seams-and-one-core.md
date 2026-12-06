@@ -6,7 +6,7 @@ Status: Proposed (2026-12-06)
 
 The app is 12.9k lines. Three parallel reviews (domain, routes, client), each spot-checked, found one root cause: **every boundary is untyped, so each side re-implements the other.**
 
-- **Domain.** The draft flow (generate → length retry → humanise → number check → lint) is written out three times: `pipeline/index.ts:176`, `pipeline/week.ts:347` and `pipeline/daily-actions.ts:803`. Deck generation exists twice, with two `SlidesSchema`s. `readVoice` is copied 5 times and `issueText` 3 times. `assertWeek` has two copies whose checks differ. Post frontmatter is `Record<string, unknown>`, and `src/lib/schemas/` holds only `keep.txt`.
+- **Domain.** The draft flow (generate → length retry → humanise → number check → lint) is written out three times: `pipeline/index.ts:176`, `pipeline/week.ts:347` and `pipeline/daily-actions.ts:803`. Deck generation exists twice, with two `SlidesSchema`s. `readVoice` is copied 5 times and `issueText` 3 times. `assertWeek` has two copies that throw different error types. Post frontmatter is `Record<string, unknown>`, and `src/lib/schemas/` holds only `keep.txt`.
 - **Routes.** 31 handlers repeat the guard, JSON parse, validation and error mapping by hand. Only one uses zod. Errors are classified by regex on the message (`/already exists/i`), so the same conflict returns 409 from `deck` and 500 from `draft`. `perf` returns the raw `err.message`, which breaks ADR 0001 rule 4. `week/route.ts` (345 lines) holds validation and store logic.
 - **Client.** About 40 `apiJson` calls are typed `unknown` or `Json`. `daily/helpers.ts` and `week/helpers.ts` duplicate each other and `src/lib`: the same lint, perf and error parsers, plus channel and status types and week maths. The carousel preview keeps its own palette, whose muted colour differs from `deck/themes.ts` in every theme, so the preview never matches the PNG.
 - **Layering.** `gateway` imports `pipeline/shared`. `deck/` mixes pure schema with a side-effecting generator, which creates a folder cycle deck → features → config → deck. `export/zip.ts` walks the `weeks/` folder itself and calls gray-matter directly, bypassing the store.
@@ -18,7 +18,7 @@ The guardrails catch drift only where a rule exists. These seams have none.
 Add typed seams at three boundaries and keep one implementation behind each. No rewrite: every step lands on its own and keeps `npm run check` green.
 
 1. **One schema module, shared by store, routes and client.** `src/lib/schemas/` holds zod schemas and the inferred types for post frontmatter, week state, every API request body and response, and lint and perf payloads. It has no node imports, so client code can import it. `readPost`/`readWeekPost` parse frontmatter through it. `apiJson` takes an endpoint key and returns its response type.
-2. **One route wrapper with typed errors.** `src/lib/http/route.ts` exports `route({ body?: Schema }, fn)`. The wrapper:
+2. **One route wrapper with typed errors.** A new `lib/http/route.ts` exports `route({ body?: Schema }, fn)`. The wrapper:
    - runs `rejectIfNotLocal`
    - parses and validates the body
    - wraps the handler in `withApiObservability`
@@ -47,10 +47,10 @@ Add typed seams at three boundaries and keep one implementation behind each. No 
 | Complexity | Medium. About 8 PRs, each green | High. Moves every file and breaks git blame | Low |
 | Lines | About −1,000 net: −330 route boilerplate, about −400 pipeline duplicates, about −250 duplicated client helpers | About the same as A, after much more churn | About 0 |
 | Risk | Low: guarded by current tests, e2e and visual suites | High: big-bang diff, merge pain | None now, more over time |
-| Fixes root cause | Yes. Drift becomes a type error | Partly. Slices still duplicate across features | No. The duplicates diverge again (they already have: `assertWeek`, the palette) |
+| Fixes root cause | Yes. Drift becomes a type error | Partly. Slices still duplicate across features | No. The duplicates diverge again (the palette already has) |
 | Agent ergonomics (ADR 0008) | Rules become types and guardrails, not prose | New layout, same missing contracts | Unchanged |
 
-**Why not B:** the duplicated code lives at the boundaries between features, not inside one feature. Slicing by feature keeps those boundaries untyped. **Why not C:** the palette and `assertWeek` bugs are exactly what untyped duplicates produce. Fixing them one at a time just waits for the next one.
+**Why not B:** the duplicated code lives at the boundaries between features, not inside one feature. Slicing by feature keeps those boundaries untyped. **Why not C:** the palette bug is exactly what untyped duplicates produce. Fixing them one at a time just waits for the next one.
 
 ## Trade-off analysis
 
@@ -74,15 +74,15 @@ Add typed seams at three boundaries and keep one implementation behind each. No 
 
 Phase 0 is independent bug fixes, safe to ship today. Phases 1a, 1b and 1c run in parallel, and Phase 2 depends on them.
 
-0. [ ] **Bug fixes** (in parallel, each one small):
+0. [x] **Bug fixes** (done 2026-12-06) (in parallel, each one small):
    - carousel preview imports `THEMES` from `deck/themes.ts`
    - `perf` route returns a sanitised error, and its GET and DELETE get try/catch
    - `useStudioStatus` uses `apiJson`
    - `saveFeature` and `searchIcons` go through `useAction` (fixes the double click)
-   - export uses the store's `assertWeek` (rejects week 54)
+   - export calls the store's `assertWeek` instead of keeping its own copy
    - the duplicate `exportError` banner in the carousel is removed
 1a. [ ] `src/lib/schemas/`: frontmatter, week and API request/response schemas, plus typed `apiJson`. Remove duplicated client types and parsers from `daily/helpers.ts` and `week/helpers.ts`.
-1b. [ ] `src/lib/http/route.ts`, plus typed errors in lib. Migrate the 20 route files, smallest first. Move `week/route.ts` validation into schemas and pillar merging into the store.
+1b. [ ] A new `lib/http/route.ts`, plus typed errors in lib. Migrate the 20 route files, smallest first. Move `week/route.ts` validation into schemas and pillar merging into the store.
 1c. [ ] `pipeline/draft.ts` and `pipeline/deck.ts`. Dedupe `readVoice`, `issueText`, `isEnoent` and `VariantsSchema`. `callJson` returns `{ data, model, attempts }`.
 2. [ ] Layer guardrail and the deck/gateway moves. Split `store/log.ts` (codec, scan) and `store/weeks.ts` (calendar, paths, io). `export/zip.ts` goes through the store.
 3. [ ] **Owner approval needed:** the guardrail allowlist changes listed under Trade-off analysis.
@@ -90,4 +90,4 @@ Phase 0 is independent bug fixes, safe to ship today. Phases 1a, 1b and 1c run i
 
 ## Code
 
-`src/lib/schemas/`, `src/lib/http/route.ts`, `src/lib/pipeline/draft.ts`, `src/lib/pipeline/deck.ts`, `src/lib/client/api.ts`, `src/guardrails/`
+Planned: `lib/http/route.ts`, `lib/pipeline/draft.ts`, `lib/pipeline/deck.ts`. Existing: `src/lib/schemas/`, `src/lib/client/api.ts`, `src/guardrails/`

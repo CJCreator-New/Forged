@@ -105,11 +105,11 @@ function isoWeekMonday(year: number, weekNum: number): Date {
 
 export function assertWeek(value: unknown): string {
   if (typeof value !== "string") {
-    throw new Error("Week must be in YYYY-Www format.");
+    throw new Error("Week must be in YYYY-Www format (for example 2026-W48).");
   }
   const m = WEEK_RE.exec(value);
   if (!m) {
-    throw new Error("Week must be in YYYY-Www format.");
+    throw new Error("Week must be in YYYY-Www format (for example 2026-W48).");
   }
   const year = Number(m[1]);
   const weekNum = Number(m[2]);

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { apiJson } from "./api";
 
 export type FeatureRow = { key?: string; currentValue?: unknown };
 
@@ -16,19 +17,14 @@ const ORDER: Record<StudioOrder, readonly ("voice" | "week" | "features")[]> = {
   page: ["voice", "week", "features"],
 };
 
-async function readJson(res: Response | null, empty: unknown): Promise<unknown> {
-  if (!res?.ok) return undefined;
-  return res.json().catch(() => empty);
-}
-
 export async function loadStudioStatus(order: StudioOrder): Promise<Omit<StudioStatus, "loaded">> {
   const names = ORDER[order];
-  const responses = await Promise.all(names.map((n) => fetch(`/api/${n}`).catch(() => null)));
-  const by = Object.fromEntries(names.map((n, i) => [n, responses[i]])) as Record<(typeof names)[number], Response | null>;
+  const results = await Promise.all(names.map((n) => apiJson<unknown>(`/api/${n}`)));
+  const by = Object.fromEntries(names.map((n, i) => [n, results[i].ok ? results[i].data : undefined])) as Record<(typeof names)[number], unknown>;
 
-  const v = (await readJson(by.voice, {})) as { exists?: boolean } | undefined;
-  const w = (await readJson(by.week, {})) as { weeks?: unknown } | undefined;
-  const f = await readJson(by.features, []);
+  const v = by.voice as { exists?: boolean } | undefined;
+  const w = by.week as { weeks?: unknown } | undefined;
+  const f = by.features;
 
   return {
     voiceReady: v === undefined ? null : v.exists === true,

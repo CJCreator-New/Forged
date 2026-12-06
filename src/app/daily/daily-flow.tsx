@@ -25,7 +25,6 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
   const [humaniseOn, setHumaniseOn] = useState<boolean | null>(null);
   const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
-  const [savingFeature, setSavingFeature] = useState<"" | FeatureKey>("");
   const [perfInsights, setPerfInsights] = useState<PerfInsights | null>(null);
 
   const [topic, setTopic] = useState(initialTopic);
@@ -35,6 +34,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   const [angles, setAngles] = useState<Angle[]>([]);
   const [results, setResults] = useState<DraftResult[]>([]);
   const { busy, error, setError, run } = useAction<"angles" | "draft">();
+  const { busy: savingFeature, run: runFeature } = useAction<FeatureKey>();
   const [picked, setPicked] = useState("");
 
   useMountLoad(async (cancelled) => {
@@ -54,16 +54,14 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   }, []);
 
   function saveFeature<T>(key: FeatureKey, prev: T, next: T, set: (v: T) => void) {
-    if (savingFeature !== "") return;
-    set(next);
-    setError("");
-    setSavingFeature(key);
-    void apiJson("/api/features", { method: "PATCH", body: { [key]: next } }).then(({ ok, data }) => {
+    void runFeature(key, async () => {
+      set(next);
+      setError("");
+      const { ok, data } = await apiJson("/api/features", { method: "PATCH", body: { [key]: next } });
       if (!ok) {
         set(prev);
         setError(errorText(data, "Could not save workspace setting."));
       }
-      setSavingFeature("");
     });
   }
 

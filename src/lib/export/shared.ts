@@ -1,8 +1,8 @@
 import { lintPost, type Issue } from "../linter";
 import { assertDate, assertPlatform, postPath, type Platform } from "../store/daily";
 import type { MarkdownDoc } from "../store/markdown";
+import { assertWeek as assertStoreWeek } from "../store/weeks";
 
-const WEEK_RE = /^(\d{4})-W(0[1-9]|[1-4]\d|5[0-3])$/;
 
 export class ExportValidationError extends Error {
   constructor(message: string) {
@@ -40,26 +40,11 @@ export function isEnoent(err: unknown): boolean {
 }
 
 export function assertWeek(value: unknown): string {
-  if (typeof value !== "string") {
-    throw new ExportValidationError("Week must be in YYYY-Www format (for example 2026-W48).");
+  try {
+    return assertStoreWeek(value);
+  } catch (err) {
+    throw new ExportValidationError(err instanceof Error ? err.message : "Week must be in YYYY-Www format (for example 2026-W48).");
   }
-  const m = WEEK_RE.exec(value);
-  if (!m) {
-    throw new ExportValidationError("Week must be in YYYY-Www format (for example 2026-W48).");
-  }
-  const year = Number(m[1]);
-  const weekNum = Number(m[2]);
-  if (weekNum === 53) {
-    const jan4 = new Date(Date.UTC(year, 0, 4));
-    const dayOfWeek = jan4.getUTCDay() || 7;
-    const week1Monday = new Date(Date.UTC(year, 0, 4 - (dayOfWeek - 1)));
-    const monday = new Date(week1Monday.getTime() + 52 * 7 * 86_400_000);
-    const thursday = new Date(monday.getTime() + 3 * 86_400_000);
-    if (thursday.getUTCFullYear() !== year) {
-      throw new ExportValidationError(`Year ${year} does not have a week 53.`);
-    }
-  }
-  return value;
 }
 
 export function validatePostTarget(input: {

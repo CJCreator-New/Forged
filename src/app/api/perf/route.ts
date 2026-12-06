@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { performanceLoop } from "../../../lib/features/flags";
 import { rejectIfNotLocal } from "../../../lib/local-guard";
+import { logStructured } from "../../../lib/observability";
 import { rankAngles } from "../../../lib/perf";
 import { PLATFORMS } from "../../../lib/store/daily";
 import {
   mergedLog,
+  LogInputError,
   readLog,
   resetLog,
   upsertLogEntry,
@@ -30,10 +32,22 @@ const UpsertBodySchema = z
     message: "Provide post_id, or both date and platform.",
   });
 
+function failed(action: string, err: unknown, fallback: string): Response {
+  logStructured("perf_error", { action, error: err instanceof Error ? err.message : String(err) });
+  return Response.json({ error: fallback }, { status: 500 });
+}
+
 export async function GET(request: Request): Promise<Response> {
   const denied = rejectIfNotLocal(request);
   if (denied) return denied;
+  try {
+    return await readPerf(request);
+  } catch (err) {
+    return failed("read", err, "Could not read the performance log.");
+  }
+}
 
+async function readPerf(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const shouldSync = url.searchParams.get("sync") === "true";
 
@@ -97,8 +111,8 @@ export async function POST(request: Request): Promise<Response> {
     const entries = await readLog();
     return Response.json({ ok: true, entry, entries });
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Could not update performance log.";
-    return Response.json({ error: message }, { status: 400 });
+    if (err instanceof LogInputError) return Response.json({ error: err.message }, { status: 400 });
+    return failed("update", err, "Could not update the performance log.");
   }
 }
 
@@ -106,6 +120,10 @@ export async function DELETE(request: Request): Promise<Response> {
   const denied = rejectIfNotLocal(request);
   if (denied) return denied;
 
-  const entries = await resetLog();
-  return Response.json({ ok: true, entries });
+  try {
+    const entries = await resetLog();
+    return Response.json({ ok: true, entries });
+  } catch (err) {
+    return failed("reset", err, "Could not reset the performance log.");
+  }
 }

@@ -38,7 +38,7 @@ describe("loadStudioStatus", () => {
       "/api/week": async () => Promise.reject(new TypeError("down")),
       "/api/features": async () => new Response("not json", { status: 200 }),
     });
-    expect(await loadStudioStatus("nav")).toEqual({ voiceReady: null, weeks: null, features: [] });
+    expect(await loadStudioStatus("nav")).toEqual({ voiceReady: null, weeks: null, features: null });
   });
   it("voice ok but no exists flag means not ready", async () => {
     stub({ "/api/voice": async () => json({}), "/api/week": async () => json({ weeks: "x" }), "/api/features": async () => json({}) });

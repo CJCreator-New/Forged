@@ -221,12 +221,12 @@ test.describe("make the slides", () => {
     await expect(page.getByRole("button", { name: "Make the slides" })).toBeEnabled();
   });
 
-  test("colour placeholders follow the theme palette", async ({ page }) => {
+  test("colour placeholders match the renderer palette in deck/themes.ts", async ({ page }) => {
     await open(page, baseTable());
     await expect(page.getByLabel("Background")).toHaveAttribute("placeholder", "#ffffff");
     await page.getByRole("radio", { name: "Dark tech" }).check();
     await expect(page.getByLabel("Background")).toHaveAttribute("placeholder", "#0b1220");
-    await expect(page.getByLabel("Muted text")).toHaveAttribute("placeholder", "#94a3b8");
+    await expect(page.getByLabel("Muted text")).toHaveAttribute("placeholder", "#8a94a6");
   });
 
   test("posts the exact deck body, then lists the slides and the saved path", async ({ page }) => {
@@ -399,18 +399,18 @@ test.describe("export deck", () => {
     await expect(page.getByText("Alt text file: content/daily/x/alt.txt")).toBeVisible();
   });
 
-  test("export failure shows the error in both alert regions", async ({ page }) => {
+  test("export failure shows the error once, next to the Export button", async ({ page }) => {
     await open(page, baseTable({}, {
       "POST /api/export/deck": (route: Route) => route.fulfill({ status: 404, json: { error: "No deck to export." } }),
     }));
     await page.getByRole("button", { name: "Export Deck" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "No deck to export." })).toHaveCount(2);
+    await expect(page.getByRole("alert").filter({ hasText: "No deck to export." })).toHaveCount(1);
   });
 
   test("export network failure shows the app-unreachable message", async ({ page }) => {
     await open(page, baseTable({}, { "POST /api/export/deck": (route: Route) => route.abort() }));
     await page.getByRole("button", { name: "Export Deck" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Could not reach the app. Is it still running?" })).toHaveCount(2);
+    await expect(page.getByRole("alert").filter({ hasText: "Could not reach the app. Is it still running?" })).toHaveCount(1);
   });
 
   test("export is disabled when the date is cleared", async ({ page }) => {

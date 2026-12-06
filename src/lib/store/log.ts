@@ -359,16 +359,26 @@ export async function mergedLog(): Promise<LogEntry[]> {
   );
 }
 
+export class LogInputError extends Error {}
+
+function asInput<T>(check: () => T): T {
+  try {
+    return check();
+  } catch (err) {
+    throw new LogInputError(err instanceof Error ? err.message : String(err));
+  }
+}
+
 function validateNonNegativeNullable(name: string, value: number | null | undefined): void {
   if (value === undefined || value === null) return;
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
-    throw new Error(`${name} must be a non-negative number or null.`);
+    throw new LogInputError(`${name} must be a non-negative number or null.`);
   }
 }
 
 export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
   if (typeof input.post_id !== "string" || input.post_id.trim() === "") {
-    throw new Error("post_id must be a non-empty string.");
+    throw new LogInputError("post_id must be a non-empty string.");
   }
   const postId = input.post_id.trim();
 
@@ -381,22 +391,22 @@ export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
     input.edit_rating !== null &&
     !(EDIT_RATINGS as readonly string[]).includes(input.edit_rating)
   ) {
-    throw new Error(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`);
+    throw new LogInputError(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`);
   }
   if (input.format !== undefined && input.format !== "text" && input.format !== "carousel") {
-    throw new Error("format must be text or carousel.");
+    throw new LogInputError("format must be text or carousel.");
   }
   if (input.length !== undefined && !LENGTHS.includes(input.length)) {
-    throw new Error("length must be short, medium, or long.");
+    throw new LogInputError("length must be short, medium, or long.");
   }
   if (input.variant !== undefined) {
-    assertVariantIndex(input.variant);
+    asInput(() => assertVariantIndex(input.variant));
   }
   if (input.date !== undefined) {
-    assertDate(input.date);
+    asInput(() => assertDate(input.date));
   }
   if (input.platform !== undefined) {
-    assertPlatform(input.platform);
+    asInput(() => assertPlatform(input.platform));
   }
 
   const [entries, posts] = await Promise.all([readLog(), collectPostMetadata()]);
@@ -407,15 +417,15 @@ export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
   const inferredDate =
     input.date ?? existing?.date ?? meta?.date ?? (/^\d{4}-\d{2}-\d{2}/.test(postId) ? postId.slice(0, 10) : undefined);
   if (!inferredDate) {
-    throw new Error("date is required when it cannot be inferred from post_id or content.");
+    throw new LogInputError("date is required when it cannot be inferred from post_id or content.");
   }
-  assertDate(inferredDate);
+  asInput(() => assertDate(inferredDate));
 
   const inferredPlatform = input.platform ?? existing?.platform ?? meta?.platform;
   if (!inferredPlatform) {
-    throw new Error("platform is required when it cannot be inferred from existing log or content.");
+    throw new LogInputError("platform is required when it cannot be inferred from existing log or content.");
   }
-  assertPlatform(inferredPlatform);
+  asInput(() => assertPlatform(inferredPlatform));
 
   const next: LogEntry = {
     date: inferredDate,
