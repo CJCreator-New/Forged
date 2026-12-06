@@ -11,6 +11,8 @@ Rules that lived as prose drifted, so repo policy is enforced by tests in `src/g
 1. **Repo policy as tests.**
    - Adding a dependency needs the owner's approval, recorded by adding it to the approved list in `src/guardrails/repo-policy.test.ts` in the same change.
    - Agent-facing markdown may cite only repo paths that exist (`src/guardrails/doc-paths.test.ts`).
+   - Other repo-policy tests: `channel-limits`, `client-boundary`, `client-fetch` (UI and `src/lib/client`), `comment-ratchet`, `route-exports` (route files export only handlers and segment config), `route-wrapper` (every handler is built by `route()`), `layers` (ADR 0009 rule 4, shrink-only allowlist) and `write-boundary`, all in `src/guardrails/`.
+   - Every guardrail failure message names the file, the fix and the ADR (ADR 0008).
 2. **Vitest includes only `src/**/*.test.ts`.** Unit tests are `.test.ts` and use `createElement`, not JSX. A `.test.tsx` file would be silently skipped.
 3. **Property tests pin regressions.** Tests titled `[regression <sha>]` pin the bug fixed in that commit and must fail when the fix is reverted. `scripts/mutants.mjs` checks this, and first verifies the guarding test passes on the real code so a killed mutant means something.
 4. **Property inputs avoid false positives.** The clean-prose linter property draws from a vocabulary with no bait, medical or emoji triggers, and stays under every hard max. Any hard issue it finds is a real false positive.
@@ -29,4 +31,4 @@ Rules that lived as prose drifted, so repo policy is enforced by tests in `src/g
 
 ## Code
 
-`src/guardrails/repo-policy.test.ts`, `src/guardrails/doc-paths.test.ts`, `src/properties/logic.property.test.ts`, `scripts/mutants.mjs`, `tests/e2e/helpers.ts`, `tests/visual/screens.spec.ts`, `tests/visual/mocks.ts`, `playwright.config.ts`, `eslint.config.mjs`, `vitest.config.mts`
+`src/guardrails/`, `src/properties/logic.property.test.ts`, `scripts/mutants.mjs`, `tests/e2e/helpers.ts`, `tests/visual/screens.spec.ts`, `tests/visual/mocks.ts`, `playwright.config.ts`, `eslint.config.mjs`, `vitest.config.mts`

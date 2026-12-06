@@ -26,7 +26,10 @@ describe("doc path references", () => {
     const cited = execSync("git grep -hoE 'docs/[A-Za-z0-9_.-]+\\.md' -- src ':!src/guardrails' || true", { cwd: ROOT, encoding: "utf8" })
       .split("\n")
       .filter(Boolean);
-    expect([...new Set(cited)].filter((p) => !fs.existsSync(path.join(ROOT, p)))).toEqual([]);
+    expect(
+      [...new Set(cited)].filter((p) => !fs.existsSync(path.join(ROOT, p))),
+      "Source cites docs that do not exist: fix the path or delete the citation (ADR 0006 rule 1)",
+    ).toEqual([]);
   });
 
   it.each(docs)("%s cites only paths that exist", (doc) => {
@@ -34,6 +37,9 @@ describe("doc path references", () => {
     const missing = [...text.matchAll(PATH_TOKEN)]
       .map((m) => m[1].replace(/[.,:;)]+$/, ""))
       .filter((p) => !PLACEHOLDER.test(p) && !fs.existsSync(path.join(ROOT, p)) && !ignored(p));
-    expect([...new Set(missing)]).toEqual([]);
+    expect(
+      [...new Set(missing)],
+      `${doc} cites paths that do not exist: update each one to the file's current path, or delete the reference if the file is gone (ADR 0006 rule 1)`,
+    ).toEqual([]);
   });
 });

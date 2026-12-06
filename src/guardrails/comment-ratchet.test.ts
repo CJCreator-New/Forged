@@ -29,7 +29,7 @@ describe("comment ratchet", () => {
       return;
     }
     const tooHigh = Object.keys(baseline).filter((f) => (actual[f] ?? 0) < baseline[f]);
-    expect(tooHigh, "Comments were removed: lower config/comment-baseline.json (UPDATE_COMMENT_BASELINE=1 npx vitest run comment-ratchet)").toEqual([]);
-    expect(actual, "Never raise the baseline to allow new comments").toEqual(Object.fromEntries(Object.entries(baseline).filter(([, n]) => n > 0)));
+    expect(tooHigh, "Comments were removed, so lower config/comment-baseline.json: run `UPDATE_COMMENT_BASELINE=1 npx vitest run comment-ratchet` (PowerShell: `$env:UPDATE_COMMENT_BASELINE=1; npx vitest run comment-ratchet`) and commit the file (ADR 0007 rule 3)").toEqual([]);
+    expect(actual, "A file has more comments than config/comment-baseline.json allows: delete the new comments (decisions go in docs/adr, unclear code gets renamed). Never raise the baseline (ADR 0007)").toEqual(Object.fromEntries(Object.entries(baseline).filter(([, n]) => n > 0)));
   });
 });
