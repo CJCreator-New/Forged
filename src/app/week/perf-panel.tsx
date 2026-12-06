@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Alert, Button, Card, Select, StatusText, TextInput } from "@/components/ui";
-import { apiJson, errorText } from "@/lib/client/api";
+import { apiJson, errorText, todayLocal } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import {
   buildPerfPostPayload,
@@ -50,14 +50,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   const [loading, setLoading] = useState(true);
 
   const [selectedPostId, setSelectedPostId] = useState("");
-  const [manualDate, setManualDate] = useState("");
-
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      setManualDate((prev) => prev || new Date().toISOString().slice(0, 10));
-    });
-    return () => cancelAnimationFrame(id);
-  }, []);
+  const [manualDate, setManualDate] = useState(() => todayLocal());
   const [manualPlatform, setManualPlatform] = useState<Channel>("linkedin");
   const [manualTopic, setManualTopic] = useState("");
   const [manualFormat, setManualFormat] = useState<PostFormat>("text");

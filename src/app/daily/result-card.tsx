@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiJson, errorText, type Json } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextArea } from "@/components/ui";
@@ -74,6 +74,9 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   const [exportPath, setExportPath] = useState<string | null>(null);
   const [editRating, setEditRating] = useState<number | null>(typeof r.edit_rating === "number" ? r.edit_rating : null);
   const { busy, error: cardError, status: cardStatus, setError: setCardError, setStatus: setCardStatus, run } = useAction<Busy>();
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   useMountLoad(
     async (cancelled) => {
@@ -100,7 +103,8 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     try {
       await navigator.clipboard.writeText(currentBody);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCopied(false), 2000);
     } catch {
       setCardError("Could not copy to clipboard.");
     }

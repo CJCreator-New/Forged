@@ -73,10 +73,9 @@ describe("apiRaw", () => {
 });
 
 describe("errorText", () => {
-  it("prefers error, then message only when asked, then the fallback", () => {
+  it("prefers error, ignores message, then the fallback", () => {
     expect(errorText({ error: "E", message: "M" }, "F")).toBe("E");
     expect(errorText({ message: "M" }, "F")).toBe("F");
-    expect(errorText({ message: "M" }, "F", { useMessage: true })).toBe("M");
     expect(errorText(null, "F")).toBe("F");
     expect(errorText({ error: "  " }, "F")).toBe("F");
   });

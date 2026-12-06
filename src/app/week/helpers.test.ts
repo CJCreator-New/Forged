@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildPerfPostPayload,
   editRatingToNumber,
@@ -71,5 +71,23 @@ describe("week/helpers", () => {
       reach: 1200,
       followers: 540,
     });
+  });
+
+  it("falls back to the local calendar date, not the UTC one, when the date is missing", () => {
+    const tz = process.env.TZ;
+    process.env.TZ = "Asia/Kolkata";
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-25T20:00:00Z"));
+    try {
+      expect(buildPerfPostPayload({ date: "", platform: "linkedin" })).toEqual({
+        post_id: "2026-11-26-linkedin",
+        date: "2026-11-26",
+        platform: "linkedin",
+      });
+    } finally {
+      vi.useRealTimers();
+      if (tz === undefined) delete process.env.TZ;
+      else process.env.TZ = tz;
+    }
   });
 });

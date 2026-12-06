@@ -26,7 +26,7 @@ const errText = (d: Json) => errorText(d, "Something went wrong.");
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
 type Opt = { value: string; label: string; swatch?: string[] };
-function Radios(p: { legend: string; name: string; options: Opt[]; value: string; onChange: (v: string) => void }) {
+function Radios(p: { legend: string; name: string; options: Opt[]; value: string; onChange: (v: string) => void; disabled?: boolean }) {
   return (
     <fieldset className="min-w-0">
       <legend className="text-xs font-medium uppercase tracking-wider text-muted">{p.legend}</legend>
@@ -269,24 +269,24 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
         <div className="flex flex-col gap-6 lg:col-span-7">
           <Section id="sw" title="1. Switches and look" side={<span className="text-xs text-muted">Saved defaults</span>}>
             {loaded && !render && (
-              <p className="mt-3 rounded-lg border border-warning-border bg-warning-bg px-3 py-2.5 text-sm text-warning-text">
+              <Alert mode="bare" role="note" tone="warning" className="mt-3" pad="px-3 py-2.5">
                 Rendering is off. Turn it on to make slide images.
-              </p>
+              </Alert>
             )}
             <div className="mt-4 flex flex-col gap-4">
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {switches.map(([checked, set, label]) => (
-                  <Checkbox key={label} look="card" box="plain" checked={checked} onChange={(e) => set(e.target.checked)}>
+                  <Checkbox key={label} look="card" box="plain" checked={checked} disabled={!loaded} onChange={(e) => set(e.target.checked)}>
                     {label}
                   </Checkbox>
                 ))}
               </div>
-              <Radios legend="Theme" name="theme" options={THEMES} value={theme} onChange={setTheme} />
+              <Radios legend="Theme" name="theme" options={THEMES} value={theme} onChange={setTheme} disabled={!loaded} />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Radios legend="Corners" name="corner" options={CORNERS} value={corner} onChange={setCorner} />
-                <Radios legend="Card style" name="card" options={CARDS} value={card} onChange={setCard} />
+                <Radios legend="Corners" name="corner" options={CORNERS} value={corner} onChange={setCorner} disabled={!loaded} />
+                <Radios legend="Card style" name="card" options={CARDS} value={card} onChange={setCard} disabled={!loaded} />
               </div>
-              <Radios legend="Padding" name="padding" options={PADDINGS} value={padding} onChange={setPadding} />
+              <Radios legend="Padding" name="padding" options={PADDINGS} value={padding} onChange={setPadding} disabled={!loaded} />
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <Button type="button" variant="primary-offset" onClick={saveSwitches} disabled={isBusy || !loaded}>
                   {busy === "save" ? "Saving..." : "Save these choices"}
@@ -301,7 +301,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div>
                   <Field id="c-date" label="Date" look="block-mb">
-                    <TextInput look="offset" id="c-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+                    <TextInput look="offset" id="c-date" type="date" value={date} disabled={!loaded} onChange={(e) => setDate(e.target.value)} />
                   </Field>
                 </div>
                 <div className="sm:col-span-2">
@@ -344,7 +344,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
                 </div>
               </fieldset>
               <div className="pt-1">
-                <Button type="submit" variant="primary-offset" disabled={isBusy || !topic.trim() || !angle.trim() || badColors.length > 0}>
+                <Button type="submit" variant="primary-offset" disabled={isBusy || !loaded || !topic.trim() || !angle.trim() || badColors.length > 0}>
                   {busy === "deck" ? "Making slides..." : "Make the slides"}
                 </Button>
               </div>
@@ -391,7 +391,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
           <Section id="rd" title="3. Render images">
             <p className="mt-1 text-sm text-muted">Uses the saved deck for the date and channel above.</p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button type="button" variant="primary-offset" onClick={renderImages} disabled={isBusy}>
+              <Button type="button" variant="primary-offset" onClick={renderImages} disabled={isBusy || !loaded}>
                 {busy === "render" ? "Rendering..." : "Render images"}
               </Button>
               <div className="flex flex-wrap items-center gap-2">

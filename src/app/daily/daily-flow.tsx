@@ -24,6 +24,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
   const [humaniseOn, setHumaniseOn] = useState<boolean | null>(null);
   const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
+  const [featuresLoaded, setFeaturesLoaded] = useState(false);
   const [perfInsights, setPerfInsights] = useState<PerfState | null>(null);
 
   const [topic, setTopic] = useState(initialTopic);
@@ -39,7 +40,9 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   useMountLoad(async (cancelled) => {
     await Promise.all([
       apiJson<unknown>("/api/features").then(({ ok, data: rows }) => {
-        if (!ok || !Array.isArray(rows) || cancelled()) return;
+        if (cancelled()) return;
+        setFeaturesLoaded(true);
+        if (!ok || !Array.isArray(rows)) return;
         const get = (k: string) => (rows as { key: string; currentValue: unknown }[]).find((r) => r.key === k)?.currentValue;
         setTrendModeOn(get("trend_mode") === true);
         setHumaniseOn(get("humanise") === true);
@@ -231,7 +234,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                     look="select-xs"
                     id="ws-length"
                     value={defaultLength}
-                    disabled={savingFeature !== ""}
+                    disabled={savingFeature !== "" || !featuresLoaded}
                     onChange={(e) => saveFeature("length", defaultLength, e.target.value as PostLength, setDefaultLength)}
                   >
                     <option value="short">Short</option>

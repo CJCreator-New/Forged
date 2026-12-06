@@ -75,6 +75,46 @@ test.describe("week planner: brief and generation", () => {
     expectOnlyMocked(calls, table);
   });
 
+  test("loads the current week once, never asking for a week before it is known", async ({ page }) => {
+    const urls: string[] = [];
+    page.on("request", (req) => {
+      const url = new URL(req.url());
+      if (req.method() === "GET") urls.push(`${url.pathname}${url.search}`);
+    });
+    const calls = await setup(page, baseTable(emptyWeek()));
+    await expect(page.getByLabel("Saved weeks")).toBeVisible();
+    await expect.poll(() => calls.length).toBeGreaterThan(0);
+    const count = (u: string) => urls.filter((x) => x === u).length;
+    const navLoads = count("/api/voice");
+    const states = count(`/api/week?week=${encodeURIComponent(WEEK)}`);
+    expect(states).toBeGreaterThan(0);
+    expect(urls.filter((u) => u.startsWith("/api/week?") && u !== `/api/week?week=${encodeURIComponent(WEEK)}`)).toEqual([]);
+    expect(count("/api/week")).toBe(states + navLoads);
+  });
+
+  test("brief inputs and generation stay disabled until the week's saved brief loads", async ({ page }) => {
+    const hold = gate();
+    const serve = weekGet({ [WEEK]: withPillar() });
+    await page.clock.setFixedTime(FIXED_NOW);
+    const calls = await mockApi(page, {
+      ...baseTable(withPillar()),
+      "GET /api/week": async (route: Route) => {
+        if (new URL(route.request().url()).searchParams.get("week")) await hold.p;
+        return serve(route);
+      },
+    });
+    await page.goto("/week");
+    await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
+    await expect(page.getByLabel("Campaign goal *")).toBeDisabled();
+    await expect(page.getByLabel("Key points (one per line)")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toBeDisabled();
+    hold.open();
+    await expect(page.getByLabel("Campaign goal *")).toBeEnabled();
+    await expect(page.getByLabel("Campaign goal *")).toHaveValue(BRIEF_DATA.goal);
+    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toBeEnabled();
+    expect(calls.some((c) => c.key === "POST /api/week")).toBe(false);
+  });
+
   test("a saved brief pre-fills the form", async ({ page }) => {
     const table = baseTable(withPillar());
     await setup(page, table);
@@ -867,6 +907,20 @@ test.describe("week planner: performance panel", () => {
     await perfTab(page).click();
     await expect.poll(() => calls.filter((c) => c.key === "GET /api/perf").length).toBeGreaterThan(0);
     await expect(page.getByText("0 / 20 posts logged")).toBeVisible();
+  });
+});
+
+test.describe("week planner: local dates", () => {
+  test.use({ timezoneId: "Asia/Kolkata" });
+
+  test("manual metrics date is the local day, not the UTC day, just after midnight in India", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-11-25T20:00:00Z"));
+    await mockApi(page, baseTable(emptyWeek()));
+    await page.goto("/week");
+    await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
+    await tab(page, "Performance").click();
+    await page.getByRole("button", { name: "Log metrics" }).click();
+    await expect(page.getByLabel("Date")).toHaveValue("2026-11-26");
   });
 });
 

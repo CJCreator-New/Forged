@@ -117,6 +117,31 @@ test.describe("load", () => {
     await expect(page.getByLabel("Angle title")).toHaveValue("Ops teams automate");
   });
 
+  test("inputs and actions stay disabled until the saved switches load", async ({ page }) => {
+    const hold = deferred();
+    const calls = await mockApi(page, {
+      ...baseTable(),
+      "GET /api/features": async (route: Route) => {
+        await hold.gate;
+        await route.fulfill({ json: featureRows({ carousel_render: true }) });
+      },
+    });
+    await page.goto(`/carousel?date=2026-12-01&topic=AI%20ops&angle=Ops%20teams%20automate&format=carousel`);
+    await expect(page.getByLabel("Topic")).toHaveValue("AI ops");
+    await expect(page.getByRole("button", { name: "Make the slides" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Render images" })).toBeDisabled();
+    await expect(page.getByLabel("Date")).toBeDisabled();
+    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeDisabled();
+    await expect(page.getByRole("radio", { name: "Dark tech" })).toBeDisabled();
+    hold.release();
+    await expect(page.getByRole("button", { name: "Make the slides" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Render images" })).toBeEnabled();
+    await expect(page.getByLabel("Date")).toHaveValue("2026-12-01");
+    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Dark tech" })).toBeEnabled();
+    expect(calls.some((c) => c.key === "POST /api/deck")).toBe(false);
+  });
+
   test("an invalid date param falls back to today", async ({ page }) => {
     await open(page, baseTable(), "/carousel?date=not-a-date");
     const today = await page.evaluate(() => {
