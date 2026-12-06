@@ -483,7 +483,7 @@ export async function humaniseText(input: {
     }
   }
 
-  const res = await callJson("humanise", { user: humaniseUser(text) }, HumaniseSchema);
+  const { data: res } = await callJson("humanise", { user: humaniseUser(text) }, HumaniseSchema);
   const rewrite = stripFences(res.rewrite);
 
   if (!keepsNumbers(text, rewrite)) {
@@ -679,7 +679,7 @@ export async function generateVariants(input: {
   const resolvedModel = typeof existing?.data.model === "string" ? existing.data.model : "variants";
   const resolvedHumanised = Boolean(existing?.data.humanised ?? false);
 
-  const rawList = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+  const { data: rawList } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
   const sorted = [...rawList].sort((a, b) => a.variant_index - b.variant_index).slice(0, n);
 
   const lintPlatform: Platform = platform ?? "linkedin";
@@ -817,7 +817,7 @@ export async function regenerateLength(input: {
   let didHumanise = false;
   if (humanise()) {
     try {
-      const h = await callJson("humanise", { user: humaniseUser(rawGenerated) }, HumaniseSchema);
+      const { data: h } = await callJson("humanise", { user: humaniseUser(rawGenerated) }, HumaniseSchema);
       const rewrite = stripFences(h.rewrite);
       if (keepsNumbers(rawGenerated, rewrite)) {
         text = rewrite;

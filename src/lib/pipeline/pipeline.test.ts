@@ -55,7 +55,7 @@ function setup(over: Over = {}) {
     const p = platformOf(prompt);
     return model(over.adapt ? over.adapt(p) : body(p));
   });
-  mCallJson.mockImplementation((async (task: string, prompt: { user: string }) => {
+  const jsonData = (task: string, prompt: { user: string }): unknown => {
     if (task === "humanise") {
       const raw = /<draft>\n([\s\S]*?)\n<\/draft>/.exec(prompt.user)![1];
       return over.humanise ? over.humanise(raw) : { rewrite: raw.replace("nobody counts them", "no one counts them"), changes: ["x"] };
@@ -77,7 +77,12 @@ function setup(over: Over = {}) {
       }));
     }
     throw new Error(`unexpected callJson task ${task}`);
-  }) as never);
+  };
+  mCallJson.mockImplementation((async (task: string, prompt: { user: string }) => ({
+    data: jsonData(task, prompt),
+    model: "test/json",
+    attempts: ["test/json"],
+  })) as never);
 }
 
 async function cleanup() {

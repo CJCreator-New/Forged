@@ -178,7 +178,9 @@ describe("callJson", () => {
   it("retries once on bad JSON then succeeds, stripping code fences", async () => {
     fetchMock.mockResolvedValueOnce(ok("not json")).mockResolvedValueOnce(ok("```json\n{\"n\": 5}\n```"));
     const out = await callJson("ideas", { user: "u" }, schema);
-    expect(out).toEqual({ n: 5 });
+    expect(out.data).toEqual({ n: 5 });
+    expect(out.attempts).toHaveLength(2);
+    expect(out.model).toBe(out.attempts[1]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 

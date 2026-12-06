@@ -6,7 +6,7 @@ import {
   type TaskModelRoute,
 } from "../config";
 import { logStructured } from "../observability";
-import { stripFences } from "../pipeline/shared";
+import { stripFences } from "./fences";
 
 export type { ModelsRoutingMap, TaskModelRoute };
 
@@ -19,6 +19,12 @@ interface Usage {
   promptTokens: number;
   completionTokens: number;
   totalTokens: number;
+}
+
+export interface JsonResult<T> {
+  data: T;
+  model: string;
+  attempts: string[];
 }
 
 export interface ModelResult {
@@ -235,10 +241,12 @@ export async function callModel(
   throw new Error(`All models failed for task "${task}". Tried: ${attempts.join(", ")}`);
 }
 
-export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<T>): Promise<T> {
+export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<T>): Promise<JsonResult<T>> {
   let lastMessage = "unknown error";
+  const attempts: string[] = [];
   for (let i = 0; i < 2; i++) {
     const res = await callModel(task, prompt, { json: true });
+    attempts.push(...res.attempts);
     let parsed: unknown;
     try {
       parsed = JSON.parse(stripFences(res.text));
@@ -248,7 +256,7 @@ export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<
       continue;
     }
     const check = schema.safeParse(parsed);
-    if (check.success) return check.data;
+    if (check.success) return { data: check.data, model: res.model, attempts };
     lastMessage = check.error.message;
     logStructured("gateway.json_error", { task, model: res.model, status: "schema_mismatch" });
   }
