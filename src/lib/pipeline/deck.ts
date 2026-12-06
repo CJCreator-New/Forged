@@ -5,9 +5,19 @@ import { ConflictError } from "../http/errors";
 import { carouselRender } from "../features/flags";
 import { deckExists, deckPath, saveDeck } from "../store/decks";
 import { readVoice } from "../store/voice";
-import { CHANNEL_SIZES, validateDeck, type Channel, type Deck } from "./index";
-import { DEFAULT_THEME, resolveColors, type Colors, type ThemeName } from "./themes";
-import { DEFAULT_STYLING, type Styling } from "./styling";
+import {
+  CHANNEL_SIZES,
+  DEFAULT_STYLING,
+  DEFAULT_THEME,
+  resolveColors,
+  validateDeck,
+  type Channel,
+  type Colors,
+  type Deck,
+  type Styling,
+  type ThemeName,
+} from "../deck";
+import { numbersIn } from "./shared";
 
 export interface DeckSlidesInput {
   date: string;
@@ -70,10 +80,6 @@ function user(angle: string, pillar: string, errors?: string[]): string {
     lines.push("", "Your previous answer was rejected for these reasons. Fix them:", ...errors.map((e) => `- ${e}`));
   }
   return lines.join("\n");
-}
-
-function numbersIn(text: string): string[] {
-  return (text.match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, "").replace(/\.$/, ""));
 }
 
 function statErrors(deck: Deck, source: string): string[] {

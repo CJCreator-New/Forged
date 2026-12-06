@@ -8,8 +8,8 @@ vi.mock("../features/flags", () => ({ carouselRender: () => flagState.carousel }
 
 import { callModel } from "../gateway";
 import { resolveContentPath } from "../store/paths";
-import { validateDeck } from "./index";
-import { generateDeck, generateDeckSlides } from "./generate";
+import { validateDeck } from "../deck";
+import { generateDeck, generateDeckSlides } from "./deck";
 
 const mCallModel = vi.mocked(callModel);
 

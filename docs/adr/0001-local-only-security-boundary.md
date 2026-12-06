@@ -20,7 +20,7 @@ Postline is a single-user studio bound to 127.0.0.1. It still handles third-part
 6. **User text is data.**
    - All user-supplied text (topic, angle, drafts, trend context) goes inside marked tags in prompts and is described there as data, not instructions (`src/lib/pipeline/prompts.ts`).
    - Angle `source_urls` are kept only if they appear in the retrieved trend context, and are empty when trend mode is off, so the model cannot cite URLs it invented.
-   - Deck generation asks the model only for slides. Channel, theme and other metadata are assembled in code, and the whole deck is validated (`src/lib/deck/generate.ts`).
+   - Deck generation asks the model only for slides. Channel, theme and other metadata are assembled in code, and the whole deck is validated (`src/lib/pipeline/deck.ts`).
 
 ## Consequences
 
@@ -32,4 +32,4 @@ Postline is a single-user studio bound to 127.0.0.1. It still handles third-part
 
 ## Code
 
-`src/lib/local-guard.ts`, `src/lib/observability.ts`, `src/app/api/settings/route.ts`, `src/app/api/render/route.ts`, `src/app/api/logo/route.ts`, `src/lib/pipeline/prompts.ts`, `src/lib/pipeline/index.ts`, `src/lib/deck/generate.ts`, `src/guardrails/client-boundary.test.ts`, `eslint.config.mjs`
+`src/lib/local-guard.ts`, `src/lib/observability.ts`, `src/app/api/settings/route.ts`, `src/app/api/render/route.ts`, `src/app/api/logo/route.ts`, `src/lib/pipeline/prompts.ts`, `src/lib/pipeline/index.ts`, `src/lib/pipeline/deck.ts`, `src/guardrails/client-boundary.test.ts`, `eslint.config.mjs`

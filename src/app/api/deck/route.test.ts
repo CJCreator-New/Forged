@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../../../lib/deck/generate", () => ({
+vi.mock("../../../lib/pipeline/deck", () => ({
   generateDeck: vi.fn(async () => ({ skipped: false, path: "daily/2026-11-25/decks/linkedin-deck.json", deck: { slides: [] } })),
 }));
 
-import { generateDeck } from "../../../lib/deck/generate";
+import { generateDeck } from "../../../lib/pipeline/deck";
 import { ConflictError } from "../../../lib/http/errors";
 import { POST } from "./route";
 
