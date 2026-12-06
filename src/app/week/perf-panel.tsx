@@ -4,12 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Alert, Button, Card, Select, StatusText, TextInput } from "@/components/ui";
 import { apiJson, errorText, todayLocal } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
-import {
-  buildPerfPostPayload,
-  CHANNELS,
-  type Channel,
-  type PostFormat,
-} from "./helpers";
+import { PLATFORMS, type Channel, type PostFormat } from "@/lib/schemas/enums";
+import { buildPerfPostPayload } from "./helpers";
 import { parsePerf, PLATFORM_LABELS, type PerfState } from "@/lib/client/parsers";
 
 export type PerfPostOption = {
@@ -59,7 +55,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   const { busy, error, status, setError, setStatus, run } = useAction<"save" | "reset">();
 
   async function loadPerf(isCancelled: () => boolean = () => false) {
-    const r = await apiJson<unknown>("/api/perf?sync=true");
+    const r = await apiJson("GET /api/perf", { query: { sync: "true" } });
     if (isCancelled()) return;
     const normalized = r.ok ? parsePerf(r.data) : null;
     if (normalized) {
@@ -80,7 +76,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
         ? { postId: selected.id, date: selected.date, platform: selected.platform, topic: selected.topic, format: selected.format, reach, followers }
         : { date: manualDate, platform: manualPlatform, topic: manualTopic, format: manualFormat, reach, followers },
     );
-    const r = await run("save", () => apiJson("/api/perf", { method: "POST", body: payload, networkError: NET }));
+    const r = await run("save", () => apiJson("POST /api/perf", { body: payload, networkError: NET }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not save performance metrics."));
     await loadPerf();
@@ -89,7 +85,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   }
 
   async function handleReset() {
-    const r = await run("reset", () => apiJson("/api/perf", { method: "DELETE", networkError: NET }));
+    const r = await run("reset", () => apiJson("DELETE /api/perf", { networkError: NET }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not reset performance log."));
     await loadPerf();
@@ -212,10 +208,10 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
                     value={manualPlatform}
                     onChange={(e) => {
                       const v = e.target.value;
-                      if (CHANNELS.includes(v as Channel)) setManualPlatform(v as Channel);
+                      if (PLATFORMS.includes(v as Channel)) setManualPlatform(v as Channel);
                     }}
                   >
-                    {CHANNELS.map((ch) => (
+                    {PLATFORMS.map((ch) => (
                       <option key={ch} value={ch}>
                         {PLATFORM_LABELS[ch]}
                       </option>

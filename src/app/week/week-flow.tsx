@@ -2,23 +2,19 @@
 
 import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextArea, TextInput } from "@/components/ui";
-import { apiJson, apiRaw, downloadBlob, errorText, NETWORK_ERROR, type Json } from "@/lib/client/api";
+import { apiJson, apiRaw, downloadBlob, errorText, NETWORK_ERROR, type ResponseOf } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { PLATFORMS, type Channel, type PostFormat, type PostLength } from "@/lib/schemas/enums";
+import type { WeekDayPostEntry, WeekState } from "@/lib/schemas/week";
 import {
   briefFromData,
   buildBriefPayload,
-  CHANNELS,
   formatDayHeading,
   getCurrentIsoWeek,
   getWeekDates,
   isValidIsoWeek,
   shiftIsoWeek,
   type BriefForm,
-  type Channel,
-  type PostFormat,
-  type PostLength,
-  type WeekPostEntry,
-  type WeekState,
 } from "./helpers";
 import { reasonsOrError } from "@/lib/client/parsers";
 import PerfPanel, { type PerfPostOption } from "./perf-panel";
@@ -52,8 +48,10 @@ function BriefLabel({ label, wide, children }: { label: string; wide?: boolean; 
   );
 }
 
-const weekUrl = (w: string) => `/api/week?week=${encodeURIComponent(w)}`;
-const weekList = (data: Json) => (Array.isArray(data.weeks) ? data.weeks.filter((w): w is string => typeof w === "string") : null);
+type WeekGet = ResponseOf<"GET /api/week">;
+const loadState = (week: string) => apiJson("GET /api/week", { query: { week } });
+const weekList = (data: WeekGet) => ("weeks" in data && Array.isArray(data.weeks) ? data.weeks.filter((w) => typeof w === "string") : null);
+const stateOf = (data: WeekGet): WeekState | null => ("weeks" in data ? null : data);
 
 const noSubscribe = () => () => {};
 const currentWeek = () => getCurrentIsoWeek();
@@ -87,24 +85,25 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
   }
 
   async function loadSavedWeeks() {
-    const r = await apiJson("/api/week");
+    const r = await apiJson("GET /api/week");
     const weeks = r.ok ? weekList(r.data) : null;
     if (weeks) setSavedWeeks(weeks);
   }
 
   async function loadWeek(targetWeek: string) {
     if (!isValidIsoWeek(targetWeek)) return setError(BAD_WEEK);
-    const r = await run("load", () => apiJson(weekUrl(targetWeek)), { guard: false });
+    const r = await run("load", () => loadState(targetWeek), { guard: false });
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not load week."));
-    applyState(r.data as unknown as WeekState);
+    const state = stateOf(r.data);
+    if (state) applyState(state);
   }
 
   useMountLoad(
     async (cancelled) => {
       const [weeksRes, stateRes] = await Promise.all([
-        apiJson("/api/week"),
-        isValidIsoWeek(week) ? apiJson(weekUrl(week)) : Promise.resolve(null),
+        apiJson("GET /api/week"),
+        isValidIsoWeek(week) ? loadState(week) : Promise.resolve(null),
       ]);
       if (cancelled()) return;
       setLoadedWeek(week);
@@ -115,7 +114,8 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
       if (!stateRes.ok) return setError(errorText(stateRes.data, "Could not load week."));
       setError("");
       setStatus("");
-      applyState(stateRes.data as unknown as WeekState);
+      const state = stateOf(stateRes.data);
+      if (state) applyState(state);
     },
     [week],
   );
@@ -137,14 +137,15 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
     if (busy) return;
     if (action !== "posts" && goal.trim() === "") return setError("Please enter a campaign goal.");
     const body = { week, action, ...(action !== "posts" ? { brief: buildBriefPayload(brief) } : {}), format, length, reviewRequired };
-    const r = await run(action, () => apiJson("/api/week", { method: "POST", body }));
+    const r = await run(action, () => apiJson("POST /api/week", { body }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Generation failed."));
     await loadSavedWeeks();
     await loadWeek(week);
     setPerfSyncTrigger((n) => n + 1);
-    const posts = action === "all" ? (r.data.posts as { skipped?: unknown } | undefined) : r.data;
-    const kept = action === "pillar" || typeof posts?.skipped !== "number" ? 0 : posts.skipped;
+    const posts = action === "all" ? ("posts" in r.data ? r.data.posts : undefined) : r.data;
+    const skipped = posts && "skipped" in posts ? posts.skipped : undefined;
+    const kept = action === "pillar" || typeof skipped !== "number" ? 0 : skipped;
     setStatus(kept > 0 ? `${GENERATED[action]} Kept ${kept} reviewed or exported post(s) unchanged.` : GENERATED[action]);
   }
 
@@ -152,7 +153,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
     e?.preventDefault();
     if (busy || pillarText.trim() === "") return;
     const r = await run("save-pillar", () =>
-      apiJson("/api/week", { method: "PATCH", body: { week, pillar: pillarText }, networkError: SHORT_NET }),
+      apiJson("PATCH /api/week", { body: { week, pillar: pillarText }, networkError: SHORT_NET }),
     );
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not save pillar.md."));
@@ -175,7 +176,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
     setStatus(`Downloaded ${week}.zip.`);
   }
 
-  function handlePostUpdated(date: string, channel: Channel, updated: WeekPostEntry) {
+  function handlePostUpdated(date: string, channel: Channel, updated: WeekDayPostEntry) {
     setWeekState((prev) => {
       if (!prev) return prev;
       if (!prev.days.some((d) => d.date === date)) {
@@ -477,7 +478,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
                   </h3>
                 </div>
                 <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-                  {CHANNELS.map((ch) => (
+                  {PLATFORMS.map((ch) => (
                     <WeekPostCard
                       key={`${dateStr}-${ch}`}
                       week={week}

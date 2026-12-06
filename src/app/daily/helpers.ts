@@ -1,36 +1,18 @@
-import { parseIssues, type Issue } from "../../lib/client/parsers";
+import { parseLint } from "../../lib/client/parsers";
+import type { DraftItem, PickedDraftItem, SavedVariant, VariantItem } from "../../lib/schemas/api";
+import type { PostLength, PostStatus } from "../../lib/schemas/enums";
 
-export type PostLength = "short" | "medium" | "long";
+export type { PostLength, VariantItem };
 
-
-export type VariantItem = {
-  variant_index: number;
-  hook: string;
-  body: string;
-  lint: {
-    hard: Issue[];
-    soft: Issue[];
-    passed?: boolean;
+export type DraftResult = Omit<DraftItem, "variants"> &
+  Partial<Pick<PickedDraftItem, "rawBody">> & {
+    variants: number | VariantItem[];
+    length?: PostLength;
+    review_required?: boolean;
+    status?: PostStatus;
+    edit_rating?: number | null;
+    selected_variant_index?: number;
   };
-};
-
-export type DraftResult = {
-  platform: string;
-  path: string;
-  body: string;
-  passed: boolean;
-  hard: Issue[];
-  soft: Issue[];
-  variants: number | VariantItem[];
-  humanised: boolean;
-  notes: string[];
-  rawBody?: string;
-  length?: PostLength;
-  review_required?: boolean;
-  status?: string;
-  edit_rating?: number | null;
-  selected_variant_index?: number;
-};
 
 export type DiffLine = {
   type: "same" | "removed" | "added";
@@ -54,20 +36,13 @@ export function buildCarouselHref(params: { date: string; topic: string; angle: 
   return `/carousel?${qs.toString()}`;
 }
 
-export function normalizeDraftResults(data: Record<string, unknown>): DraftResult[] | null {
-  if (Array.isArray(data.draftResults)) {
-    return data.draftResults as DraftResult[];
-  }
-  if (
-    data.draftResults &&
-    typeof data.draftResults === "object" &&
-    Array.isArray((data.draftResults as { results?: unknown }).results)
-  ) {
-    return (data.draftResults as { results: DraftResult[] }).results;
-  }
-  if (Array.isArray(data.results)) {
-    return data.results as DraftResult[];
-  }
+type DraftPayload = { draftResults?: DraftResult[] | { results?: DraftResult[] }; results?: DraftResult[] };
+
+export function normalizeDraftResults(data: DraftPayload): DraftResult[] | null {
+  const nested = data.draftResults;
+  if (Array.isArray(nested)) return nested;
+  if (nested && typeof nested === "object" && Array.isArray(nested.results)) return nested.results;
+  if (Array.isArray(data.results)) return data.results;
   return null;
 }
 
@@ -128,16 +103,15 @@ export function noteText(n: string): string {
   return NOTE_TEXT[n] ?? n;
 }
 
-type SavedVariant = { variant_index: number; selected?: boolean; body: string; data?: { lint?: { hard?: unknown; soft?: unknown } } };
-
 export function mapSavedVariants(variants: SavedVariant[]): VariantItem[] {
   return variants.map((v) => {
-    const hard = parseIssues(v.data?.lint?.hard);
+    const lint = parseLint(v.data.lint);
+    const hard = lint?.hard ?? [];
     return {
       variant_index: v.variant_index,
       hook: v.body.split(/\r?\n/)[0] ?? "",
       body: v.body,
-      lint: { hard, soft: parseIssues(v.data?.lint?.soft), passed: hard.length === 0 },
+      lint: { hard, soft: lint?.soft ?? [], passed: hard.length === 0 },
     };
   });
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { apiJson, errorText } from "@/lib/client/api";
+import { apiJson, errorText, type ResponseOf } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { Alert, Button, Card, Field, Select, Switch, TextArea } from "@/components/ui";
 import ResultCard from "./result-card";
@@ -15,10 +15,9 @@ import {
 } from "./helpers";
 import { parsePerf, activeRanking, type PerfState } from "@/lib/client/parsers";
 
-type Angle = { title: string; hooks: string[]; format: string; why_it_could_travel: string };
+type Angle = ResponseOf<"POST /api/ideas">["angles"][number];
 type FeatureKey = "trend_mode" | "humanise" | "length";
 const H2 = "text-lg font-semibold text-foreground";
-const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
 
 export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string }) {
   const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
@@ -39,17 +38,17 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
 
   useMountLoad(async (cancelled) => {
     await Promise.all([
-      apiJson<unknown>("/api/features").then(({ ok, data: rows }) => {
+      apiJson("GET /api/features").then(({ ok, data: rows }) => {
         if (cancelled()) return;
         setFeaturesLoaded(true);
         if (!ok || !Array.isArray(rows)) return;
-        const get = (k: string) => (rows as { key: string; currentValue: unknown }[]).find((r) => r.key === k)?.currentValue;
+        const get = (k: string) => rows.find((r) => r.key === k)?.currentValue;
         setTrendModeOn(get("trend_mode") === true);
         setHumaniseOn(get("humanise") === true);
         const len = get("length");
         if (len === "short" || len === "medium" || len === "long") setDefaultLength(len);
       }),
-      apiJson<unknown>("/api/perf").then(({ ok, data }) => {
+      apiJson("GET /api/perf").then(({ ok, data }) => {
         if (ok && !cancelled()) setPerfInsights(activeRanking(parsePerf(data)));
       }),
     ]);
@@ -59,7 +58,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
     void runFeature(key, async () => {
       set(next);
       setError("");
-      const { ok, data } = await apiJson("/api/features", { method: "PATCH", body: { [key]: next } });
+      const { ok, data } = await apiJson("PATCH /api/features", { body: { [key]: next } });
       if (!ok) {
         set(prev);
         setError(errorText(data, "Could not save workspace setting."));
@@ -74,22 +73,22 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
       setResults([]);
       setPicked("");
       setIdeasPath("");
-      return apiJson("/api/ideas", { body: { topic } });
+      return apiJson("POST /api/ideas", { body: { topic } });
     });
     if (!res) return;
     const { ok, data } = res;
     if (!ok) return setError(errorText(data, "Something went wrong."));
-    setAngles((data.angles as Angle[]) ?? []);
-    setDate(str(data.date, ""));
-    setUsedTopic(str(data.topic, topic.trim()));
-    setIdeasPath(str(data.path, ""));
+    setAngles(data.angles ?? []);
+    setDate(data.date ?? "");
+    setUsedTopic(data.topic ?? topic.trim());
+    setIdeasPath(data.path ?? "");
   }
 
   function recordCarouselPick(angle: Angle) {
     setPicked(angle.title);
     const slug = extractIdeaSlug(ideasPath);
     if (!date || !slug) return;
-    void apiJson("/api/pick", { body: { date, slug, angleTitle: angle.title, draft: false }, keepalive: true });
+    void apiJson("POST /api/pick", { body: { date, slug, angleTitle: angle.title, draft: false }, keepalive: true });
   }
 
   async function draft(angle: Angle) {
@@ -98,9 +97,9 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
       setResults([]);
       setPicked(angle.title);
       const slug = extractIdeaSlug(ideasPath);
-      const first = await apiJson("/api/pick", { body: { date, slug, angleTitle: angle.title, draft: true } });
+      const first = await apiJson("POST /api/pick", { body: { date, slug, angleTitle: angle.title, draft: true } });
       if (first.status !== 404 && !(first.ok && normalizeDraftResults(first.data) === null)) return first;
-      return apiJson("/api/draft", { body: { date, topic: usedTopic, angle: angle.title } });
+      return apiJson("POST /api/draft", { body: { date, topic: usedTopic, angle: angle.title } });
     });
     if (!res) return;
     if (!res.ok) return setError(errorText(res.data, "Something went wrong."));

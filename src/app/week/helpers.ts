@@ -1,41 +1,9 @@
 import { todayLocal } from "../../lib/client/api";
-
-export const CHANNELS = ["linkedin", "instagram", "facebook"] as const;
-export type Channel = (typeof CHANNELS)[number];
-
-export type PostStatus = "draft" | "reviewed" | "rendered" | "exported";
-export type PostFormat = "text" | "carousel";
-export type PostLength = "short" | "medium" | "long";
-export type EditRatingString = "as-is" | "light" | "rewrite";
-
-export interface WeekPostEntry {
-  platform: Channel;
-  path: string;
-  data: Record<string, unknown>;
-  body: string;
-}
-
-export interface WeekDayState {
-  date: string;
-  posts: WeekPostEntry[];
-  decks: Array<{ channel: Channel; path: string; deck: unknown }>;
-}
-
-export interface WeekState {
-  week: string;
-  brief: { path: string; data: Record<string, unknown>; body: string } | null;
-  pillar: { path: string; data: Record<string, unknown>; body: string } | null;
-  days: WeekDayState[];
-}
+import type { BodyOf } from "../../lib/schemas/api";
+import { assertWeek, getWeekDates as calendarWeekDates, isoWeekMonday } from "../../lib/schemas/calendar";
+import { PLATFORMS, type Channel, type EditRating, type PostFormat } from "../../lib/schemas/enums";
 
 const WEEK_RE = /^(\d{4})-W(\d{2})$/;
-
-function isoWeekMonday(year: number, weekNum: number): Date {
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  const dayOfWeek = jan4.getUTCDay() || 7;
-  const week1Monday = new Date(Date.UTC(year, 0, 4 - (dayOfWeek - 1)));
-  return new Date(week1Monday.getTime() + (weekNum - 1) * 7 * 86_400_000);
-}
 
 export function getCurrentIsoWeek(now: Date = new Date()): string {
   const utc = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
@@ -47,17 +15,12 @@ export function getCurrentIsoWeek(now: Date = new Date()): string {
 }
 
 export function isValidIsoWeek(value: string): boolean {
-  const m = WEEK_RE.exec(value);
-  if (!m) return false;
-  const year = Number(m[1]);
-  const weekNum = Number(m[2]);
-  if (weekNum < 1 || weekNum > 53) return false;
-  if (weekNum === 53) {
-    const monday = isoWeekMonday(year, weekNum);
-    const thursday = new Date(monday.getTime() + 3 * 86_400_000);
-    return thursday.getUTCFullYear() === year;
+  try {
+    assertWeek(value);
+    return true;
+  } catch {
+    return false;
   }
-  return true;
 }
 
 export function shiftIsoWeek(week: string, deltaWeeks: number): string {
@@ -72,15 +35,7 @@ export function shiftIsoWeek(week: string, deltaWeeks: number): string {
 }
 
 export function getWeekDates(week: string): string[] {
-  if (!isValidIsoWeek(week)) return [];
-  const [, yStr, wStr] = WEEK_RE.exec(week)!;
-  const monday = isoWeekMonday(Number(yStr), Number(wStr));
-  const dates: string[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(monday.getTime() + i * 86_400_000);
-    dates.push(d.toISOString().slice(0, 10));
-  }
-  return dates;
+  return isValidIsoWeek(week) ? calendarWeekDates(week) : [];
 }
 
 export function formatDayHeading(dateStr: string): string {
@@ -92,7 +47,7 @@ export function formatDayHeading(dateStr: string): string {
   return `${weekday}, ${monthDay}`;
 }
 
-export function ratingToEditRating(rating: number): EditRatingString {
+export function ratingToEditRating(rating: number): EditRating {
   if (rating >= 4) return "as-is";
   if (rating === 3) return "light";
   return "rewrite";
@@ -116,14 +71,14 @@ export interface BuildPerfPayloadInput {
   followers?: string;
 }
 
-export function buildPerfPostPayload(input: BuildPerfPayloadInput): Record<string, unknown> {
+export function buildPerfPostPayload(input: BuildPerfPayloadInput): BodyOf<"POST /api/perf"> {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date)
     ? input.date
     : todayLocal();
-  const platform: Channel = CHANNELS.includes(input.platform) ? input.platform : "linkedin";
+  const platform: Channel = PLATFORMS.includes(input.platform) ? input.platform : "linkedin";
   const post_id = input.postId && input.postId.trim() !== "" ? input.postId.trim() : `${date}-${platform}`;
 
-  const payload: Record<string, unknown> = {
+  const payload: BodyOf<"POST /api/perf"> = {
     post_id,
     date,
     platform,

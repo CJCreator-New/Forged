@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiJson, errorText, type Json } from "@/lib/client/api";
+import { apiJson, errorText, type ApiError, type ApiKey, type BodyOf } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextArea } from "@/components/ui";
 import {
@@ -28,7 +28,7 @@ const TONE = {
 const CAP = "text-xs font-medium uppercase text-muted";
 const MUTED_PILL = "rounded-full border border-border bg-background px-2.5 py-0.5 text-xs";
 const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
-const errMsg = (data: Json) => errorText(data, "Something went wrong.");
+const errMsg = (data: ApiError) => errorText(data, "Something went wrong.");
 
 type Busy = "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick" | "export";
 type ResultCardProps = { r: DraftResult; date: string; usedTopic: string; picked: string; defaultLength: PostLength };
@@ -82,9 +82,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   useMountLoad(
     async (cancelled) => {
       if (initialVariants.length > 0 || initialVariantCount === 0 || !date || r.path === "") return;
-      const { ok, data } = await apiJson<{ variants?: Parameters<typeof mapSavedVariants>[0] }>(
-        `/api/pick?date=${encodeURIComponent(date)}&platform=${encodeURIComponent(r.platform)}`,
-      );
+      const { ok, data } = await apiJson("GET /api/pick", { query: { date, platform: r.platform } });
       if (!ok || cancelled() || !Array.isArray(data.variants) || data.variants.length === 0) return;
       setVariants(mapSavedVariants(data.variants));
       const sel = data.variants.find((v) => v.selected);
@@ -112,21 +110,22 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   }
 
   async function runLint(body: string, nextReviewRequired = reviewRequired, length = activeLength) {
-    const res = await apiJson("/api/lint", { body: { platform: r.platform, body, length, reviewRequired: nextReviewRequired } });
+    const res = await apiJson("POST /api/lint", { body: { platform: r.platform, body, length, reviewRequired: nextReviewRequired } });
     if (res.ok) applyLint(res.data);
     else setCardError(errMsg(res.data));
   }
 
-  async function act(key: Busy, url: string, body: Json, opts: { method?: "PATCH"; before?: () => void; err?: (d: Json) => string } = {}) {
+  async function act<K extends ApiKey>(key: Busy, endpoint: K, body: BodyOf<K>, opts: { before?: () => void; err?: (d: ApiError) => string } = {}) {
     const res = await run(key, () => {
       opts.before?.();
-      return apiJson(url, { method: opts.method ?? "POST", body });
+      return apiJson(endpoint, { body });
     });
     if (res && !res.ok) setCardError((opts.err ?? errMsg)(res.data));
     return res?.ok ? res.data : undefined;
   }
 
-  const patchPick = (fields: Json) => act("pick", "/api/pick", { date, platform: r.platform, ...fields }, { method: "PATCH" });
+  const patchPick = (fields: Omit<BodyOf<"PATCH /api/pick">, "date" | "platform">) =>
+    act("pick", "PATCH /api/pick", { date, platform: r.platform, ...fields });
 
   function bodySaved(body: string) {
     setSavedBody(body);
@@ -144,7 +143,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     const data = await patchPick({ body: currentBody });
     if (!data) return false;
     bodySaved(currentBody);
-    applyLint((data.data as { lint?: unknown } | undefined)?.lint);
+    applyLint(data.data?.lint);
     setCardStatus("Saved your edits. Review again before exporting.");
     return true;
   }
@@ -164,10 +163,10 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
   async function handleGenerateVariants() {
     const body = { date, platform: r.platform, body: currentBody, topic: usedTopic, angle: picked, length: activeLength };
-    const data = await act("variants", "/api/variants", body, { before: () => setVariantNote("") });
+    const data = await act("variants", "POST /api/variants", body, { before: () => setVariantNote("") });
     if (!data) return;
     if (data.skipped === true) return setVariantNote(str(data.reason, "Variants are turned off (set to 1 in Settings)."));
-    const list = Array.isArray(data.variants) ? (data.variants as VariantItem[]) : [];
+    const list = Array.isArray(data.variants) ? data.variants : [];
     setVariants(list);
     setSelectedVariantIndex(null);
     if (list.length === 0) setVariantNote("No variants were returned.");
@@ -175,20 +174,20 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
   async function handleSelectVariant(v: VariantItem) {
     const body = { date, platform: r.platform, selected_variant_index: v.variant_index };
-    const data = await act("select-variant", "/api/pick", body, { method: "PATCH" });
+    const data = await act("select-variant", "PATCH /api/pick", body);
     if (!data) return;
     setSelectedVariantIndex(v.variant_index);
     setCurrentBody(str(data.body, v.body));
     bodySaved(str(data.body, v.body));
-    applyLint(data.lint ?? (data.data as { lint?: unknown } | undefined)?.lint ?? v.lint);
+    applyLint(("lint" in data ? data.lint : undefined) ?? data.data?.lint ?? v.lint);
     setCardStatus(`Selected variant ${v.variant_index}.`);
   }
 
   async function handleRegenerateLength() {
     const body = { date, platform: r.platform, length: selectedLength, topic: usedTopic, angle: picked };
-    const data = await act("length", "/api/length", body, { before: () => setLengthNote("") });
+    const data = await act("length", "POST /api/length", body, { before: () => setLengthNote("") });
     if (!data) return;
-    const nextLength = (data.length as PostLength | undefined) ?? selectedLength;
+    const nextLength = data.length ?? selectedLength;
     const nextBody = str(data.body, currentBody);
     setActiveLength(nextLength);
     setCurrentBody(nextBody);
@@ -205,7 +204,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
     const previousText = currentBody;
     await run("humanise", async () => {
       setHumaniseNote("");
-      const { ok, data } = await apiJson("/api/humanise", { body: { text: previousText, date, platform: r.platform } });
+      const { ok, data } = await apiJson("POST /api/humanise", { body: { text: previousText, date, platform: r.platform } });
       if (!ok) return setCardError(errMsg(data));
       if (data.skipped === true) return setHumaniseNote(str(data.reason, "Humanise pass is turned off in Settings."));
       if (data.keptNumbers === false) {
@@ -213,7 +212,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
       }
       const rewrite = str(data.rewrite, "");
       if (!rewrite) return setHumaniseNote("No rewrite was returned.");
-      const changes = Array.isArray(data.changes) ? data.changes.filter((c): c is string => typeof c === "string") : [];
+      const changes = Array.isArray(data.changes) ? data.changes : [];
       setDiff({ before: previousText, after: rewrite, changes });
       setCurrentBody(rewrite);
       bodySaved(rewrite);
@@ -232,8 +231,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
       const status = nextRequired && nextReviewed ? "reviewed" : "draft";
       setReviewRequired(nextRequired);
       setReviewed(nextReviewed);
-      const { ok, data } = await apiJson("/api/pick", {
-        method: "PATCH",
+      const { ok, data } = await apiJson("PATCH /api/pick", {
         body: { date, platform: r.platform, review_required: nextRequired, status },
       });
       if (!ok) {
@@ -251,7 +249,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   async function handleReviewedChange(nextReviewed: boolean) {
     const prevReviewed = reviewed;
     const body = { date, platform: r.platform, review_required: reviewRequired, status: nextReviewed ? "reviewed" : "draft" };
-    const saved = await act("pick", "/api/pick", body, { method: "PATCH", before: () => setReviewed(nextReviewed) });
+    const saved = await act("pick", "PATCH /api/pick", body, { before: () => setReviewed(nextReviewed) });
     if (!saved) return setReviewed(prevReviewed);
     setExported(false);
     setExportPath(null);
@@ -260,7 +258,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
 
   async function handleExportPost() {
     if (!(await saveEdits())) return;
-    const data = await act("export", "/api/export/post", { date, channel: r.platform }, { err: (d) => reasonsOrError(d, "Could not export the post.") });
+    const data = await act("export", "POST /api/export/post", { date, channel: r.platform }, { err: (d) => reasonsOrError(d, "Could not export the post.") });
     if (!data) return;
     const pathStr = typeof data.path === "string" ? `content/${data.path}` : "";
     setExported(true);

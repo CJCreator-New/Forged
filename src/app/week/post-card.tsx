@@ -2,15 +2,12 @@
 
 import { useState } from "react";
 import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextInput } from "@/components/ui";
-import { apiJson, downloadBlob, errorText } from "@/lib/client/api";
+import { apiJson, downloadBlob, errorText, type BodyOf } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import {
-  editRatingToNumber,
-  ratingToEditRating,
-  type Channel,
-  type PostStatus,
-  type WeekPostEntry,
-} from "./helpers";
+import type { Channel, PostStatus } from "@/lib/schemas/enums";
+import type { PostFrontmatter } from "@/lib/schemas/post";
+import type { WeekDayPostEntry as WeekPostEntry } from "@/lib/schemas/week";
+import { editRatingToNumber, ratingToEditRating } from "./helpers";
 import { issueLabel, parseIssues, PLATFORM_LABELS, reasonsOrError } from "@/lib/client/parsers";
 
 const STATUS_BADGE_CLASS: Record<PostStatus, string> = {
@@ -35,7 +32,7 @@ type PostCardProps = {
   onRatingSaved?: () => void;
 };
 
-function readStatus(data: Record<string, unknown>): PostStatus {
+function readStatus(data: PostFrontmatter): PostStatus {
   const s = data.status;
   return s === "reviewed" || s === "rendered" || s === "exported" ? s : "draft";
 }
@@ -61,9 +58,9 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   const cur = post;
 
   const status = readStatus(cur.data);
-  const lint = (cur.data.lint && typeof cur.data.lint === "object" ? cur.data.lint : {}) as { hard?: unknown; soft?: unknown };
-  const hardFails = parseIssues(lint.hard).map(issueLabel);
-  const softWarnings = parseIssues(lint.soft).map(issueLabel);
+  const lint = cur.data.lint && typeof cur.data.lint === "object" ? cur.data.lint : undefined;
+  const hardFails = parseIssues(lint?.hard).map(issueLabel);
+  const softWarnings = parseIssues(lint?.soft).map(issueLabel);
   const body = cur.body.trim();
   const isLong = body.length > 220;
   const previewText = expanded || !isLong ? body : `${body.slice(0, 220)}...`;
@@ -71,17 +68,16 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   const reviewChecked = pendingReview ?? cur.data.review_required === true;
   const lintId = `lint-hard-${date}-${channel}`;
 
-  const send = (key: "patch" | "regen" | "export", url: string, method: "POST" | "PATCH", extra: Record<string, unknown>) =>
-    run(key, () => apiJson(url, { method, body: { week, date, channel, ...extra }, networkError: NET }));
+  const target = { week, date, channel };
 
-  async function patchPost(patch: Record<string, unknown>, successMsg: string): Promise<"saved" | "ok" | false> {
-    const r = await send("patch", "/api/week", "PATCH", patch);
+  async function patchPost(patch: Omit<BodyOf<"PATCH /api/week">, keyof typeof target>, successMsg: string): Promise<"saved" | "ok" | false> {
+    const r = await run("patch", () => apiJson("PATCH /api/week", { body: { ...target, ...patch }, networkError: NET }));
     if (!r) return false;
     if (!r.ok) {
       setError(errorText(r.data, "Could not update post."));
       return false;
     }
-    const updated = r.data.post as { path?: string; data?: Record<string, unknown>; body?: string } | undefined;
+    const updated = "post" in r.data ? r.data.post : undefined;
     let saved = false;
     if (updated && updated.data && typeof updated.body === "string") {
       onPostUpdated(date, channel, { platform: channel, path: updated.path ?? cur.path, data: updated.data, body: updated.body });
@@ -101,10 +97,11 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   }
 
   async function handleRegenerate() {
-    const r = await send("regen", "/api/week/regenerate", "POST", feedback.trim() ? { feedback: feedback.trim() } : {});
+    const body = { ...target, ...(feedback.trim() ? { feedback: feedback.trim() } : {}) };
+    const r = await run("regen", () => apiJson("POST /api/week/regenerate", { body, networkError: NET }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not regenerate post."));
-    if (r.data.skipped === true) return setNote("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
+    if ("skipped" in r.data && r.data.skipped === true) return setNote("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
     await onRefreshWeek();
     setFeedback("");
     setShowFeedback(false);
@@ -112,14 +109,14 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
   }
 
   async function handleExport() {
-    const r = await send("export", "/api/export/post", "POST", { scope: "week" });
+    const r = await run("export", () => apiJson("POST /api/export/post", { body: { ...target, scope: "week" }, networkError: NET }));
     if (!r) return;
+    if (!r.ok) return setError(reasonsOrError(r.data, "Export blocked."));
     const data = r.data;
-    if (!r.ok) return setError(reasonsOrError(data, "Export blocked."));
     if (typeof data.markdown === "string") {
       downloadBlob(new Blob([data.markdown], { type: "text/markdown;charset=utf-8" }), `${date}-${channel}.md`);
     }
-    const nextData = data.data && typeof data.data === "object" ? (data.data as Record<string, unknown>) : { ...cur.data, status: "exported" };
+    const nextData = data.data && typeof data.data === "object" ? data.data : { ...cur.data, status: "exported" as const };
     onPostUpdated(date, channel, { ...cur, data: nextData });
     setNote("Exported as markdown.");
   }
