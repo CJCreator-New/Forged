@@ -1,11 +1,7 @@
 import type { ZodType } from "zod";
-import {
-  loadTaskConfig,
-  readModelsConfig as readModelsMap,
-  type ModelsRoutingMap,
-  type TaskModelRoute,
-} from "../config";
+import { loadTaskConfig, readModelsConfig as readModelsMap } from "../config";
 import { UpstreamError } from "../http/errors";
+import type { ModelsRoutingMap, TaskModelRoute } from "../schemas/models";
 import { logStructured } from "../observability";
 import { stripFences } from "./fences";
 

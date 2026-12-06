@@ -7,9 +7,23 @@ const ALLOWED = new Set([
 ]);
 const routes = listSource().filter((f) => !isTest(f) && /\/route\.tsx?$/.test(f));
 
+const DECLARED = /^export\s+(?:declare\s+)?(?:async\s+)?(?:function\*?|const|let|var|class|abstract\s+class|type|interface|enum|const\s+enum|namespace)\s+(\w+)/gm;
+const DEFAULT = /^export\s+default\b/m;
+const LIST = /^export\s+(?:type\s+)?(?:\*|\{[^}]*\})/m;
+
+function badExports(src: string): string[] {
+  const bad = [...src.matchAll(DECLARED)].map((m) => m[1]).filter((n) => !ALLOWED.has(n));
+  if (DEFAULT.test(src)) bad.push("export default");
+  const list = src.match(LIST);
+  if (list) bad.push(list[0].replace(/\s+/g, " "));
+  return bad;
+}
+
 describe("route exports", () => {
-  it.each(routes.map((f) => [rel(f), f]))("%s exports only handlers and config", (_n, file) => {
-    const names = [...read(file).matchAll(/^export\s+(?:async\s+)?(?:function|const|let|class)\s+(\w+)/gm)].map((m) => m[1]);
-    expect(names.filter((n) => !ALLOWED.has(n))).toEqual([]);
+  it.each(routes.map((f) => [rel(f), f]))("%s exports only handlers and config", (name, file) => {
+    expect(
+      badExports(read(file)),
+      `${name} may export only HTTP handlers and Next segment config. Move each listed type, helper or re-export to src/lib (types and schemas go in src/lib/schemas) and import it from there (ADR 0003, ADR 0009).`,
+    ).toEqual([]);
   });
 });

@@ -27,13 +27,13 @@ const files = listSource().filter((f) => !isTest(f) && !rel(f).startsWith("src/g
 describe("filesystem write boundary", () => {
   it.each(files.map((f) => [rel(f), f]))("%s", (name, file) => {
     const src = read(file);
-    if (WRITE.test(src)) expect(WRITERS, `${name} writes files but is not an approved writer`).toContain(name);
-    if (DELETE.test(src)) expect(DELETERS, `${name} deletes files but is not an approved deleter`).toContain(name);
+    if (WRITE.test(src)) expect(WRITERS, `${name} writes files but is not an approved writer: call a writer in src/lib/store (writeFileAtomic, or the store function for that data) instead. A new writer needs the owner's approval, an entry in WRITERS and a reason in ADR 0002 rule 2`).toContain(name);
+    if (DELETE.test(src)) expect(DELETERS, `${name} deletes files but is not an approved deleter: never delete user data; move the deletion into src/lib/store. A new deleter needs the owner's approval, an entry in DELETERS and a reason in ADR 0002 rule 2`).toContain(name);
   });
 
   it("has no stale allowlist entries", () => {
     const byName = new Map(files.map((f) => [rel(f), read(f)]));
-    for (const name of WRITERS) expect(WRITE.test(byName.get(name) ?? ""), `${name} no longer writes`).toBe(true);
-    for (const name of DELETERS) expect(DELETE.test(byName.get(name) ?? ""), `${name} no longer deletes`).toBe(true);
+    for (const name of WRITERS) expect(WRITE.test(byName.get(name) ?? ""), `${name} no longer writes: delete it from WRITERS in src/guardrails/write-boundary.test.ts and from ADR 0002 rule 2`).toBe(true);
+    for (const name of DELETERS) expect(DELETE.test(byName.get(name) ?? ""), `${name} no longer deletes: delete it from DELETERS in src/guardrails/write-boundary.test.ts and from ADR 0002 rule 2`).toBe(true);
   });
 });

@@ -32,6 +32,10 @@ describe("client/server boundary", () => {
     expect(clientFiles.length).toBeGreaterThan(0);
   });
   it.each(clientFiles.map((f) => [rel(f), f]))("%s never reaches server-only code", (_name, file) => {
-    expect(chainTo(file)).toBeNull();
+    const chain = chainTo(file);
+    expect(
+      chain,
+      `Client code reaches server-only code via ${chain?.join(" -> ")}. Break the first value import in that chain: move what the client needs into a pure module (src/lib/schemas or src/lib/client), fetch it through apiJson, or use \`import type\` (ADR 0001 rule 2, ADR 0003).`,
+    ).toBeNull();
   });
 });
