@@ -9,6 +9,7 @@ vi.mock("../../../lib/store/posts", () => ({
   readPost: vi.fn(async () => ({ path: "p", data: {}, body: "Draft text" })),
 }));
 
+import { ConflictError } from "../../../lib/http/errors";
 import { draftDaily } from "../../../lib/pipeline";
 import { POST } from "./route";
 
@@ -42,6 +43,12 @@ describe("POST /api/draft", () => {
     expect(json.results).toHaveLength(1);
     expect(json.results[0].body).toBe("Draft text");
     expect(draftDaily).toHaveBeenCalledOnce();
+  });
+  it("returns 409 when drafts already exist", async () => {
+    vi.mocked(draftDaily).mockRejectedValueOnce(new ConflictError("Target already exists: content/daily/x"));
+    const res = await POST(req(good));
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("Drafts for this date already exist. Nothing was overwritten.");
   });
   it("hides error details on failure", async () => {
     vi.mocked(draftDaily).mockRejectedValueOnce(new Error("boom at C:\\secret\\path"));

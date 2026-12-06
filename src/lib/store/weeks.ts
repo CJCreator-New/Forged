@@ -23,6 +23,7 @@ import {
   type WeekState,
 } from "../schemas/week";
 import { PLATFORMS, assertDate, assertPlatform } from "./daily";
+import { NotFoundError } from "../http/errors";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
 import type { PostDoc } from "./posts";
@@ -186,8 +187,30 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
 
 export async function readPillar(week: string): Promise<WeekPillarDoc> {
   const rel = pillarPath(week);
-  const doc = await readMarkdown(rel);
+  const doc = await readMarkdown(rel).catch((err) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+      throw new NotFoundError("Pillar draft not found for this week. Generate the pillar first.");
+    }
+    throw err;
+  });
   return { path: rel, data: parseFrontmatter(PillarFrontmatterSchema, doc.data, rel), body: doc.body };
+}
+
+export async function updatePillarBody(week: string, body: string): Promise<string> {
+  let data: Record<string, unknown> = {};
+  try {
+    data = (await readPillar(week)).data;
+  } catch (err) {
+    if (!(err instanceof NotFoundError)) throw err;
+  }
+  const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : undefined);
+  return savePillar(week, {
+    topic: text("topic"),
+    angle: text("angle"),
+    model: text("model") ?? "manual",
+    created: text("created"),
+    body,
+  });
 }
 
 export async function savePillar(week: string, pillar: WeekPillarInput | string): Promise<string> {
@@ -278,7 +301,10 @@ export async function updateWeekPost(
   patch: WeekPostPatch,
 ): Promise<{ path: string } & MarkdownDoc> {
   const rel = weekPostPath(week, date, platform);
-  const doc = await readMarkdown(rel);
+  const doc = await readMarkdown(rel).catch((err) => {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("Post not found.");
+    throw err;
+  });
 
   if (patch.status !== undefined) {
     if (!(POST_STATUSES as readonly string[]).includes(patch.status)) {
@@ -405,7 +431,7 @@ export async function readWeekState(week: string): Promise<WeekState> {
   try {
     pillar = await readPillar(w);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if (!(err instanceof NotFoundError)) throw err;
   }
 
   const dayDates = await listWeekDays(w);

@@ -25,12 +25,11 @@ import { draftPost } from "./draft";
 import { draftDaily, type PlatformResult } from "./index";
 import { NO_VOICE, adaptUser, humaniseUser, variantsUser } from "./prompts";
 import { HumaniseSchema, VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
+import { ConflictError, NotFoundError, ValidationError } from "../http/errors";
 
 export { HumaniseSchema, VariantsSchema, keepsNumbers, numbersIn, stripFences } from "./shared";
 
-export class ValidationError extends Error {}
-export class NotFoundError extends Error {}
-export class ConflictError extends Error {}
+export { ConflictError, NotFoundError, ValidationError };
 
 export function normalizeLength(val: unknown): PostLength {
   if (val === "standard" || val === "medium") return "medium";
@@ -163,7 +162,7 @@ export async function pickIdeaAngle(input: {
       ...(typeof input.voiceFile === "string" ? { voiceFile: input.voiceFile.trim() } : {}),
     });
   } catch (err) {
-    if (err instanceof Error && /already exists/i.test(err.message)) {
+    if (err instanceof ConflictError) {
       throw new ConflictError("Drafts for this date already exist. Nothing was overwritten.");
     }
     throw err;

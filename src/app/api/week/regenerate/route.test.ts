@@ -16,6 +16,7 @@ vi.mock("../../../../lib/pipeline/week", () => ({
   })),
 }));
 
+import { NotFoundError } from "../../../../lib/http/errors";
 import { regenerateWeekPost } from "../../../../lib/pipeline/week";
 import { POST } from "./route";
 
@@ -67,9 +68,7 @@ describe("POST /api/week/regenerate", () => {
   });
 
   it("returns 404 when pillar is missing and hides internal errors on 500", async () => {
-    vi.mocked(regenerateWeekPost).mockRejectedValueOnce(
-      Object.assign(new Error("no pillar"), { code: "ENOENT" }),
-    );
+    vi.mocked(regenerateWeekPost).mockRejectedValueOnce(new NotFoundError("no pillar"));
     expect((await POST(req(good))).status).toBe(404);
 
     vi.mocked(regenerateWeekPost).mockRejectedValueOnce(new Error("C:\\secret\\key"));

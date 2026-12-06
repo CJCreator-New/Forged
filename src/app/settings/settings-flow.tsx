@@ -48,7 +48,7 @@ const posInt = (v: unknown, fb: number) => (typeof v === "number" && Number.isIn
 const opacityOf = (v: unknown, fb: number) =>
   typeof v === "number" && Number.isFinite(v) && v >= 0.6 && v <= 1 ? Math.round(v * 100) / 100 : fb;
 const onOff = (v: boolean) => (v ? "On" : "Off");
-const errMessage = (data: unknown, fallback: string) => errorText(data, fallback, { useMessage: true });
+const errMessage = (data: unknown, fallback: string) => errorText(data, fallback);
 
 function extractFeatureState(rows: SwitchRow[], which: "currentValue" | "defaultValue"): FeatureState {
   const by = new Map<string, unknown>(rows.map((row) => [row.key, row[which]]));

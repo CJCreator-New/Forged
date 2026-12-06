@@ -21,7 +21,7 @@ const COLOR_FIELDS = [["bg", "Background"], ["text", "Text"], ["accent", "Accent
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SHADOW = "0 20px 45px -12px rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.35)";
 
-const errText = (d: Json) => errorText(d, "Something went wrong.", { useMessage: true });
+const errText = (d: Json) => errorText(d, "Something went wrong.");
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
 type Opt = { value: string; label: string; swatch?: string[] };

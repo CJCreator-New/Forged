@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { callModel } from "../gateway";
 import { stripFences } from "../gateway/fences";
+import { ConflictError } from "../http/errors";
 import { carouselRender } from "../features/flags";
 import { deckExists, deckPath, saveDeck } from "../store/decks";
 import { readVoice } from "../store/voice";
@@ -151,7 +152,7 @@ export async function generateDeckSlides(input: DeckSlidesInput, voice: string):
 export async function generateDeck(input: GenerateDeckInput): Promise<GenerateDeckResult> {
   if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
   if (await deckExists(input.date, input.channel)) {
-    throw new Error(
+    throw new ConflictError(
       `Target already exists, stopping without writing: content/${deckPath(input.date, input.channel)}`,
     );
   }

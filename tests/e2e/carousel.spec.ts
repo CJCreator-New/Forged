@@ -485,7 +485,7 @@ test.describe("logo", () => {
   ] as const) {
     test(`rejected upload (${label}) shows its message and does not refresh status`, async ({ page }) => {
       const calls = await open(page, baseTable({}, {
-        "POST /api/logo": (route: Route) => route.fulfill({ status, json: { ok: false, message } }),
+        "POST /api/logo": (route: Route) => route.fulfill({ status, json: { error: message } }),
       }));
       await page.getByLabel("Choose a PNG or SVG file (up to 2 MB)").setInputFiles(png);
       await expect(page.getByText(message)).toBeVisible();

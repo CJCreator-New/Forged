@@ -3,6 +3,7 @@ import path from "node:path";
 import { chromium, type Browser } from "playwright";
 import { CHANNELS, validateDeck, type Deck } from "../deck";
 import { carouselRender, logo as logoFlag } from "../features/flags";
+import { UnprocessableError } from "../http/errors";
 import { hasEmDash, hasEmoji } from "../linter";
 import { validateLogoFile } from "../assets/logo";
 import { resolveContentPath } from "../store/paths";
@@ -97,8 +98,8 @@ export function altText(deck: Deck): string {
 function checkText(deck: Deck): void {
   deck.slides.forEach((s, i) => {
     for (const text of [s.title, s.body]) {
-      if (hasEmoji(text)) throw new Error(`Slide ${i + 1} contains an emoji. Render refused.`);
-      if (hasEmDash(text)) throw new Error(`Slide ${i + 1} contains an em dash. Render refused.`);
+      if (hasEmoji(text)) throw new UnprocessableError(`Slide ${i + 1} contains an emoji. Render refused.`);
+      if (hasEmDash(text)) throw new UnprocessableError(`Slide ${i + 1} contains an em dash. Render refused.`);
     }
   });
 }
@@ -149,12 +150,12 @@ function loadLogo(deck: Deck, logoPath?: string): LogoRenderOptions | null {
 export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: number } = {}): Promise<RenderResult> {
   if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
 
-  if (!DATE_RE.test(input.date)) throw new Error("Date must look like 2026-11-24.");
+  if (!DATE_RE.test(input.date)) throw new UnprocessableError("Date must look like 2026-11-24.");
   const checked = validateDeck(input.deck);
-  if (!checked.ok) throw new Error(`Deck is not valid: ${checked.errors.join(" ")}`);
+  if (!checked.ok) throw new UnprocessableError(`Deck is not valid: ${checked.errors.join(" ")}`);
   const deck = checked.deck;
   if (!(CHANNELS as readonly string[]).includes(deck.channel)) {
-    throw new Error(`Channel "${deck.channel}" is not allowed.`);
+    throw new UnprocessableError(`Channel "${deck.channel}" is not allowed.`);
   }
   checkText(deck);
 
@@ -162,7 +163,7 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
     const relDir = `daily/${input.date}/renders/${deck.channel}`;
     const dir = resolveContentPath(relDir);
     if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
-      throw new Error(`Render folder already has files: content/${relDir}. Nothing was changed.`);
+      throw new UnprocessableError(`Render folder already has files: content/${relDir}. Nothing was changed.`);
     }
 
     const logoOptions = { logo: loadLogo(deck, input.logoPath) };

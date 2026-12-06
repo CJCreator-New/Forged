@@ -5,6 +5,7 @@ vi.mock("../../../lib/deck/generate", () => ({
 }));
 
 import { generateDeck } from "../../../lib/deck/generate";
+import { ConflictError } from "../../../lib/http/errors";
 import { POST } from "./route";
 
 const good = { date: "2026-11-25", topic: "ops", angle: "Weekly ops", channel: "linkedin" };
@@ -42,7 +43,7 @@ describe("POST /api/deck", () => {
     expect((await res.json()).skipped).toBe(true);
   });
   it("returns 409 when the deck exists", async () => {
-    vi.mocked(generateDeck).mockRejectedValueOnce(new Error("Target already exists, stopping without writing: content/x"));
+    vi.mocked(generateDeck).mockRejectedValueOnce(new ConflictError("Target already exists, stopping without writing: content/x"));
     const res = await POST(req(good));
     expect(res.status).toBe(409);
     expect(JSON.stringify(await res.json())).not.toContain("content/x");
