@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Checkbox, Field, StatusText, TextInput } from "@/components/ui";
+import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextInput } from "@/components/ui";
 import { apiJson, downloadBlob, errorText } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
 import {
@@ -189,9 +189,10 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
           )}
         </div>
 
-        <label className="flex items-center justify-between gap-2 text-muted">
-          <span>edit_rating</span>
-          <select
+        <Field id={`edit-rating-${date}-${channel}`} label="edit_rating" look="inherit" wrap="flex items-center justify-between gap-2 text-muted">
+          <Select
+            look="select-field-xs"
+            id={`edit-rating-${date}-${channel}`}
             value={editRatingToNumber(cur.data.edit_rating)}
             disabled={locked}
             onChange={(e) => {
@@ -199,7 +200,6 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
               if (!e.target.value) void patchPost({ edit_rating: null }, "Cleared rating.");
               else void patchPost({ edit_rating: ratingToEditRating(num) }, `Saved rating (${num}/5).`);
             }}
-            className="min-h-[34px] rounded-md border border-border-strong bg-background px-2 py-1 text-xs text-foreground focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/40"
           >
             <option value="">Rate 1–5...</option>
             {RATING_LABELS.map((label, i) => (
@@ -207,8 +207,8 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
                 {`${i + 1} — ${label}`}
               </option>
             ))}
-          </select>
-        </label>
+          </Select>
+        </Field>
 
         {showFeedback && (
           <Field id={`regen-note-${date}-${channel}`} label="Optional regeneration note" look="sr-only" wrap="flex flex-col gap-1.5">

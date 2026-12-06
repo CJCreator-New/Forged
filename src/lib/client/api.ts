@@ -46,11 +46,10 @@ export async function apiRaw(url: string, init: RequestInit & { networkError?: s
   return { ok: false, status: res.status, res, data };
 }
 
-export function errorText(data: unknown, fallback: string, opts: { useMessage?: boolean; reasons?: boolean } = {}): string {
+export function errorText(data: unknown, fallback: string, opts: { reasons?: boolean } = {}): string {
   const d = data !== null && typeof data === "object" ? (data as Json) : {};
   let text = fallback;
   if (typeof d.error === "string" && d.error.trim()) text = d.error;
-  else if (opts.useMessage && typeof d.message === "string" && d.message.trim()) text = d.message;
   if (opts.reasons && Array.isArray(d.reasons)) {
     const extra = d.reasons.filter((r): r is string => typeof r === "string" && r.trim() !== "");
     if (extra.length) text = `${text} ${extra.join(" ")}`;

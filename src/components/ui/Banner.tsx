@@ -5,7 +5,7 @@ type BannerLook = { tone?: BannerTone; pad?: BannerPad; size?: "sm" | "xs"; radi
 
 export type AlertProps = BannerLook & {
   mode: "live" | "bare";
-  role?: "alert" | "status";
+  role?: "alert" | "status" | "note";
   className?: string;
   show?: boolean;
   children?: ReactNode;

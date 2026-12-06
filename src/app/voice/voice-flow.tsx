@@ -73,9 +73,9 @@ export default function VoiceFlow() {
               </pre>
             </div>
           ) : (
-            <p className="mt-3 rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">
+            <Alert mode="bare" role="note" tone="warning" className="mt-3">
               No {FILE} file exists yet. Drafts will use a neutral voice until you generate one below.
-            </p>
+            </Alert>
           ))}
       </Card>
 

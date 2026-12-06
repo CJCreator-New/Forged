@@ -51,6 +51,8 @@ const INPUT_CASES = [
   ["hero", "min-h-[42px] flex-1 rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring"],
   ["select-xs", "min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"],
   ["select-sm", "min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"],
+  ["select-field", "min-h-[38px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/40"],
+  ["select-field-xs", "min-h-[34px] rounded-md border border-border-strong bg-background px-2 py-1 text-xs text-foreground focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/40"],
   ["area-lg", "w-full rounded-lg border border-border-strong bg-background p-3 text-base text-foreground placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"],
   ["area", "w-full rounded-lg border border-border-strong bg-background p-3 text-sm text-foreground placeholder:text-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring disabled:opacity-50"],
   ["area-mono", "w-full rounded-lg border border-border-strong bg-background p-3.5 font-mono text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"],
@@ -136,6 +138,8 @@ describe("Alert bare", () => {
     ["voice-flow.tsx:225", { mode: "bare", role: "status", className: "mt-3" }, '<p role="status" class="mt-3 rounded-lg border border-success-border bg-success-bg p-3 text-sm text-success-text">m</p>'],
     ["carousel-flow.tsx:416", { mode: "bare", role: "status", tone: "accent", pad: "px-4 py-3" }, '<p role="status" class="rounded-lg border border-accent/30 bg-accent-soft px-4 py-3 text-sm text-foreground">m</p>'],
     ["result-card.tsx:653", { mode: "bare", role: "status", tone: "warning", pad: "p-2.5" }, '<p role="status" class="rounded-lg border border-warning-border bg-warning-bg p-2.5 text-sm text-warning-text">m</p>'],
+    ["carousel-flow.tsx:272", { mode: "bare", role: "note", tone: "warning", className: "mt-3", pad: "px-3 py-2.5" }, '<p role="note" class="mt-3 rounded-lg border border-warning-border bg-warning-bg px-3 py-2.5 text-sm text-warning-text">m</p>'],
+    ["voice-flow.tsx:76", { mode: "bare", role: "note", tone: "warning", className: "mt-3" }, '<p role="note" class="mt-3 rounded-lg border border-warning-border bg-warning-bg p-3 text-sm text-warning-text">m</p>'],
     ["result-card.tsx:666", { mode: "bare", role: "status", tone: "neutral", pad: "p-2.5" }, '<p role="status" class="rounded-lg border border-border bg-background p-2.5 text-sm text-muted">m</p>'],
   ];
   it.each(cases)("%s", (_src, props, expected) => {
@@ -214,6 +218,7 @@ describe("Field", () => {
   });
   it("sr-only and mb-1 looks", () => {
     expect(html(h(Field, { id: "s", look: "sr-only", label: "Search" }, null))).toBe('<label for="s" class="sr-only">Search</label>');
+    expect(html(h(Field, { id: "w", look: "inherit", label: "Saved weeks" }, null))).toBe('<label for="w">Saved weeks</label>');
     expect(html(h(Field, { id: "s", look: "block-mb", label: "L" }, null))).toBe('<label for="s" class="mb-1 block text-xs font-medium text-muted">L</label>');
   });
 });

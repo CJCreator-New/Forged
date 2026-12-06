@@ -1,3 +1,5 @@
+import { todayLocal } from "../../lib/client/api";
+
 export const CHANNELS = ["linkedin", "instagram", "facebook"] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -117,7 +119,7 @@ export interface BuildPerfPayloadInput {
 export function buildPerfPostPayload(input: BuildPerfPayloadInput): Record<string, unknown> {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date)
     ? input.date
-    : new Date().toISOString().slice(0, 10);
+    : todayLocal();
   const platform: Channel = CHANNELS.includes(input.platform) ? input.platform : "linkedin";
   const post_id = input.postId && input.postId.trim() !== "" ? input.postId.trim() : `${date}-${platform}`;
 

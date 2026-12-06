@@ -52,6 +52,8 @@ export const INPUT = {
   hero: `min-h-[42px] flex-1 rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted ${outline}`,
   "select-xs": `min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground ${ring} disabled:opacity-50`,
   "select-sm": `min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm text-foreground ${ring}`,
+  "select-field": `min-h-[38px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground ${fieldFocus}`,
+  "select-field-xs": `min-h-[34px] rounded-md border border-border-strong bg-background px-2 py-1 text-xs text-foreground ${fieldFocus}`,
   "area-lg": `w-full rounded-lg border border-border-strong bg-background p-3 text-base text-foreground placeholder:text-muted ${ring}`,
   area: `w-full rounded-lg border border-border-strong bg-background p-3 text-sm text-foreground placeholder:text-muted ${ring} disabled:opacity-50`,
   "area-mono": `w-full rounded-lg border border-border-strong bg-background p-3.5 font-mono text-sm text-foreground ${ring}`,
@@ -67,6 +69,7 @@ export const LABEL = {
   "inline-xs": "text-xs font-medium text-muted",
   switch: "cursor-pointer py-1 text-xs font-medium text-foreground",
   "sr-only": "sr-only",
+  inherit: "",
 } as const;
 export type LabelLook = keyof typeof LABEL;
 
@@ -115,7 +118,7 @@ export const BANNER_INK = {
   accent: "text-foreground",
 } as const;
 export type BannerTone = keyof typeof BANNER_TONE;
-export type BannerPad = "p-2" | "p-2.5" | "p-3" | "px-3 py-2" | "px-4 py-3";
+export type BannerPad = "p-2" | "p-2.5" | "p-3" | "px-3 py-2" | "px-3 py-2.5" | "px-4 py-3";
 
 export const RADIUS = { lg: "rounded-lg", md: "rounded-md" } as const;
 export const TEXT_SIZE = { sm: "text-sm", xs: "text-xs" } as const;

@@ -13,7 +13,7 @@ export type FieldProps = {
 export function Field({ id, label, look, labelClassName, wrap, children }: FieldProps) {
   const body = (
     <>
-      <label htmlFor={id} className={cx(labelClassName, LABEL[look])}>
+      <label htmlFor={id} className={cx(labelClassName, LABEL[look]) || undefined}>
         {label}
       </label>
       {children}

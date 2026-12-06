@@ -92,6 +92,28 @@ test.describe("daily: topic and workspace switches", () => {
     await expect(m.getByText("Trend mode off — angles come from your topic only")).toHaveCount(0);
   });
 
+  test("the length control stays disabled until the saved length loads", async ({ page }) => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const calls = await mockApi(
+      page,
+      baseTable({
+        "GET /api/features": async (route: Route) => {
+          await held;
+          await route.fulfill({ json: featureRows({ length: "long" }) });
+        },
+      }),
+    );
+    await page.goto("/daily");
+    const length = main(page).getByLabel("Length", { exact: true });
+    await expect(length).toBeVisible();
+    await expect(length).toBeDisabled();
+    release();
+    await expect(length).toBeEnabled();
+    await expect(length).toHaveValue("long");
+    expect(calls.some((c) => c.key === "PATCH /api/features")).toBe(false);
+  });
+
   test("trend, humanise and length controls PATCH /api/features", async ({ page }) => {
     const calls = await open(page, { "PATCH /api/features": { ok: true, message: "Saved." } });
     const m = main(page);
@@ -313,6 +335,24 @@ test.describe("daily: result card actions", () => {
     await li.getByRole("button", { name: "Copy" }).click();
     await expect(li.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(DRAFT_RESULTS[0].body);
+  });
+
+  test("copying again restarts the Copied timer instead of reverting early", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.clock.install();
+    await open(page, drafted());
+    await toDrafts(page);
+    const li = card(page, "LinkedIn");
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
+    await li.getByRole("button", { name: "Copy" }).click();
+    await expect(li.getByRole("button", { name: "Copied" })).toBeVisible();
+    await page.clock.runFor(1500);
+    await li.getByRole("button", { name: "Copied" }).click();
+    await page.evaluate(() => navigator.clipboard.readText());
+    await page.clock.runFor(1000);
+    await expect(li.getByRole("button", { name: "Copied" })).toBeVisible();
+    await page.clock.runFor(1100);
+    await expect(li.getByRole("button", { name: "Copy" })).toBeVisible();
   });
 
   test("re-lint sends the body and shows new hard issues", async ({ page }) => {

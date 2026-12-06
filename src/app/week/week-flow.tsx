@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextArea, TextInput } from "@/components/ui";
 import { apiJson, apiRaw, downloadBlob, errorText, NETWORK_ERROR, type Json } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
@@ -55,19 +55,21 @@ function BriefLabel({ label, wide, children }: { label: string; wide?: boolean; 
 const weekUrl = (w: string) => `/api/week?week=${encodeURIComponent(w)}`;
 const weekList = (data: Json) => (Array.isArray(data.weeks) ? data.weeks.filter((w): w is string => typeof w === "string") : null);
 
-export default function WeekFlow() {
-  const [week, setWeek] = useState<string>("");
-  const [weekInput, setWeekInput] = useState<string>("");
-  const [activeTab, setActiveTab] = useState<WeekTab>("brief");
+const noSubscribe = () => () => {};
+const currentWeek = () => getCurrentIsoWeek();
+const noWeek = () => "";
 
-  useEffect(() => {
-    const id = requestAnimationFrame(() => {
-      const current = getCurrentIsoWeek();
-      setWeek(current);
-      setWeekInput(current);
-    });
-    return () => cancelAnimationFrame(id);
-  }, []);
+export default function WeekFlow() {
+  const initialWeek = useSyncExternalStore(noSubscribe, currentWeek, noWeek);
+  if (!initialWeek) return <StatusText className="mt-6">Loading week planner...</StatusText>;
+  return <WeekPlanner initialWeek={initialWeek} />;
+}
+
+function WeekPlanner({ initialWeek }: { initialWeek: string }) {
+  const [week, setWeek] = useState(initialWeek);
+  const [weekInput, setWeekInput] = useState(initialWeek);
+  const [activeTab, setActiveTab] = useState<WeekTab>("brief");
+  const [loadedWeek, setLoadedWeek] = useState("");
   const [savedWeeks, setSavedWeeks] = useState<string[]>([]);
   const [weekState, setWeekState] = useState<WeekState | null>(null);
   const [brief, setBrief] = useState<BriefForm>(() => briefFromData(undefined));
@@ -105,6 +107,7 @@ export default function WeekFlow() {
         isValidIsoWeek(week) ? apiJson(weekUrl(week)) : Promise.resolve(null),
       ]);
       if (cancelled()) return;
+      setLoadedWeek(week);
       if (weeksRes.status === 0 || stateRes?.status === 0) return setError(NETWORK_ERROR);
       const weeks = weeksRes.ok ? weekList(weeksRes.data) : null;
       if (weeks) setSavedWeeks(weeks);
@@ -222,16 +225,13 @@ export default function WeekFlow() {
     document.getElementById(`tab-${nextTab.id}`)?.focus();
   }
 
-  if (!week) {
-    return <StatusText className="mt-6">Loading week planner...</StatusText>;
-  }
-
   const locked = busy !== "";
-  const noGoal = locked || goal.trim() === "";
-  const noPillar = locked || pillarText.trim() === "";
+  const loadingWeek = loadedWeek !== week;
+  const noGoal = locked || loadingWeek || goal.trim() === "";
+  const noPillar = locked || loadingWeek || pillarText.trim() === "";
   const textField = (key: TextKey, label: string, placeholder: string, wide?: boolean) => (
     <BriefLabel label={label} wide={wide}>
-      <TextInput look="field" type="text" value={brief[key]} onChange={(e) => patchBrief({ [key]: e.target.value })} placeholder={placeholder} />
+      <TextInput look="field" type="text" value={brief[key]} disabled={loadingWeek} onChange={(e) => patchBrief({ [key]: e.target.value })} placeholder={placeholder} />
     </BriefLabel>
   );
   const postsButton = (
@@ -261,14 +261,14 @@ export default function WeekFlow() {
             </Button>
 
             {savedWeeks.length > 0 && (
-              <label className={SMALL_LABEL}>
-                <span>Saved weeks</span>
-                <select
+              <Field id="saved-weeks" label="Saved weeks" look="inherit" wrap={SMALL_LABEL}>
+                <Select
+                  look="select-field"
+                  id="saved-weeks"
                   value={savedWeeks.includes(week) ? week : ""}
                   onChange={(e) => {
                     if (e.target.value) selectWeek(e.target.value);
                   }}
-                  className="min-h-[38px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/40"
                 >
                   <option value="">Select saved...</option>
                   {savedWeeks.map((w) => (
@@ -276,8 +276,8 @@ export default function WeekFlow() {
                       {w}
                     </option>
                   ))}
-                </select>
-              </label>
+                </Select>
+              </Field>
             )}
           </form>
 
@@ -289,7 +289,7 @@ export default function WeekFlow() {
             <Button type="button" variant="secondary-38" disabled={noPillar} onClick={() => void handleSavePillar()}>
               {busy === "save-pillar" ? "Saving..." : "Save"}
             </Button>
-            <Button type="button" variant="success-38" disabled={locked || totalPosts === 0} onClick={() => void handleExportZip()}>
+            <Button type="button" variant="success-38" disabled={locked || loadingWeek || totalPosts === 0} onClick={() => void handleExportZip()}>
               {busy === "zip" ? "Exporting ZIP..." : "Export ZIP"}
             </Button>
           </div>
@@ -342,7 +342,7 @@ export default function WeekFlow() {
 
             <div className="grid grid-cols-2 gap-3">
               <BriefLabel label="Format">
-                <Select look="field" value={format} onChange={(e) => patchBrief({ format: e.target.value === "carousel" ? "carousel" : "text" })}>
+                <Select look="field" value={format} disabled={loadingWeek} onChange={(e) => patchBrief({ format: e.target.value === "carousel" ? "carousel" : "text" })}>
                   <option value="text">Text</option>
                   <option value="carousel">Carousel</option>
                 </Select>
@@ -368,6 +368,7 @@ export default function WeekFlow() {
                 look="field"
                 rows={3}
                 value={brief.keyPoints}
+                disabled={loadingWeek}
                 onChange={(e) => patchBrief({ keyPoints: e.target.value })}
                 placeholder="- Most automation breaks at human handoffs&#10;- Measure exception rate before speed"
               />
@@ -383,6 +384,7 @@ export default function WeekFlow() {
             className="mt-4"
             spanText
             checked={reviewRequired}
+            disabled={loadingWeek}
             onChange={(e) => patchBrief({ reviewRequired: e.target.checked })}
           >
             Require manual review before export (healthcare / HR topics)
@@ -426,6 +428,7 @@ export default function WeekFlow() {
                 id="pillar-draft-text"
                 rows={12}
                 value={pillarText}
+                disabled={loadingWeek}
                 onChange={(e) => setPillarText(e.target.value)}
                 placeholder="Your long-form pillar draft appears here..."
               />
