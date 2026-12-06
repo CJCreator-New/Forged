@@ -628,6 +628,15 @@ export async function generateVariants(input: {
     throw new ValidationError("count must be 2 or 3.");
   }
 
+  if (date && platform) {
+    for (let i = 1; i <= 3; i++) {
+      const rel = variantPath(date, platform, i);
+      if (await fileExists(rel)) {
+        throw new ConflictError(`Target already exists, stopping without writing: content/${rel}`);
+      }
+    }
+  }
+
   let existing: PostDoc | null = null;
   if (date && platform) {
     try {
@@ -782,6 +791,8 @@ export async function regenerateLength(input: {
       data: { id: `${date}-${platform}-raw`, platform, humanised: false },
       body: `\n${rawGenerated}\n`,
     });
+  } else {
+    await fs.rm(resolveContentPath(rawPath(date, platform)), { force: true });
   }
 
   if (existing) {

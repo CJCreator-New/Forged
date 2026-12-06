@@ -17,6 +17,7 @@ const WRITERS = new Set([
 ]);
 const DELETERS = new Set([
   "src/app/api/logo/route.ts",
+  "src/lib/pipeline/daily-actions.ts",
   "src/lib/store/atomic.ts",
   "src/lib/store/weeks.ts",
 ]);

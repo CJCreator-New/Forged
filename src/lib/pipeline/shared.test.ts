@@ -27,9 +27,16 @@ describe("pipeline/shared", () => {
       expect(stripFences("```\nbare\n```")).toBe("bare");
     });
 
-    it("leaves plain text and unmatched fences intact while trimming outer whitespace", () => {
+    it("leaves plain text intact while trimming outer whitespace", () => {
       expect(stripFences("  plain text  ")).toBe("plain text");
-      expect(stripFences("```json\nunclosed")).toBe("```json\nunclosed");
+      expect(stripFences("text with ``` inside")).toBe("text with ``` inside");
+    });
+
+    it("strips an opening fence with no closing fence from truncated output", () => {
+      expect(stripFences("```json\nunclosed")).toBe("unclosed");
+      expect(stripFences("```json\n{\"a\":1}")).toBe('{"a":1}');
+      expect(stripFences("  ```\r\nline one\nline two  ")).toBe("line one\nline two");
+      expect(stripFences("```markdown\n")).toBe("");
     });
   });
 

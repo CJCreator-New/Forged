@@ -49,6 +49,21 @@ const ANTHROPIC_MAX_TOKENS = 4096;
 
 class RetryableError extends Error {}
 
+class SkipModelError extends Error {
+  constructor(
+    reason: string,
+    readonly missingKey?: string,
+  ) {
+    super(reason);
+  }
+}
+
+function requireKey(envKey: string): string {
+  const key = process.env[envKey];
+  if (!key) throw new SkipModelError(`${envKey} not set`, envKey);
+  return key;
+}
+
 export function gatewayStatus(): { openrouter: boolean; anthropic: boolean; openai: boolean } {
   return {
     openrouter: Boolean(process.env.OPENROUTER_API_KEY),
@@ -87,6 +102,7 @@ async function postJsonWithTimeout(
       throw new RetryableError("network error or timeout");
     }
 
+    if (res.status === 404) throw new SkipModelError("HTTP 404");
     if (res.status === 429 || res.status >= 500) {
       throw new RetryableError(`HTTP ${res.status}`);
     }
@@ -110,8 +126,7 @@ async function callChatCompletions(
   prompt: Prompt,
   timeoutMs: number,
 ): Promise<{ text: string; usage: Usage }> {
-  const key = process.env[envKey];
-  if (!key) throw new Error(`${envKey} is not set`);
+  const key = requireKey(envKey);
 
   const messages: { role: string; content: string }[] = [];
   if (prompt.system) messages.push({ role: "system", content: prompt.system });
@@ -148,8 +163,7 @@ async function callAnthropic(
   prompt: Prompt,
   timeoutMs: number,
 ): Promise<{ text: string; usage: Usage }> {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
+  const key = requireKey("ANTHROPIC_API_KEY");
 
   const data = (await postJsonWithTimeout(
     ANTHROPIC_URL,
@@ -193,6 +207,7 @@ export async function callModel(
   const cfg = loadTask(task);
   const list = [cfg.primary, ...cfg.fallback];
   const attempts: string[] = [];
+  const missingKeys = new Set<string>();
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
   const effective: Prompt = opts.json
@@ -228,6 +243,18 @@ export async function callModel(
       });
       return { text: out.text, model: modelId, usage: out.usage, attempts };
     } catch (err) {
+      if (err instanceof SkipModelError) {
+        attempts[attempts.length - 1] = `${modelId} (skipped: ${err.message})`;
+        if (err.missingKey) missingKeys.add(err.missingKey);
+        logStructured("gateway.attempt", {
+          task,
+          model: modelId,
+          durationMs: Date.now() - attemptStart,
+          status: "skipped",
+          reason: err.message,
+        });
+        continue;
+      }
       if (err instanceof RetryableError) {
         logStructured("gateway.attempt", {
           task,
@@ -241,7 +268,8 @@ export async function callModel(
       throw err;
     }
   }
-  throw new UpstreamError(`All models failed for task "${task}". Tried: ${attempts.join(", ")}`);
+  const missing = missingKeys.size > 0 ? ` Missing keys: ${[...missingKeys].join(", ")}.` : "";
+  throw new UpstreamError(`All models failed for task "${task}".${missing} Tried: ${attempts.join(", ")}`);
 }
 
 export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<T>): Promise<JsonResult<T>> {

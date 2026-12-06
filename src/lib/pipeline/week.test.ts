@@ -20,7 +20,7 @@ vi.mock("../features/flags", () => ({
 import { carouselRender, humanise } from "../features/flags";
 import { callJson, callModel } from "../gateway";
 import { resolveContentPath } from "../store/paths";
-import { getWeekDates, readBrief, readPillar, readWeekDeck, readWeekPost } from "../store/weeks";
+import { getWeekDates, readBrief, readPillar, readWeekDeck, readWeekPost, updateWeekPost } from "../store/weeks";
 import { generateWeekPillar, generateWeekPosts, regenerateWeekPost } from "./week";
 
 const WEEK = "2098-W37";
@@ -330,6 +330,54 @@ describe("week pipeline", () => {
     const secondCarousel = out.results.find((r) => r.date === DATES[0] && r.platform === "instagram")!;
     expect(secondCarousel.path).toBe(`weeks/${WEEK}/days/${DATES[0]}/instagram.md`);
     expect(secondCarousel.notes).toContain("deck_failed");
+  });
+
+  it("skips reviewed and exported posts on week regeneration without a model call or a write", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    await generateWeekPosts(WEEK, { concurrency: 4 });
+    await updateWeekPost(WEEK, DATES[0], "linkedin", { status: "reviewed" });
+    await updateWeekPost(WEEK, DATES[1], "facebook", { status: "exported" });
+    const reviewedPath = resolveContentPath(`weeks/${WEEK}/days/${DATES[0]}/linkedin.md`);
+    const exportedPath = resolveContentPath(`weeks/${WEEK}/days/${DATES[1]}/facebook.md`);
+    const reviewedBefore = await fs.readFile(reviewedPath, "utf8");
+    const exportedBefore = await fs.readFile(exportedPath, "utf8");
+    vi.mocked(callModel).mockClear();
+
+    const out = await generateWeekPosts(WEEK, { concurrency: 4 });
+
+    expect(out.total).toBe(21);
+    expect(out.succeeded).toBe(19);
+    expect(out.failed).toBe(0);
+    expect(out.skipped).toBe(2);
+    const adaptCalls = vi.mocked(callModel).mock.calls.filter(([task]) => task === "adapt");
+    expect(adaptCalls).toHaveLength(19);
+    expect(adaptCalls.some(([, p]) => p.user.includes(DATES[0]) && p.user.includes("PLATFORM: linkedin"))).toBe(false);
+    const reviewed = out.results.find((r) => r.date === DATES[0] && r.platform === "linkedin")!;
+    expect(reviewed).toMatchObject({ skipped: true, path: `weeks/${WEEK}/days/${DATES[0]}/linkedin.md` });
+    expect(reviewed.notes).toContain("skipped_reviewed");
+    const exported = out.results.find((r) => r.date === DATES[1] && r.platform === "facebook")!;
+    expect(exported).toMatchObject({ skipped: true });
+    expect(exported.notes).toContain("skipped_exported");
+    expect(await fs.readFile(reviewedPath, "utf8")).toBe(reviewedBefore);
+    expect(await fs.readFile(exportedPath, "utf8")).toBe(exportedBefore);
+  });
+
+  it("skips a reviewed post on single regenerate without a model call or a write", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    await regenerateWeekPost(WEEK, DATES[2], "instagram");
+    await updateWeekPost(WEEK, DATES[2], "instagram", { status: "reviewed" });
+    const file = resolveContentPath(`weeks/${WEEK}/days/${DATES[2]}/instagram.md`);
+    const before = await fs.readFile(file, "utf8");
+    vi.mocked(callModel).mockClear();
+    vi.mocked(callJson).mockClear();
+
+    const res = await regenerateWeekPost(WEEK, DATES[2], "instagram", { feedback: "Rewrite it" });
+
+    expect(res).toMatchObject({ skipped: true, path: `weeks/${WEEK}/days/${DATES[2]}/instagram.md` });
+    expect(res.notes).toContain("skipped_reviewed");
+    expect(callModel).not.toHaveBeenCalled();
+    expect(callJson).not.toHaveBeenCalled();
+    expect(await fs.readFile(file, "utf8")).toBe(before);
   });
 
   it("rejects regenerateWeekPost when date is outside the week", async () => {

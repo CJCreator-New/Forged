@@ -194,6 +194,69 @@ describe("callModel failure handling", () => {
   });
 });
 
+describe("callModel model fallback", () => {
+  it("skips a model whose key is missing and records the reason", async () => {
+    delete process.env.ANTHROPIC_API_KEY;
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "anthropic:claude-x",
+      fallback: ["openrouter:or/model"],
+    });
+    fetchMock.mockResolvedValueOnce(ok("from openrouter"));
+    const res = await callModel("ideas", { user: "hi" });
+    expect(res.text).toBe("from openrouter");
+    expect(res.model).toBe("or/model");
+    expect(res.attempts).toEqual(["claude-x (skipped: ANTHROPIC_API_KEY not set)", "or/model"]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips a model the provider answers 404 for and records the reason", async () => {
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:gone/model",
+      fallback: ["openrouter:or/model"],
+    });
+    fetchMock.mockResolvedValueOnce(status(404)).mockResolvedValueOnce(ok("fine"));
+    const res = await callModel("ideas", { user: "hi" });
+    expect(res.text).toBe("fine");
+    expect(res.attempts).toEqual(["gone/model (skipped: HTTP 404)", "or/model"]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([401, 403])("stops with UpstreamError on %i when the key is set", async (code) => {
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["openrouter:other/model"],
+    });
+    fetchMock.mockResolvedValueOnce(status(code)).mockResolvedValueOnce(ok("never"));
+    await expect(callModel("ideas", { user: "hi" })).rejects.toBeInstanceOf(UpstreamError);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("names every missing key, never a value, when all models are skipped", async () => {
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.ANTHROPIC_API_KEY;
+    process.env.OPENAI_API_KEY = "sk-openai-present-777";
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["anthropic:claude-x", "openai:gone-model"],
+    });
+    fetchMock.mockResolvedValueOnce(status(404));
+    let err: unknown;
+    try {
+      await callModel("ideas", { user: "hi" });
+    } catch (e) {
+      err = e;
+    }
+    delete process.env.OPENAI_API_KEY;
+    expect(err).toBeInstanceOf(UpstreamError);
+    const message = (err as Error).message;
+    expect(message).toContain("OPENROUTER_API_KEY");
+    expect(message).toContain("ANTHROPIC_API_KEY");
+    expect(message).not.toContain("OPENAI_API_KEY");
+    expect(message).not.toContain("sk-openai-present-777");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("callJson", () => {
   const schema = z.object({ n: z.number() });
 

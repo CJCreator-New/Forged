@@ -12,6 +12,7 @@ Markdown files under `content/` are the owner's data and the app's only database
 2. **Write boundary.** The app writes only inside `content/`, `templates/` and `config/`, and never deletes user data silently. Every writing or deleting module is an explicit, reviewed allowlist entry in `src/guardrails/write-boundary.test.ts`, and routes its paths through `src/lib/store`. The current reasons:
    - `src/app/api/features/route.ts` writes `config/features.json` via `writeFileAtomic`.
    - `src/app/api/logo/route.ts` writes under `content/assets/` via `resolveContentPath`. It deletes `logo.png` when the user replaces it with `logo.svg`, and vice versa, so only one logo exists and the renderer never picks a stale one.
+   - `src/lib/pipeline/daily-actions.ts` deletes the stale daily `raw/` copy when `regenerateLength` runs with humanise off.
    - `src/lib/pipeline/voice.ts` writes the voice profile.
    - `src/lib/render/render.ts` writes renders under `content/`.
    - `src/lib/store/atomic.ts` deletes only its own temp files.

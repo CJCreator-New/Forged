@@ -28,6 +28,7 @@ import {
   savePillar,
   saveWeekDeck,
   saveWeekPost,
+  weekPostPath,
   type WeekBriefInput,
 } from "../store/weeks";
 import { draftPost } from "./draft";
@@ -182,6 +183,53 @@ export interface WeekPostResult {
   model: string;
   attempts: string[];
   notes: string[];
+  skipped?: boolean;
+}
+
+const PROTECTED_STATUSES = new Set(["reviewed", "exported"]);
+
+function protectedStatus(data: Record<string, unknown>): string | null {
+  return typeof data.status === "string" && PROTECTED_STATUSES.has(data.status) ? data.status : null;
+}
+
+function skippedResult(
+  week: string,
+  date: string,
+  platform: Platform,
+  status: string,
+  data: Record<string, unknown>,
+): WeekPostResult {
+  const lint = data.lint as { hard?: unknown[] } | undefined;
+  return {
+    week,
+    date,
+    platform,
+    path: weekPostPath(week, date, platform),
+    passed: !lint?.hard?.length,
+    hard: [],
+    soft: [],
+    humanised: data.humanised === true,
+    model: typeof data.model === "string" ? data.model : "",
+    attempts: [],
+    notes: [`skipped_${status}`],
+    skipped: true,
+  };
+}
+
+async function existingPostData(week: string, date: string, platform: Platform): Promise<Record<string, unknown>> {
+  try {
+    return (await readWeekPost(week, date, platform)).data;
+  } catch (err) {
+    if (!isEnoent(err)) throw err;
+    return {};
+  }
+}
+
+async function draftUnlessProtected(ctx: DraftPostContext): Promise<WeekPostResult> {
+  const data = await existingPostData(ctx.week, ctx.date, ctx.platform);
+  const status = protectedStatus(data);
+  if (status) return skippedResult(ctx.week, ctx.date, ctx.platform, status, data);
+  return draftSingleWeekPost(ctx);
 }
 
 function buildWeekAdaptUser(ctx: DraftPostContext, retryNote?: string): string {
@@ -299,6 +347,7 @@ export interface GenerateWeekPostsResult {
   total: number;
   succeeded: number;
   failed: number;
+  skipped: number;
   results: WeekPostResult[];
 }
 
@@ -358,14 +407,16 @@ export async function generateWeekPosts(
   });
 
   const settled = await mapWithConcurrency(tasks, opts.concurrency ?? 4, (ctx) =>
-    draftSingleWeekPost(ctx),
+    draftUnlessProtected(ctx),
   );
 
   let succeeded = 0;
   let failed = 0;
+  let skipped = 0;
   const results: WeekPostResult[] = settled.map((s, i) => {
     if (s.status === "fulfilled") {
-      succeeded++;
+      if (s.value.skipped) skipped++;
+      else succeeded++;
       return s.value;
     }
     failed++;
@@ -391,6 +442,7 @@ export async function generateWeekPosts(
     total: tasks.length,
     succeeded,
     failed,
+    skipped,
     results,
   };
 }
@@ -413,14 +465,11 @@ export async function regenerateWeekPost(
   const d = assertDateInWeek(w, date);
   const p = assertPlatform(channel);
 
-  const pillarDoc = await readPillar(w);
+  const existingData = await existingPostData(w, d, p);
+  const status = protectedStatus(existingData);
+  if (status) return skippedResult(w, d, p, status, existingData);
 
-  let existingData: Record<string, unknown> = {};
-  try {
-    existingData = (await readWeekPost(w, d, p)).data;
-  } catch (err) {
-    if (!isEnoent(err)) throw err;
-  }
+  const pillarDoc = await readPillar(w);
 
   let briefData: Record<string, unknown> = {};
   try {
