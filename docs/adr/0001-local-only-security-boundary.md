@@ -8,7 +8,7 @@ Postline is a single-user studio bound to 127.0.0.1. It still handles third-part
 
 ## Decision
 
-1. **Local requests only.** API routes reject non-local requests as a second lock behind the 127.0.0.1 bind (`src/lib/local-guard.ts`). `x-forwarded-for` is accepted only when it holds a loopback address, because Next.js always sets it to the socket address.
+1. **Local requests only.** API routes reject non-local requests as a second lock behind the 127.0.0.1 bind (`src/lib/local-guard.ts`). `x-forwarded-for` is accepted only when it holds a loopback address, because Next.js always sets it to the socket address. Browser requests from other sites are refused too: `Sec-Fetch-Site` of `cross-site` or `same-site`, or an `Origin` that does not match `Host`, gives 403. Without this, any web page could send a no-preflight `text/plain` POST to 127.0.0.1 and start model runs.
 2. **Keys never leave the server.**
    - No `'use client'` module may value-import the gateway, search client, file store, or anything that reads a non-public env var. Type-only imports are exempt because they are erased.
    - The settings API reports only whether each key is set (true/false), never the value (`src/app/api/settings/route.ts`).
