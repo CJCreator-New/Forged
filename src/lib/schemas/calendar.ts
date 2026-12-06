@@ -40,6 +40,10 @@ export function assertWeek(value: unknown): string {
       throw new Error(`Year ${year} does not have a week 53.`);
     }
   }
+  const sunday = new Date(monday.getTime() + 6 * DAY_MS);
+  if (monday.getUTCFullYear() < 0 || sunday.getUTCFullYear() > 9999) {
+    throw new Error(`Week ${value} is out of range.`);
+  }
   return value;
 }
 

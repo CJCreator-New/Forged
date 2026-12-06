@@ -13,3 +13,10 @@ export type EditRating = (typeof EDIT_RATINGS)[number];
 
 export const POST_FORMATS = ["text", "carousel"] as const;
 export type PostFormat = (typeof POST_FORMATS)[number];
+
+export function assertPlatform(value: unknown): Platform {
+  if (typeof value !== "string" || !(PLATFORMS as readonly string[]).includes(value)) {
+    throw new Error(`Platform must be one of: ${PLATFORMS.join(", ")}.`);
+  }
+  return value as Platform;
+}

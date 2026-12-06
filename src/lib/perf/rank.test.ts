@@ -135,6 +135,14 @@ describe("rankAngles", () => {
     expect(unrated.ranked[0].avgEditRating).toBe(0);
   });
 
+  it("picks the same casing on a tie whatever the row order", () => {
+    const rows = [makeEntry(1, { topic: "a" }), makeEntry(2, { topic: "A" })];
+    const opts = { min_posts: 1, min_group: 2 };
+    const topics = [rows, [...rows].reverse()].map((r) => rankAngles(r, opts).ranked.map((g) => g.topic));
+    expect(topics[0]).toEqual(["A"]);
+    expect(topics[1]).toEqual(["A"]);
+  });
+
   it("groups topics case-insensitively, trims them and shows the most frequent casing", () => {
     const topics = ["AI", "ai ", " Ai", "ai", "ai", "AI", "Ai", "ai"];
     const entries = Array.from({ length: 20 }, (_, i) => makeEntry(i, { topic: topics[i % topics.length] }));

@@ -1,18 +1,11 @@
 import { assertDate } from "../schemas/calendar";
-import { PLATFORMS, type Platform } from "../schemas/enums";
+import { assertPlatform } from "../schemas/enums";
 
 export { assertDate } from "../schemas/calendar";
-export { PLATFORMS, type Platform } from "../schemas/enums";
+export { PLATFORMS, assertPlatform, type Platform } from "../schemas/enums";
 
 const SLUG_RE = /^[a-z0-9-]+$/;
 const MAX_SLUG = 60;
-
-export function assertPlatform(value: unknown): Platform {
-  if (typeof value !== "string" || !(PLATFORMS as readonly string[]).includes(value)) {
-    throw new Error(`Platform must be one of: ${PLATFORMS.join(", ")}.`);
-  }
-  return value as Platform;
-}
 
 export function assertSlug(value: unknown): string {
   if (typeof value !== "string" || value.length === 0 || value.length > MAX_SLUG || !SLUG_RE.test(value)) {

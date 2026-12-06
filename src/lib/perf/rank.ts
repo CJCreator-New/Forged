@@ -50,7 +50,7 @@ function mostFrequent(counts: ReadonlyMap<string, number>): string {
   let best = "";
   let bestCount = 0;
   for (const [value, count] of counts) {
-    if (count > bestCount) {
+    if (count > bestCount || (count === bestCount && value < best)) {
       best = value;
       bestCount = count;
     }
@@ -102,7 +102,7 @@ export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): R
     if (group.items.length < minGroup) continue;
     const topic = mostFrequent(group.casings);
     const count = group.items.length;
-    const totalReach = group.items.reduce((sum, item) => sum + item.reach, 0);
+    const totalReach = group.items.map((item) => item.reach).sort((x, y) => x - y).reduce((sum, r) => sum + r, 0);
     const editScores = group.items.map((item) => scoreEditRating(item.edit_rating)).filter((s) => s > 0);
     const avgReach = totalReach / count;
     const avgEditRating =
@@ -123,7 +123,10 @@ export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): R
     if (b.avgEditRating !== a.avgEditRating) return b.avgEditRating - a.avgEditRating;
     const topicCmp = a.topic.localeCompare(b.topic);
     if (topicCmp !== 0) return topicCmp;
-    return a.format.localeCompare(b.format);
+    const formatCmp = a.format.localeCompare(b.format);
+    if (formatCmp !== 0) return formatCmp;
+    const raw = (x: string, y: string) => (x < y ? -1 : x > y ? 1 : 0);
+    return raw(a.topic, b.topic) || raw(a.format, b.format);
   });
 
   return {

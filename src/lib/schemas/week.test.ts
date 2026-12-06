@@ -3,6 +3,11 @@ import { assertDateInWeek, assertWeek, getWeekDates, isoWeekMonday } from "./cal
 import { BriefFrontmatterSchema, PillarFrontmatterSchema, WeekStateSchema } from "./week";
 
 describe("week calendar", () => {
+  it("rejects weeks whose days fall outside four-digit years", () => {
+    expect(() => assertWeek("9999-W52")).toThrow(/out of range/);
+    expect(getWeekDates("9999-W51").every((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))).toBe(true);
+  });
+
   it("finds the ISO Monday and the seven dates", () => {
     expect(isoWeekMonday(2026, 1).toISOString().slice(0, 10)).toBe("2025-12-29");
     expect(getWeekDates("2026-W48")).toEqual([

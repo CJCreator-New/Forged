@@ -41,7 +41,6 @@ const MAP: [string, Layer][] = [
 
 const ALLOWLIST = new Set<string>([
   "src/lib/render/html.ts -> src/lib/icons/index.ts",
-  "src/lib/schemas/requests.ts -> src/lib/store/daily.ts",
 ]);
 
 const layerOf = (name: string): Layer | undefined => MAP.find(([prefix]) => name.startsWith(prefix))?.[1];
