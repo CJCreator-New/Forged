@@ -40,6 +40,44 @@ describe("/api/logo", () => {
     expect(res.status).toBe(413);
     expect(formData).not.toHaveBeenCalled();
   });
+  it("POST rejects an oversized body sent without Content-Length", async () => {
+    const form = new FormData();
+    form.append("file", new File([svg], "a.svg"));
+    form.append("padding", "x".repeat(3 * 1024 * 1024));
+    const encoded = new Response(form);
+    const bytes = new Uint8Array(await encoded.arrayBuffer());
+    const stream = new ReadableStream({
+      start(c) {
+        for (let i = 0; i < bytes.length; i += 64 * 1024) c.enqueue(bytes.subarray(i, i + 64 * 1024));
+        c.close();
+      },
+    });
+    const req = new Request("http://127.0.0.1:3000/api/logo", {
+      method: "POST",
+      headers: { host: "127.0.0.1:3000", "content-type": encoded.headers.get("content-type") ?? "" },
+      body: stream,
+      duplex: "half",
+    } as RequestInit);
+    expect(req.headers.get("content-length")).toBeNull();
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(fs.existsSync(path.join(tmp, "assets", "logo.svg"))).toBe(false);
+  });
+  it("POST still saves a logo streamed without Content-Length", async () => {
+    const encoded = new Response((() => {
+      const f = new FormData();
+      f.append("file", new File([svg], "a.svg"));
+      return f;
+    })());
+    const req = new Request("http://127.0.0.1:3000/api/logo", {
+      method: "POST",
+      headers: { host: "127.0.0.1:3000", "content-type": encoded.headers.get("content-type") ?? "" },
+      body: encoded.body,
+      duplex: "half",
+    } as RequestInit);
+    expect((await POST(req)).status).toBe(200);
+    expect(fs.existsSync(path.join(tmp, "assets", "logo.svg"))).toBe(true);
+  });
   it("POST rejects a file over 2 MB", async () => {
     const res = await POST(upload("a.svg", svg + " ".repeat(2 * 1024 * 1024)));
     expect(res.status).toBe(413);

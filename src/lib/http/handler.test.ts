@@ -33,6 +33,14 @@ describe("route wrapper", () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
+  it("rejects a cross-site text/plain POST a remote page can send without preflight", async () => {
+    const fn = vi.fn();
+    const headers = { ...LOCAL, origin: "https://evil.com", "sec-fetch-site": "cross-site", "content-type": "text/plain" };
+    const res = await route({ body: z.object({}) }, fn)(post("{}", headers));
+    expect(res.status).toBe(403);
+    expect(fn).not.toHaveBeenCalled();
+  });
+
   it("returns a plain value as JSON with 200", async () => {
     const res = await route({}, () => ({ ok: true }))(get());
     expect(res.status).toBe(200);

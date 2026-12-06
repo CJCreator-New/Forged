@@ -169,4 +169,28 @@ describe("/api/week", () => {
     expect((await PATCH(patchReq({ week: "2026-W48", date: "2026-11-30", channel: "linkedin", status: "reviewed" }))).status).toBe(400);
     expect((await PATCH(patchReq({ week: "2026-W48" }))).status).toBe(400);
   });
+
+  it("rejects brief, angle, pillar and body text too long for the model", async () => {
+    const week = "2026-W48";
+    const tooLong = [
+      { week, brief: "g".repeat(1001) },
+      { week, brief: { goal: "g".repeat(1001) } },
+      { week, brief: { goal: "g", audience: "a".repeat(301) } },
+      { week, brief: { goal: "g", cta: "c".repeat(301) } },
+      { week, brief: { goal: "g", topic: "t".repeat(301) } },
+      { week, brief: { goal: "g", angle: "a".repeat(1001) } },
+      { week, brief: { goal: "g", link: "l".repeat(501) } },
+      { week, brief: { goal: "g", key_points: "k".repeat(2001) } },
+      { week, brief: { goal: "g", key_points: Array.from({ length: 3 }, () => "k".repeat(700)) } },
+      { week, brief: "g", dayAngles: { "2026-11-23": "a".repeat(1001) } },
+    ];
+    for (const body of tooLong) expect((await POST(postReq(body))).status, JSON.stringify(body).slice(0, 80)).toBe(400);
+    expect(generateWeekPillar).not.toHaveBeenCalled();
+    expect(generateWeekPosts).not.toHaveBeenCalled();
+
+    expect((await PATCH(patchReq({ week, pillar: "p".repeat(20_001) }))).status).toBe(400);
+    expect((await PATCH(patchReq({ week, date: "2026-11-23", channel: "linkedin", body: "b".repeat(10_001) }))).status).toBe(400);
+    expect(updatePillarBody).not.toHaveBeenCalled();
+    expect(updateWeekPost).not.toHaveBeenCalled();
+  });
 });

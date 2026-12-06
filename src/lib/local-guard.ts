@@ -10,11 +10,25 @@ function fromLoopbackOnly(value: string | null): boolean {
   return LOOPBACK_ADDR.test(v);
 }
 
+const CROSS_SITE = new Set(["cross-site", "same-site"]);
+
+function sameOrigin(origin: string | null, host: string): boolean {
+  if (origin === null) return true;
+  try {
+    const url = new URL(origin);
+    return (url.protocol === "http:" || url.protocol === "https:") && url.host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export function isLocalRequest(headers: Headers): boolean {
   if (!fromLoopbackOnly(headers.get("x-forwarded-for"))) return false;
   if (!fromLoopbackOnly(headers.get("x-real-ip"))) return false;
-  const host = headers.get("host");
-  return host !== null && LOCAL_HOST.test(host.trim());
+  const host = headers.get("host")?.trim();
+  if (host === undefined || !LOCAL_HOST.test(host)) return false;
+  if (CROSS_SITE.has(headers.get("sec-fetch-site")?.trim().toLowerCase() ?? "")) return false;
+  return sameOrigin(headers.get("origin"), host);
 }
 
 export function rejectIfNotLocal(request: Request): Response | null {

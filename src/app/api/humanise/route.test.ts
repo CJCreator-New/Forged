@@ -63,4 +63,10 @@ describe("POST /api/humanise", () => {
     expect(errRes.status).toBe(500);
     expect(JSON.stringify(await errRes.json())).not.toContain("secret-stack-token");
   });
+
+  it("rejects text too long to send to the model without calling it", async () => {
+    const res = await POST(req({ text: "a".repeat(10_001) }));
+    expect(res.status).toBe(400);
+    expect(mHumanise).not.toHaveBeenCalled();
+  });
 });

@@ -40,6 +40,31 @@ export function fieldsFor<T extends object>() {
   return JsonObject as unknown as z.ZodType<T & Record<string, unknown>, z.ZodTypeDef, unknown>;
 }
 
+export const POST_TEXT_MAX = 10_000;
+export const TOPIC_MAX = 300;
+export const ANGLE_MAX = 1000;
+export const PILLAR_MAX = 20_000;
+const GOAL_MAX = 1000;
+const SHORT_MAX = 300;
+const LINK_MAX = 500;
+const KEY_POINTS_MAX = 2000;
+
+const tooLong = (field: string, max: number) =>
+  `${field} is too long. Keep it under ${max.toLocaleString("en-US")} characters.`;
+
+function checkCaps(obj: Record<string, unknown>, caps: Record<string, number>, ctx: z.RefinementCtx): void {
+  for (const [key, max] of Object.entries(caps)) {
+    const value = obj[key];
+    if (typeof value === "string" && value.length > max) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: tooLong(key, max), path: [key] });
+    }
+  }
+}
+
+export function capped<T extends object>(caps: Partial<Record<keyof T & string, number>>) {
+  return fieldsFor<T>().superRefine((obj, ctx) => checkCaps(obj, caps as Record<string, number>, ctx));
+}
+
 const DateField = asserted(assertDate, "The date is not valid.");
 const PlatformField = asserted(assertPlatform, "The channel is not valid.");
 const WeekField = asserted(assertWeek, "Invalid week.");
@@ -159,7 +184,8 @@ export const WeekRegenerateBody = z
   });
 
 const BRIEF_REQUIRED = "A campaign brief (string or object with goal) is required.";
-const BriefText = z.string().trim().min(1, BRIEF_REQUIRED);
+const BriefText = z.string().trim().min(1, BRIEF_REQUIRED).max(GOAL_MAX, tooLong("The brief", GOAL_MAX));
+const BRIEF_CAPS = { goal: GOAL_MAX, audience: SHORT_MAX, cta: SHORT_MAX, topic: TOPIC_MAX, angle: ANGLE_MAX, link: LINK_MAX };
 const BriefObject = z
   .object(
     {
@@ -172,7 +198,14 @@ const BriefObject = z
     },
     typed(BRIEF_REQUIRED),
   )
-  .passthrough();
+  .passthrough()
+  .superRefine((b, ctx) => {
+    checkCaps(b, BRIEF_CAPS, ctx);
+    const points = Array.isArray(b.key_points) ? b.key_points.join("") : (b.key_points ?? "");
+    if (points.length > KEY_POINTS_MAX) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: tooLong("key_points", KEY_POINTS_MAX), path: ["key_points"] });
+    }
+  });
 
 const Brief = z.unknown().transform((raw, ctx): WeekBriefInput | string => {
   const parsed = typeof raw === "string" ? BriefText.safeParse(raw) : BriefObject.safeParse(raw);
@@ -196,7 +229,11 @@ export const WeekPostBody = z
       reviewRequired: z.boolean(typed("reviewRequired must be a boolean.")).optional(),
       dayFormats: z.record(z.string(), Format, typed("dayFormats must be an object.")).optional(),
       dayAngles: z
-        .record(z.string(), z.string(typed("Each angle in dayAngles must be a string.")), typed("dayAngles must be an object."))
+        .record(
+          z.string(),
+          z.string(typed("Each angle in dayAngles must be a string.")).max(ANGLE_MAX, tooLong("Each angle in dayAngles", ANGLE_MAX)),
+          typed("dayAngles must be an object."),
+        )
         .optional(),
     },
     typed("Send the request as JSON."),
@@ -222,6 +259,7 @@ export const WeekPatchBody = z
       pillar: z
         .string(typed("pillar must be a non-empty string."))
         .refine((p) => p.trim() !== "", "pillar must be a non-empty string.")
+        .refine((p) => p.length <= PILLAR_MAX, tooLong("pillar", PILLAR_MAX))
         .optional(),
       date: z.unknown(),
       channel: z.unknown(),
@@ -234,7 +272,7 @@ export const WeekPatchBody = z
         .optional(),
       rendered: z.boolean(typed("rendered must be a boolean.")).optional(),
       format: Format.optional(),
-      body: z.string(typed("body must be a string.")).optional(),
+      body: z.string(typed("body must be a string.")).max(POST_TEXT_MAX, tooLong("body", POST_TEXT_MAX)).optional(),
     },
     typed("Send the request as JSON."),
   )
