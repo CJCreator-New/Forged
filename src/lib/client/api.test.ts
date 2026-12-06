@@ -6,19 +6,19 @@ const ok = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("apiJson", () => {
-  it("GETs by default and parses JSON", async () => {
+  it("GETs and parses JSON", async () => {
     const f = vi.fn(async () => ok({ a: 1 }));
     vi.stubGlobal("fetch", f);
-    expect(await apiJson("/api/x")).toEqual({ ok: true, status: 200, data: { a: 1 } });
-    expect(f).toHaveBeenCalledWith("/api/x", { method: "GET" });
+    expect(await apiJson("GET /api/voice")).toEqual({ ok: true, status: 200, data: { a: 1 } });
+    expect(f).toHaveBeenCalledWith("/api/voice", { method: "GET" });
   });
   it("POSTs JSON with the header when a body is given", async () => {
     const f = vi.fn(async () => ok({}));
     vi.stubGlobal("fetch", f);
-    await apiJson("/api/x", { body: { b: 2 }, keepalive: true });
-    expect(f).toHaveBeenCalledWith("/api/x", {
+    await apiJson("POST /api/ideas", { body: { topic: "t" }, keepalive: true });
+    expect(f).toHaveBeenCalledWith("/api/ideas", {
       method: "POST",
-      body: '{"b":2}',
+      body: '{"topic":"t"}',
       headers: { "Content-Type": "application/json" },
       keepalive: true,
     });
@@ -28,7 +28,7 @@ describe("apiJson", () => {
     vi.stubGlobal("fetch", f);
     const form = new FormData();
     form.append("file", "x");
-    await apiJson("/api/logo", { body: form });
+    await apiJson("POST /api/logo", { body: form });
     const init = f.mock.calls[0][1];
     expect(init.body).toBe(form);
     expect(init.headers).toBeUndefined();
@@ -37,19 +37,33 @@ describe("apiJson", () => {
     const f = vi.fn<(u: string, i: RequestInit) => Promise<Response>>(async () => ok({}));
     vi.stubGlobal("fetch", f);
     const c = new AbortController();
-    await apiJson("/api/x", { signal: c.signal });
+    await apiJson("GET /api/voice", { signal: c.signal });
     expect(f.mock.calls[0][1].signal).toBe(c.signal);
   });
   it("never throws: network failure gives status 0 and the configured message", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("down"))));
-    expect(await apiJson("/api/x")).toEqual({ ok: false, status: 0, data: { error: NETWORK_ERROR } });
-    expect((await apiJson("/api/x", { networkError: "Could not reach the app." })).data).toEqual({
+    expect(await apiJson("GET /api/voice")).toEqual({ ok: false, status: 0, data: { error: NETWORK_ERROR } });
+    expect((await apiJson("GET /api/voice", { networkError: "Could not reach the app." })).data).toEqual({
       error: "Could not reach the app.",
     });
   });
   it("non-JSON bodies become {} and keep the status", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("<html>", { status: 502 })));
-    expect(await apiJson("/api/x")).toEqual({ ok: false, status: 502, data: {} });
+    expect(await apiJson("GET /api/voice")).toEqual({ ok: false, status: 502, data: {} });
+  });
+  it("takes the method from the endpoint key and encodes the query", async () => {
+    const f = vi.fn<(u: string, i: RequestInit) => Promise<Response>>(async () => ok({}));
+    vi.stubGlobal("fetch", f);
+    await apiJson("GET /api/icons", { query: { q: "a b&c" } });
+    await apiJson("GET /api/pick", { query: { date: "2026-11-28", platform: "linkedin" } });
+    await apiJson("GET /api/perf");
+    await apiJson("DELETE /api/perf");
+    expect(f.mock.calls.map(([u, i]) => `${i.method} ${u}`)).toEqual([
+      "GET /api/icons?q=a%20b%26c",
+      "GET /api/pick?date=2026-11-28&platform=linkedin",
+      "GET /api/perf",
+      "DELETE /api/perf",
+    ]);
   });
 });
 
@@ -78,11 +92,6 @@ describe("errorText", () => {
     expect(errorText({ message: "M" }, "F")).toBe("F");
     expect(errorText(null, "F")).toBe("F");
     expect(errorText({ error: "  " }, "F")).toBe("F");
-  });
-  it("appends reasons when asked", () => {
-    expect(errorText({ error: "Blocked.", reasons: ["Emoji found.", 3, "Em dash."] }, "F", { reasons: true })).toBe(
-      "Blocked. Emoji found. Em dash.",
-    );
   });
 });
 

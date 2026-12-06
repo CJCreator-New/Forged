@@ -4,6 +4,7 @@ import {
   computeLineDiff,
   extractIdeaSlug,
   normalizeDraftResults,
+  type DraftResult,
 } from "./helpers";
 
 describe("daily UI helpers", () => {
@@ -28,11 +29,11 @@ describe("daily UI helpers", () => {
   });
 
   it("normalizes draft results from /api/pick or /api/draft shapes", () => {
-    const sample = [{ platform: "linkedin", path: "daily/2026-11-28/linkedin.md" }];
+    const sample = [{ platform: "linkedin", path: "daily/2026-11-28/linkedin.md" }] as unknown as DraftResult[];
     expect(normalizeDraftResults({ draftResults: sample })).toEqual(sample);
     expect(normalizeDraftResults({ draftResults: { results: sample } })).toEqual(sample);
     expect(normalizeDraftResults({ results: sample })).toEqual(sample);
-    expect(normalizeDraftResults({ ok: true })).toBeNull();
+    expect(normalizeDraftResults({})).toBeNull();
   });
 
   it("computes line-by-line diff", () => {

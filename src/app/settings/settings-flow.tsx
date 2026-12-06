@@ -3,6 +3,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, DefaultCurrent, Field, focusRingOffset, RadioCards, Select, StatusText, TextInput } from "@/components/ui";
 import type { FeaturesConfig } from "@/lib/config/schemas";
+import type { SwitchRow } from "@/lib/features/switches";
 import { apiJson, errorText, NETWORK_ERROR } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { CARDS, CORNERS, PADDINGS } from "@/lib/deck/styling";
@@ -11,7 +12,6 @@ import { FEATURE_DEFAULTS } from "@/lib/features/defaults";
 
 type FeatureState = FeaturesConfig;
 type Rec = Record<string, unknown>;
-type SwitchRow = { key: string; defaultValue: unknown; currentValue: unknown };
 type ModelRoute = { primary: string; fallback: string[] };
 type BoolKey = "trend_mode" | "humanise" | "carousel_render" | "icons" | "linter_soft_warnings";
 
@@ -180,13 +180,13 @@ export default function SettingsFlow() {
   }
 
   useMountLoad(async (isCancelled) => {
-    const [feat, sets] = await Promise.all([apiJson<unknown>("/api/features"), apiJson<unknown>("/api/settings")]);
+    const [feat, sets] = await Promise.all([apiJson("GET /api/features"), apiJson("GET /api/settings")]);
     if (isCancelled()) return;
     setLoaded(true);
     if (!feat.status || !sets.status) return setError(NETWORK_ERROR);
     let msg = "";
     if (!feat.ok || !Array.isArray(feat.data)) msg = errMessage(feat.data, "Could not load feature switches.");
-    else applyLoadedFeatures(feat.data as SwitchRow[]);
+    else applyLoadedFeatures(feat.data);
     if (!sets.ok || !isRecord(sets.data)) msg = msg || errMessage(sets.data, "Could not load settings details.");
     else setSettings(parseSettings(sets.data));
     if (msg) setError(msg);
@@ -194,11 +194,11 @@ export default function SettingsFlow() {
 
   const persistFeatures = (payload: FeatureState, successMessage: string) =>
     run("save", async () => {
-      const res = await apiJson("/api/features", { method: "PATCH", body: payload });
+      const res = await apiJson("PATCH /api/features", { body: payload });
       if (!res.ok) return setError(errMessage(res.data, "Could not save settings."));
-      const refresh = await apiJson<unknown>("/api/features");
+      const refresh = await apiJson("GET /api/features");
       if (!refresh.status) return setError(NETWORK_ERROR);
-      if (refresh.ok && Array.isArray(refresh.data)) applyLoadedFeatures(refresh.data as SwitchRow[]);
+      if (refresh.ok && Array.isArray(refresh.data)) applyLoadedFeatures(refresh.data);
       else applySaved(payload);
       setStatus(successMessage);
     });

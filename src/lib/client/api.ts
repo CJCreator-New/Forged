@@ -1,20 +1,31 @@
+import type { ApiError, ApiKey, BodyOf, QueryOf, ResponseOf } from "../schemas/api";
+
+export type { ApiError, ApiKey, BodyOf, QueryOf, ResponseOf };
 export type Json = Record<string, unknown>;
-export type ApiResult<T = Json> = { ok: boolean; status: number; data: T };
+export type ApiResult<T> = { ok: true; status: number; data: T } | { ok: false; status: number; data: ApiError };
 
 export const NETWORK_ERROR = "Could not reach the app. Is it still running?";
 
-export interface ApiJsonInit {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
-  body?: unknown;
+export interface ApiJsonInit<K extends ApiKey> {
+  body?: BodyOf<K>;
+  query?: QueryOf<K>;
   keepalive?: boolean;
   signal?: AbortSignal;
   networkError?: string;
 }
 
-export async function apiJson<T = Json>(url: string, init: ApiJsonInit = {}): Promise<ApiResult<T>> {
-  const { method, body, keepalive, signal, networkError = NETWORK_ERROR } = init;
+function urlOf(path: string, query: object | undefined): string {
+  const pairs = Object.entries(query ?? {}).filter(([, v]) => v !== undefined);
+  if (pairs.length === 0) return path;
+  return `${path}?${pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`).join("&")}`;
+}
+
+export async function apiJson<K extends ApiKey>(key: K, init: ApiJsonInit<K> = {}): Promise<ApiResult<ResponseOf<K>>> {
+  const { body, query, keepalive, signal, networkError = NETWORK_ERROR } = init;
+  const space = key.indexOf(" ");
+  const url = urlOf(key.slice(space + 1), query);
   const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-  const req: RequestInit = { method: method ?? (body === undefined ? "GET" : "POST") };
+  const req: RequestInit = { method: key.slice(0, space) };
   if (body !== undefined) {
     req.body = isForm ? (body as FormData) : JSON.stringify(body);
     if (!isForm) req.headers = { "Content-Type": "application/json" };
@@ -25,10 +36,12 @@ export async function apiJson<T = Json>(url: string, init: ApiJsonInit = {}): Pr
   try {
     res = await fetch(url, req);
   } catch {
-    return { ok: false, status: 0, data: { error: networkError } as T };
+    return { ok: false, status: 0, data: { error: networkError } };
   }
-  const data = (await res.json().catch(() => ({}))) as T;
-  return { ok: res.ok, status: res.status, data };
+  const data: unknown = await res.json().catch(() => ({}));
+  return res.ok
+    ? { ok: true, status: res.status, data: data as ResponseOf<K> }
+    : { ok: false, status: res.status, data: data as ApiError };
 }
 
 export type ApiRawResult = { ok: boolean; status: number; res: Response | null; data: Json };
@@ -46,15 +59,9 @@ export async function apiRaw(url: string, init: RequestInit & { networkError?: s
   return { ok: false, status: res.status, res, data };
 }
 
-export function errorText(data: unknown, fallback: string, opts: { reasons?: boolean } = {}): string {
+export function errorText(data: unknown, fallback: string): string {
   const d = data !== null && typeof data === "object" ? (data as Json) : {};
-  let text = fallback;
-  if (typeof d.error === "string" && d.error.trim()) text = d.error;
-  if (opts.reasons && Array.isArray(d.reasons)) {
-    const extra = d.reasons.filter((r): r is string => typeof r === "string" && r.trim() !== "");
-    if (extra.length) text = `${text} ${extra.join(" ")}`;
-  }
-  return text;
+  return typeof d.error === "string" && d.error.trim() ? d.error : fallback;
 }
 
 export function downloadBlob(blob: Blob, filename: string, opts: { revokeDelayMs?: number } = {}): void {

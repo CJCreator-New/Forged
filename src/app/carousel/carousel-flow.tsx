@@ -2,31 +2,37 @@
 
 import { useState, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, Field, RadioCards, Select, StatusText, TextInput, focusRingOffset as focusRing } from "@/components/ui";
-import { apiJson, apiRaw, downloadBlob, errorText, todayLocal, type Json } from "@/lib/client/api";
+import { apiJson, apiRaw, downloadBlob, errorText, todayLocal, type ResponseOf } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { PLATFORM_LABELS } from "@/lib/client/parsers";
-import { DEFAULT_THEME, HEX_RE, THEMES as THEME_PALETTES, type Colors as Palette, type ThemeName } from "@/lib/deck/themes";
+import { CARDS as CARD_IDS, CORNERS as CORNER_IDS, PADDINGS as PADDING_IDS, type Card as CardStyle, type Corner, type Padding } from "@/lib/deck/styling";
+import { DEFAULT_THEME, HEX_RE, THEME_NAMES, THEMES as THEME_PALETTES, type Colors as Palette, type ThemeName } from "@/lib/deck/themes";
+import { PLATFORMS, type Channel } from "@/lib/schemas/enums";
 
-type Row = { key: string; currentValue: unknown };
 type Slide = { type: string; title: string; body: string };
-const opts = (s: string) => s.split("|").map((p) => ({ value: p.split(":")[0], label: p.split(":")[1] }));
-const THEMES = opts("clean-light:Clean light|dark-tech:Dark tech|warm-paper:Warm paper").map((o) => {
-  const p = THEME_PALETTES[o.value as ThemeName];
+const opts = <V extends string>(values: readonly V[], labels: string) => {
+  const names = labels.split("|");
+  return values.map((value, i) => ({ value, label: names[i] }));
+};
+const THEMES = opts(THEME_NAMES, "Clean light|Dark tech|Warm paper").map((o) => {
+  const p = THEME_PALETTES[o.value];
   return { ...o, swatch: [p.bg, p.text, p.accent] };
 });
-const CORNERS = opts("square:Square|rounded:Rounded|very-rounded:Very rounded");
-const CARDS = opts("flat:Flat|outlined:Outlined|shadow:Shadow");
-const PADDINGS = opts("small:Small|medium:Medium|large:Large");
-const CHANNELS = Object.entries(PLATFORM_LABELS).map(([value, label]) => ({ value, label }));
+const CORNERS = opts(CORNER_IDS, "Square|Rounded|Very rounded");
+const CARDS = opts(CARD_IDS, "Flat|Outlined|Shadow");
+const PADDINGS = opts(PADDING_IDS, "Small|Medium|Large");
+const CHANNELS = PLATFORMS.map((value) => ({ value, label: PLATFORM_LABELS[value] }));
+const oneOf = <V extends string>(list: readonly V[], v: unknown, fallback: V): V => list.find((item) => item === v) ?? fallback;
+const field = (v: unknown, key: string): unknown => (v !== null && typeof v === "object" ? (v as Record<string, unknown>)[key] : undefined);
 const COLOR_FIELDS = [["bg", "Background"], ["text", "Text"], ["accent", "Accent"], ["muted", "Muted text"]] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SHADOW = "0 20px 45px -12px rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.35)";
 
-const errText = (d: Json) => errorText(d, "Something went wrong.");
+const errText = (d: unknown) => errorText(d, "Something went wrong.");
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
-type Opt = { value: string; label: string; swatch?: string[] };
-function Radios(p: { legend: string; name: string; options: Opt[]; value: string; onChange: (v: string) => void; disabled?: boolean }) {
+type Opt<V extends string> = { value: V; label: string; swatch?: string[] };
+function Radios<V extends string>(p: { legend: string; name: string; options: Opt<V>[]; value: V; onChange: (v: V) => void; disabled?: boolean }) {
   return (
     <fieldset className="min-w-0">
       <legend className="text-xs font-medium uppercase tracking-wider text-muted">{p.legend}</legend>
@@ -52,15 +58,15 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const [render, setRender] = useState(false);
   const [icons, setIcons] = useState(false);
   const [logoOn, setLogoOn] = useState(false);
-  const [theme, setTheme] = useState("clean-light");
-  const [corner, setCorner] = useState("rounded");
-  const [card, setCard] = useState("flat");
-  const [padding, setPadding] = useState("medium");
+  const [theme, setTheme] = useState<ThemeName>("clean-light");
+  const [corner, setCorner] = useState<Corner>("rounded");
+  const [card, setCard] = useState<CardStyle>("flat");
+  const [padding, setPadding] = useState<Padding>("medium");
   const [saveMsg, setSaveMsg] = useState("");
   const [date, setDate] = useState("");
   const [topic, setTopic] = useState(initialTopic);
   const [angle, setAngle] = useState(initialAngle);
-  const [channel, setChannel] = useState("linkedin");
+  const [channel, setChannel] = useState<Channel>("linkedin");
   const [colors, setColors] = useState<Record<string, string>>({ bg: "", text: "", accent: "", muted: "" });
   const [slides, setSlides] = useState<Slide[]>([]);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
@@ -71,7 +77,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const [exportFormat, setExportFormat] = useState<"zip" | "json">("zip");
   const [exportNote, setExportNote] = useState("");
   const [exportError, setExportError] = useState("");
-  const [exported, setExported] = useState<Json | null>(null);
+  const [exported, setExported] = useState<Partial<ResponseOf<"POST /api/export/deck">> | null>(null);
   const [q, setQ] = useState("");
   const [names, setNames] = useState<string[]>([]);
   const [iconNote, setIconNote] = useState("");
@@ -83,24 +89,24 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const { busy: iconBusy, run: runIcons } = useAction<"icons">();
 
   async function loadLogo() {
-    const l = await apiJson("/api/logo");
-    if (l.ok) setLogo({ present: l.data.present === true, kind: (l.data.kind as string | null) ?? null });
+    const l = await apiJson("GET /api/logo");
+    if (l.ok) setLogo({ present: l.data.present === true, kind: l.data.kind ?? null });
   }
 
   useMountLoad(async () => {
-    const f = await apiJson<unknown>("/api/features");
+    const f = await apiJson("GET /api/features");
     setDate(DATE_RE.test(initialDate) ? initialDate : todayLocal());
     if (f.ok && Array.isArray(f.data)) {
-      const rows = f.data as Row[];
+      const rows = f.data;
       const get = (k: string) => rows.find((r) => r.key === k)?.currentValue;
       setRender(get("carousel_render") === true);
       setIcons(get("icons") === true);
-      setLogoOn((get("logo") as { enabled?: boolean } | undefined)?.enabled === true);
-      setTheme(String(get("theme") ?? "clean-light"));
-      const s = (get("styling") ?? {}) as Record<string, string>;
-      setCorner(s.corner ?? "rounded");
-      setCard(s.card ?? "flat");
-      setPadding(s.padding ?? "medium");
+      setLogoOn(field(get("logo"), "enabled") === true);
+      setTheme(oneOf(THEME_NAMES, get("theme"), "clean-light"));
+      const s = get("styling");
+      setCorner(oneOf(CORNER_IDS, field(s, "corner"), "rounded"));
+      setCard(oneOf(CARD_IDS, field(s, "card"), "flat"));
+      setPadding(oneOf(PADDING_IDS, field(s, "padding"), "medium"));
     }
     await loadLogo();
     setLoaded(true);
@@ -111,7 +117,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     run("save", async () => {
       setSaveMsg("");
       const body = { carousel_render: render, icons, logo: { enabled: logoOn }, theme, styling };
-      const r = await apiJson("/api/features", { method: "PATCH", body });
+      const r = await apiJson("PATCH /api/features", { body });
       if (!r.ok) setError(errText(r.data));
       else setSaveMsg("Saved. If a switch looks unchanged on the next step, reload the page.");
     });
@@ -130,16 +136,18 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       setRenderNote("");
       const overrides = Object.fromEntries(Object.entries(colors).filter(([, v]) => v !== ""));
       const body = { date, topic, angle, channel, theme, styling, iconsOn: icons, logoOn, colors: overrides };
-      const r = await apiJson("/api/deck", { body });
+      const r = await apiJson("POST /api/deck", { body });
       if (!r.ok) return setError(errText(r.data));
-      if (r.data.skipped === true) return setDeckNote("Rendering is off. Turn it on to make slides.");
-      if (typeof r.data.error === "string") {
-        const errs = Array.isArray(r.data.errors) ? (r.data.errors as string[]).join(" ") : "";
-        return setError(`${r.data.error} ${errs}`.trim());
+      const d = r.data;
+      if (d.skipped === true) return setDeckNote("Rendering is off. Turn it on to make slides.");
+      if ("error" in d && typeof d.error === "string") {
+        const errs = Array.isArray(d.errors) ? d.errors.join(" ") : "";
+        return setError(`${d.error} ${errs}`.trim());
       }
-      setSlides((r.data.deck as { slides: Slide[] }).slides);
+      if (!("deck" in d)) return;
+      setSlides(d.deck.slides);
       setActiveSlideIdx(0);
-      setDeckPath(String(r.data.path ?? ""));
+      setDeckPath(String(d.path ?? ""));
     });
   }
 
@@ -147,10 +155,10 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     run("render", async () => {
       setFiles([]);
       setRenderNote("");
-      const r = await apiJson("/api/render", { body: { date, channel } });
+      const r = await apiJson("POST /api/render", { body: { date, channel } });
       if (!r.ok) return setError(errText(r.data));
       if (r.data.skipped === true) return setRenderNote("Rendering is off. Turn it on to make slide images.");
-      setFiles((r.data.files as string[]) ?? []);
+      setFiles(r.data.files ?? []);
     });
 
   async function exportDeckFiles() {
@@ -173,7 +181,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
         downloadBlob(blob, name, { revokeDelayMs: 1000 });
         return setExportNote(`Downloaded ${name}.`);
       }
-      setExported((await r.res.json().catch(() => ({}))) as Json);
+      setExported((await r.res.json().catch(() => ({}))) as Partial<ResponseOf<"POST /api/export/deck">>);
       setExportNote("Exported deck metadata (JSON).");
     });
   }
@@ -182,9 +190,9 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     e.preventDefault();
     await runIcons("icons", async () => {
       setIconNote("");
-      const r = await apiJson(`/api/icons?q=${encodeURIComponent(q)}`);
+      const r = await apiJson("GET /api/icons", { query: { q } });
       if (!r.ok) return setIconNote(errText(r.data));
-      const list = (r.data.names as string[]) ?? [];
+      const list = r.data.names ?? [];
       setNames(list);
       if (list.length === 0) setIconNote("No icons match that search.");
     });
@@ -200,7 +208,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       "logo",
       async () => {
         setLogoMsg("");
-        const res = await apiJson("/api/logo", { method: "POST", body: form });
+        const res = await apiJson("POST /api/logo", { body: form });
         setLogoMsg(res.ok ? (str(res.data.message) ?? "") : errText(res.data));
         return res;
       },
@@ -232,7 +240,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const navBtn = (label: string, step: (i: number) => number, disabled: boolean) =>
     ({ type: "button", variant: "secondary-38-offset", "aria-label": label, onClick: () => setActiveSlideIdx(step), disabled }) as const;
 
-  const basePalette = THEME_PALETTES[theme as ThemeName] ?? THEME_PALETTES[DEFAULT_THEME];
+  const basePalette = THEME_PALETTES[theme] ?? THEME_PALETTES[DEFAULT_THEME];
   const pick = (k: keyof Palette) => (HEX_RE.test(colors[k]) ? colors[k] : basePalette[k]);
   const pc: Palette = { bg: pick("bg"), text: pick("text"), accent: pick("accent"), muted: pick("muted") };
   const radiusClass = corner === "square" ? "rounded-none" : corner === "very-rounded" ? "rounded-3xl" : "rounded-xl";

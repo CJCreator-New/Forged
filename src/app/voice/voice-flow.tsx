@@ -21,7 +21,7 @@ export default function VoiceFlow() {
   const locked = busy || loading;
 
   useMountLoad(async (cancelled) => {
-    const { ok, data } = await apiJson<{ exists?: boolean; content?: unknown }>("/api/voice");
+    const { ok, data } = await apiJson("GET /api/voice");
     if (cancelled()) return;
     if (!ok) setLoadError(errorText(data, "Could not load voice profile."));
     else {
@@ -43,7 +43,7 @@ export default function VoiceFlow() {
       return;
     }
     await run("generate", async () => {
-      const { ok, data } = await apiJson<{ content?: unknown }>("/api/voice", { body: { samples: nonEmptySamples } });
+      const { ok, data } = await apiJson("POST /api/voice", { body: { samples: nonEmptySamples } });
       if (!ok) return setError(errorText(data, "Could not generate voice profile."));
       setExists(true);
       setContent(typeof data.content === "string" ? data.content : "");
