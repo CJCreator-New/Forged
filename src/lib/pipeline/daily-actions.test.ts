@@ -389,7 +389,60 @@ describe("generateVariants", () => {
   });
 });
 
+describe("generateVariants overwrite guard", () => {
+  it.each([1, 2, 3])("throws ConflictError before any model call when v%i exists", async (idx) => {
+    await saveVariant({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Owner variant 42.",
+      length: "medium",
+      humanised: false,
+      variantIndex: idx,
+    });
+    const file = path.join(state.tmpRoot, "content", `daily/${DATE}/variants/linkedin-v${idx}.md`);
+    const before = await fs.readFile(file, "utf8");
+
+    await expect(
+      generateVariants({ body: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin", count: 2 }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect(mCallJson).not.toHaveBeenCalled();
+    expect(mCallModel).not.toHaveBeenCalled();
+    expect(await fs.readFile(file, "utf8")).toBe(before);
+  });
+});
+
 describe("regenerateLength", () => {
+  it("removes the outdated raw/ copy when humanise is off", async () => {
+    await savePost({
+      date: DATE,
+      platform: "facebook",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Humanised facebook body 42.",
+      length: "short",
+      humanised: true,
+      rawBody: "Old raw facebook body 42.",
+    });
+    const rawFile = path.join(state.tmpRoot, "content", `daily/${DATE}/raw/facebook.md`);
+    expect(existsSync(rawFile)).toBe(true);
+    state.humanise = false;
+    mCallModel.mockResolvedValue({
+      text: Array.from({ length: 65 }, (_, i) => `word${i}`).join(" "),
+      model: "test/adapt",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt"],
+    });
+
+    await regenerateLength({ date: DATE, platform: "facebook", length: "medium" });
+
+    expect(existsSync(rawFile)).toBe(false);
+    expect((await readPost(DATE, "facebook")).data.humanised).toBe(false);
+  });
+
   it("normalizes standard -> medium, backs up previous body, retries once on range miss, and updates post", async () => {
     await savePost({
       date: DATE,
