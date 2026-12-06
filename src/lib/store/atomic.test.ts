@@ -1,7 +1,7 @@
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { resolveContentPath } from "./paths";
 import { getWeekDates, readWeekPost, saveWeekPost } from "./weeks";
@@ -11,6 +11,7 @@ const DATES = getWeekDates(WEEK);
 const tmpDirs: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await fs.rm(resolveContentPath(`weeks/${WEEK}`), { recursive: true, force: true });
   for (const dir of tmpDirs.splice(0)) {
     await fs.rm(dir, { recursive: true, force: true });
@@ -74,4 +75,33 @@ describe("atomic storage and concurrency safety", () => {
     const entries = await fs.readdir(dir);
     expect(entries).toEqual(["counter.json"]);
   });
+
+  it("retries a rename that Windows refuses while another process holds the target open", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "postline-atomic-"));
+    tmpDirs.push(dir);
+    const file = path.join(dir, "post.md");
+    await fs.writeFile(file, "old", "utf8");
+    const realRename = fs.rename.bind(fs);
+    let failures = 0;
+    vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+      if (failures < 3) {
+        failures++;
+        throw Object.assign(new Error("EPERM: operation not permitted, rename"), { code: "EPERM" });
+      }
+      return realRename(from, to);
+    });
+    await writeFileAtomic(file, "new");
+    expect(await fs.readFile(file, "utf8")).toBe("new");
+    expect(await fs.readdir(dir)).toEqual(["post.md"]);
+  });
+
+  it("gives up on a rename that keeps failing and leaves no temp file", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "postline-atomic-"));
+    tmpDirs.push(dir);
+    const file = path.join(dir, "post.md");
+    vi.spyOn(fs, "rename").mockRejectedValue(Object.assign(new Error("EPERM"), { code: "EPERM" }));
+    await expect(writeFileAtomic(file, "new")).rejects.toThrow("EPERM");
+    expect(await fs.readdir(dir)).toEqual([]);
+  });
 });
+

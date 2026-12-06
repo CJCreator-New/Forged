@@ -19,6 +19,7 @@ import {
   savePillar,
   saveWeekDeck,
   saveWeekPost,
+  updatePillarBody,
   updateWeekPost,
 } from "./weeks";
 
@@ -222,5 +223,15 @@ describe("weeks store", () => {
       humanised: false,
     });
     expect(existsSync(rawFile)).toBe(false);
+  });
+
+  it("updatePillarBody keeps a YAML timestamp created date instead of resetting it", async () => {
+    const abs = resolveContentPath(`weeks/${WEEK}/pillar.md`);
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    await fs.writeFile(abs, "---\ntopic: T\nmodel: m\ncreated: 2026-11-24T09:00:00.000Z\n---\nold body\n", "utf8");
+    await updatePillarBody(WEEK, "new body");
+    const pillar = await readPillar(WEEK);
+    expect(pillar.body.trim()).toBe("new body");
+    expect(new Date(pillar.data.created as string | Date).toISOString()).toBe("2026-11-24T09:00:00.000Z");
   });
 });

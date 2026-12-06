@@ -109,6 +109,10 @@ describe("soft rules", () => {
     expect(ids(lintPost({ platform: "instagram", body: "x", hashtags: ["a", "b", "c", "d", "e"] }))).not.toContain("S4");
     expect(ids(lintPost({ platform: "facebook", body: "x", hashtags: ["a", "b", "c"] }))).toContain("S4");
   });
+  it("S4 counts non-ASCII hashtags in the body, the same tags fitHashtags produces", () => {
+    expect(ids(lintPost({ platform: "facebook", body: "Neu #über #Größe #été" }))).toContain("S4");
+    expect(ids(lintPost({ platform: "facebook", body: "Neu #über #Größe" }))).not.toContain("S4");
+  });
   it("S6 number without source", () => {
     expect(ids(lintPost({ platform: "linkedin", body: "Sales rose 40%." }))).toContain("S6");
     expect(ids(lintPost({ platform: "linkedin", body: "Sales rose 40%. Source: annual report" }))).not.toContain("S6");

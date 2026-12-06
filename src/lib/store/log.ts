@@ -1,5 +1,5 @@
 import { promises as fs } from "node:fs";
-import path from "node:path";
+import { withFileLock, writeFileAtomic } from "./atomic";
 import {
   PLATFORMS,
   assertDate,
@@ -226,9 +226,11 @@ export async function readLog(): Promise<LogEntry[]> {
 }
 
 async function writeLog(entries: readonly LogEntry[]): Promise<void> {
-  const file = resolveContentPath(LOG_FILE);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, formatLogMarkdown(entries), "utf8");
+  await writeFileAtomic(resolveContentPath(LOG_FILE), formatLogMarkdown(entries));
+}
+
+function withLogLock<T>(fn: () => Promise<T>): Promise<T> {
+  return withFileLock(resolveContentPath(LOG_FILE), fn);
 }
 
 function extractMetadataFromDoc(
@@ -410,6 +412,10 @@ export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
     asInput(() => assertPlatform(input.platform));
   }
 
+  return withLogLock(() => upsertLocked(input, postId));
+}
+
+async function upsertLocked(input: UpsertLogInput, postId: string): Promise<LogEntry> {
   const [entries, posts] = await Promise.all([readLog(), collectPostMetadata()]);
   const existingIdx = entries.findIndex((e) => e.post_id === postId);
   const existing = existingIdx >= 0 ? entries[existingIdx] : undefined;
@@ -457,7 +463,11 @@ export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
   return next;
 }
 
-export async function resetLog(): Promise<LogEntry[]> {
+export function resetLog(): Promise<LogEntry[]> {
+  return withLogLock(resetLocked);
+}
+
+async function resetLocked(): Promise<LogEntry[]> {
   const entries = await readLog();
   const cleared = entries.map((e) => ({
     ...e,

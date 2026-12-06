@@ -1,6 +1,12 @@
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CONTENT_ROOT, resolveContentPath } from "./paths";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 describe("resolveContentPath (path safety)", () => {
   it("accepts a normal path inside content/", () => {
@@ -27,4 +33,16 @@ describe("resolveContentPath (path safety)", () => {
   it("rejects an empty path", () => {
     expect(() => resolveContentPath("")).toThrow();
   });
+
+  it("resolves content/ from the current working directory on every call", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "postline-paths-"));
+    try {
+      vi.spyOn(process, "cwd").mockReturnValue(root);
+      expect(resolveContentPath("voice.md")).toBe(path.join(root, "content", "voice.md"));
+      expect(() => resolveContentPath(path.join(CONTENT_ROOT, "voice.md"))).toThrow(/outside content/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
+

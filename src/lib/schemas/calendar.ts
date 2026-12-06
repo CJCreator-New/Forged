@@ -3,10 +3,10 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 
 export function isoWeekMonday(year: number, weekNum: number): Date {
-  const jan4 = new Date(Date.UTC(year, 0, 4));
+  const jan4 = new Date(0);
+  jan4.setUTCFullYear(year, 0, 4);
   const dayOfWeek = jan4.getUTCDay() || 7;
-  const week1Monday = new Date(Date.UTC(year, 0, 4 - (dayOfWeek - 1)));
-  return new Date(week1Monday.getTime() + (weekNum - 1) * 7 * DAY_MS);
+  return new Date(jan4.getTime() + ((weekNum - 1) * 7 - (dayOfWeek - 1)) * DAY_MS);
 }
 
 export function assertDate(value: unknown): string {

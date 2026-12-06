@@ -246,4 +246,14 @@ describe("readModelsConfig & loadTaskConfig", () => {
     });
     expect(() => loadTaskConfig("missing_task")).toThrow('No model configured for task "missing_task"');
   });
+
+  it("reads config files saved with a UTF-8 byte order mark", () => {
+    const { root, featuresFile, modelsFile } = makeTempConfigDir();
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    fs.writeFileSync(featuresFile, `\uFEFF${JSON.stringify({ trend_mode: true })}`, "utf8");
+    fs.writeFileSync(modelsFile, `\uFEFF${JSON.stringify({ tasks: { ideas: { primary: "p:m" } } })}`, "utf8");
+    expect(readFeaturesConfig().trend_mode).toBe(true);
+    expect(loadTaskConfig("ideas")).toEqual({ primary: "p:m", fallback: [] });
+  });
 });
+
