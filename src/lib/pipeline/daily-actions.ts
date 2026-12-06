@@ -1,8 +1,7 @@
 import { promises as fs } from "node:fs";
-import { z } from "zod";
 import { humanise, linterSoftWarnings, variants as variantsFlag } from "../features/flags";
 import { callJson, callModel } from "../gateway";
-import { lintPost, type Issue, type LintResult } from "../linter";
+import { lintPost, type LintResult } from "../linter";
 import {
   PLATFORMS,
   assertDate,
@@ -19,34 +18,19 @@ import {
 import { readIdeas } from "../store/ideas";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
+import { isEnoent } from "../store/fs-utils";
 import { readPost, savePost, saveVariant, type PostDoc, type PostLength } from "../store/posts";
+import { readVoice } from "../store/voice";
+import { draftPost } from "./draft";
 import { draftDaily, type PlatformResult } from "./index";
-import {
-  BODY_RANGES,
-  NO_VOICE,
-  UNIT,
-  adaptSystem,
-  adaptUser,
-  humaniseUser,
-  inRange,
-  measure,
-  variantsUser,
-} from "./prompts";
-import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
+import { NO_VOICE, adaptUser, humaniseUser, variantsUser } from "./prompts";
+import { HumaniseSchema, VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
 
-export { HumaniseSchema, keepsNumbers, numbersIn, stripFences } from "./shared";
+export { HumaniseSchema, VariantsSchema, keepsNumbers, numbersIn, stripFences } from "./shared";
 
 export class ValidationError extends Error {}
 export class NotFoundError extends Error {}
 export class ConflictError extends Error {}
-
-export const VariantsSchema = z.array(
-  z.object({
-    variant_index: z.number().int(),
-    hook: z.string(),
-    body: z.string().min(1),
-  }),
-);
 
 export function normalizeLength(val: unknown): PostLength {
   if (val === "standard" || val === "medium") return "medium";
@@ -60,30 +44,12 @@ function validLengthOrUndefined(val: unknown): PostLength | undefined {
   return undefined;
 }
 
-function issueText(i: Issue): string {
-  return `${i.id}: ${i.message}`;
-}
-
-function isEnoent(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
-}
-
 async function fileExists(rel: string): Promise<boolean> {
   try {
     await fs.access(resolveContentPath(rel));
     return true;
   } catch {
     return false;
-  }
-}
-
-async function readVoiceOrFallback(voiceFile = "voice.md"): Promise<string> {
-  try {
-    const text = await fs.readFile(resolveContentPath(voiceFile), "utf8");
-    return text.trim() === "" ? NO_VOICE : text;
-  } catch (err) {
-    if (isEnoent(err)) return NO_VOICE;
-    throw err;
   }
 }
 
@@ -797,44 +763,20 @@ export async function regenerateLength(input: {
     });
   }
 
-  const voice = await readVoiceOrFallback("voice.md");
-  const system = adaptSystem(platform, normLength, voice);
-
-  let gen = await callModel("adapt", { system, user: adaptUser(platform, normLength, topic, angle) });
-  let text = stripFences(gen.text);
-
-  if (!inRange(platform, normLength, text)) {
-    const [min, max] = BODY_RANGES[platform][normLength];
-    const retryNote = `Your previous attempt was ${measure(platform, text)} ${UNIT[platform]}. It must be ${min} to ${max} ${UNIT[platform]}.`;
-    gen = await callModel("adapt", {
-      system,
-      user: adaptUser(platform, normLength, topic, angle, retryNote),
-    });
-    text = stripFences(gen.text);
-  }
-
-  const rawGenerated = text;
-  let didHumanise = false;
-  if (humanise()) {
-    try {
-      const h = await callJson("humanise", { user: humaniseUser(rawGenerated) }, HumaniseSchema);
-      const rewrite = stripFences(h.rewrite);
-      if (keepsNumbers(rawGenerated, rewrite)) {
-        text = rewrite;
-        didHumanise = true;
-      }
-    } catch {
-    }
-  }
-
-  const reviewRequired = Boolean(existing?.data.review_required ?? false);
-  const lint = lintPost({
-    platform,
-    body: text,
-    length: normLength,
-    reviewRequired,
-    softWarnings: linterSoftWarnings(),
-  });
+  const voice = (await readVoice("voice.md")) ?? NO_VOICE;
+  const draft = await draftPost(
+    {
+      platform,
+      length: normLength,
+      voice,
+      user: (retryNote) => adaptUser(platform, normLength, topic, angle, retryNote),
+      humanise: humanise(),
+      reviewRequired: Boolean(existing?.data.review_required ?? false),
+      softWarnings: linterSoftWarnings(),
+    },
+    { callModel, callJson },
+  );
+  const { raw: rawGenerated, body: text, humanised: didHumanise, model, lint } = draft;
 
   if (didHumanise) {
     await writeMarkdown(rawPath(date, platform), {
@@ -845,7 +787,7 @@ export async function regenerateLength(input: {
 
   if (existing) {
     existing.data.length = normLength;
-    existing.data.model = gen.model;
+    existing.data.model = model;
     existing.data.humanised = didHumanise;
     existing.data.lint = {
       hard: lint.hard.map(issueText),
@@ -859,7 +801,7 @@ export async function regenerateLength(input: {
       platform,
       topic,
       angle,
-      model: gen.model,
+      model,
       body: text,
       length: normLength,
       humanised: didHumanise,

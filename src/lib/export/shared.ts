@@ -35,9 +35,7 @@ export class ExportBlockedError extends Error {
   }
 }
 
-export function isEnoent(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
-}
+export { isEnoent } from "../store/fs-utils";
 
 export function assertWeek(value: unknown): string {
   try {

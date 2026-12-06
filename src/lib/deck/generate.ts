@@ -1,9 +1,8 @@
-import { promises as fs } from "node:fs";
 import { z } from "zod";
 import { callModel } from "../gateway";
 import { carouselRender } from "../features/flags";
 import { deckExists, deckPath, saveDeck } from "../store/decks";
-import { resolveContentPath } from "../store/paths";
+import { readVoice } from "../store/voice";
 import { CHANNEL_SIZES, validateDeck, type Channel, type Deck } from "./index";
 import { DEFAULT_THEME, resolveColors, type Colors, type ThemeName } from "./themes";
 import { DEFAULT_STYLING, type Styling } from "./styling";
@@ -37,16 +36,6 @@ const NO_VOICE = "No voice profile yet.";
 const NOT_JSON = "The deck text is not valid JSON. Return only the JSON object for the deck.";
 
 const SlidesSchema = z.object({ slides: z.array(z.unknown()) });
-
-async function readVoice(): Promise<string | null> {
-  try {
-    const text = await fs.readFile(resolveContentPath("voice.md"), "utf8");
-    return text.trim() === "" ? null : text;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-}
 
 function system(voice: string): string {
   return ["Voice profile:", voice, "", DATA_NOTE, RULES_LINE].join("\n");

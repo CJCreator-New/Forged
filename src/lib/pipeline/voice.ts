@@ -2,6 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { callModel } from "../gateway";
 import { resolveContentPath } from "../store/paths";
+import { readVoice } from "../store/voice";
 import { ValidationError } from "./daily-actions";
 import { stripFences } from "./shared";
 
@@ -94,17 +95,8 @@ function buildVoiceUserPrompt(samples: string[], retryNote?: string): string {
 }
 
 export async function readVoiceProfile(): Promise<{ exists: boolean; content: string }> {
-  const file = resolveContentPath("voice.md");
-  try {
-    const content = await fs.readFile(file, "utf8");
-    if (content.trim() === "") return { exists: false, content: "" };
-    return { exists: true, content };
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return { exists: false, content: "" };
-    }
-    throw err;
-  }
+  const content = await readVoice("voice.md");
+  return content === null ? { exists: false, content: "" } : { exists: true, content };
 }
 
 export async function generateVoiceProfile(samplesInput: unknown): Promise<{
