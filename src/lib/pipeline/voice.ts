@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { callModel } from "../gateway";
+import { UpstreamError } from "../http/errors";
 import { resolveContentPath } from "../store/paths";
 import { readVoice } from "../store/voice";
 import { ValidationError } from "./daily-actions";
@@ -128,7 +129,7 @@ export async function generateVoiceProfile(samplesInput: unknown): Promise<{
   }
 
   if (!valid) {
-    throw new Error("Generated voice profile was missing required sections.");
+    throw new UpstreamError("Generated voice profile was missing required sections.");
   }
 
   const target = resolveContentPath("voice.md");

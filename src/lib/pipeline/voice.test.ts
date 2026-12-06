@@ -27,6 +27,7 @@ vi.mock("../gateway", () => ({
 }));
 
 import { callModel } from "../gateway";
+import { UpstreamError } from "../http/errors";
 import { ValidationError } from "./daily-actions";
 import { generateVoiceProfile, readVoiceProfile, sanitizeVoicePii } from "./voice";
 
@@ -114,6 +115,18 @@ describe("voice profile generator", () => {
 
     const onDisk = await fs.readFile(path.join(state.tmpRoot, "content", "voice.md"), "utf8");
     expect(onDisk).toBe(out.content);
+  });
+
+  it("reports a profile missing sections twice as an upstream failure and writes nothing", async () => {
+    mCallModel.mockResolvedValue({
+      text: "# Voice\nNo other sections.",
+      model: "test/adapt",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt"],
+    });
+    await expect(generateVoiceProfile(["one", "two", "three"])).rejects.toBeInstanceOf(UpstreamError);
+    expect(mCallModel).toHaveBeenCalledTimes(2);
+    expect(existsSync(path.join(state.tmpRoot, "content", "voice.md"))).toBe(false);
   });
 
   it("sanitizeVoicePii preserves numbers in style rules while redacting contact info", () => {

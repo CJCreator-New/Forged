@@ -81,6 +81,15 @@ describe("renderDeck", () => {
     expect(page.close).toHaveBeenCalledTimes(1);
   });
 
+  it("still closes the pooled browser after idle timeout when opening a page fails", async () => {
+    browser.newPage.mockRejectedValueOnce(new Error("no page"));
+    await expect(renderDeck({ date: DATE, deck: sampleDeck("instagram") }, { idleTimeoutMs: 25 })).rejects.toThrow(
+      "no page",
+    );
+    await new Promise((r) => setTimeout(r, 60));
+    expect(browser.close).toHaveBeenCalledTimes(1);
+  });
+
   it("serializes concurrent renderDeck calls on a single pooled browser", async () => {
     const [r1, r2] = await Promise.all([
       renderDeck({ date: DATE, deck: sampleDeck("linkedin") }),

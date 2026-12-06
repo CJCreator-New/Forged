@@ -196,6 +196,7 @@ function buildWeekAdaptUser(ctx: DraftPostContext, retryNote?: string): string {
   if (ctx.feedback && ctx.feedback.trim() !== "") {
     parts.push("<feedback>", ctx.feedback.trim(), "</feedback>", "Apply the feedback above while keeping facts.");
   }
+  parts.push(PILLAR_DATA_NOTE);
   return parts.join("\n");
 }
 

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import * as configMod from "../config";
+import { UpstreamError } from "../http/errors";
 import { callJson, callModel, gatewayStatus } from "./index";
 
 vi.mock("../config", async (importOriginal) => {
@@ -169,6 +170,27 @@ describe("callModel", () => {
       fallback: [],
     });
     await expect(callModel("ideas", { user: "hi" })).rejects.toThrow("OPENAI_API_KEY");
+  });
+});
+
+describe("callModel failure handling", () => {
+  it("times out when the response body stalls after the headers", async () => {
+    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
+      const signal = init.signal as AbortSignal;
+      const body = new ReadableStream({
+        start(controller) {
+          signal.addEventListener("abort", () => controller.error(new Error("aborted")));
+        },
+      });
+      return new Response(body, { status: 200 });
+    });
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({ primary: "openrouter:or/model", fallback: [] });
+    await expect(callModel("ideas", { user: "hi" }, { timeoutMs: 20 })).rejects.toBeInstanceOf(UpstreamError);
+  }, 2000);
+
+  it("reports a provider 4xx as an upstream failure, not a bug", async () => {
+    fetchMock.mockResolvedValueOnce(status(401));
+    await expect(callModel("ideas", { user: "hi" })).rejects.toBeInstanceOf(UpstreamError);
   });
 });
 

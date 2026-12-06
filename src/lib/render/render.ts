@@ -174,8 +174,13 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
     const files: string[] = [];
     const rel = (name: string) => `${relDir}/${name}`;
 
-    const browser = await getPooledBrowser();
-    const page = await browser.newPage();
+    let page: Awaited<ReturnType<Browser["newPage"]>>;
+    try {
+      page = await (await getPooledBrowser()).newPage();
+    } catch (err) {
+      scheduleIdleClose(opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
+      throw err;
+    }
     try {
       await page.setViewportSize({ width: deck.size.w, height: deck.size.h });
       for (let i = 0; i < slideHtml.length; i++) {

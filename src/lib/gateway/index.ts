@@ -74,29 +74,31 @@ async function postJsonWithTimeout(
 ): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let res: Response;
   try {
-    res = await fetch(url, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch {
-    throw new RetryableError("network error or timeout");
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch {
+      throw new RetryableError("network error or timeout");
+    }
+
+    if (res.status === 429 || res.status >= 500) {
+      throw new RetryableError(`HTTP ${res.status}`);
+    }
+    if (!res.ok) throw new UpstreamError(`${providerLabel} returned HTTP ${res.status}`);
+
+    try {
+      return await res.json();
+    } catch {
+      throw new RetryableError("unreadable response body or timeout");
+    }
   } finally {
     clearTimeout(timer);
-  }
-
-  if (res.status === 429 || res.status >= 500) {
-    throw new RetryableError(`HTTP ${res.status}`);
-  }
-  if (!res.ok) throw new Error(`${providerLabel} returned HTTP ${res.status}`);
-
-  try {
-    return await res.json();
-  } catch {
-    throw new RetryableError("unreadable response body");
   }
 }
 
