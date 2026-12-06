@@ -479,6 +479,31 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(c.getByRole("status")).toHaveText("Post regenerated.");
   });
 
+  test("regenerate on a reviewed post explains it was kept and does not refetch", async ({ page }) => {
+    const table: ApiTable = {
+      ...baseTable(fullWeek()),
+      "POST /api/week/regenerate": () => ({ ok: true, skipped: true, notes: ["skipped_reviewed"] }),
+    };
+    const calls = await setup(page, table);
+    await tab(page, "Schedule (21)").click();
+    const c = card(page, DATES[0], "linkedin");
+    const before = calls.filter((x) => x.key.startsWith("GET /api/week?")).length;
+    await c.getByRole("button", { name: "Regenerate" }).click();
+    await expect(c.getByRole("status")).toHaveText("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
+    expect(calls.filter((x) => x.key.startsWith("GET /api/week?")).length).toBe(before);
+  });
+
+  test("generating posts reports how many reviewed posts were kept", async ({ page }) => {
+    const table: ApiTable = {
+      ...baseTable(fullWeek()),
+      "POST /api/week": () => ({ ok: true, action: "posts", skipped: 2 }),
+    };
+    await setup(page, table);
+    await tab(page, "Pillar").click();
+    await page.getByRole("button", { name: "Generate 21 posts from pillar" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "21 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged." })).toBeVisible();
+  });
+
   test("edit rating: maps 1-5 to the API enum, clears, and shows the saved rating", async ({ page }) => {
     const target = { date: DATES[2], channel: "facebook" as const };
     const table: ApiTable = {
@@ -675,7 +700,7 @@ test.describe("week planner: ZIP export", () => {
   test("downloads <week>.zip and reports success", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      [`GET /api/export/${WEEK}`]: (route: Route) =>
+      [`POST /api/export/${WEEK}`]: (route: Route) =>
         route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from("PK\u0003\u0004zip") }),
     };
     const calls = await setup(page, table);
@@ -684,14 +709,14 @@ test.describe("week planner: ZIP export", () => {
     await page.getByRole("button", { name: "Export ZIP" }).click();
     expect((await download).suggestedFilename()).toBe(`${WEEK}.zip`);
     await expect(page.getByRole("status").filter({ hasText: `Downloaded ${WEEK}.zip.` })).toBeVisible();
-    expect(calls.filter((c) => c.key === `GET /api/export/${WEEK}`)).toHaveLength(1);
+    expect(calls.filter((c) => c.key === `POST /api/export/${WEEK}`)).toHaveLength(1);
   });
 
   test("blocked ZIP export shows the reasons; error-only response shows the error", async ({ page }) => {
     let mode: "reasons" | "error" = "reasons";
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      [`GET /api/export/${WEEK}`]: (route: Route) =>
+      [`POST /api/export/${WEEK}`]: (route: Route) =>
         route.fulfill(
           mode === "reasons"
             ? { status: 422, json: { reasons: ["2026-11-23 linkedin: H2 em dash.", "2026-11-24 facebook: review required."] } }
@@ -710,7 +735,7 @@ test.describe("week planner: ZIP export", () => {
     const hold = gate();
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      [`GET /api/export/${WEEK}`]: async (route: Route) => {
+      [`POST /api/export/${WEEK}`]: async (route: Route) => {
         await hold.p;
         return route.fulfill({ status: 200, contentType: "application/zip", body: "PK" });
       },

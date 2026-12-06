@@ -3,7 +3,9 @@ import zlib from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
 import { writeMarkdown } from "../../../../lib/store/markdown";
 import { resolveContentPath } from "../../../../lib/store/paths";
-import { GET } from "./route";
+import * as handlers from "./route";
+
+const { POST } = handlers;
 
 const WEEK = "2099-W49";
 const DATE = "2099-12-01";
@@ -44,21 +46,25 @@ afterEach(async () => {
   await fs.rm(resolveContentPath(`weeks/${WEEK}`), { recursive: true, force: true });
 });
 
-describe("GET /api/export/[week]", () => {
+describe("POST /api/export/[week]", () => {
+  it("has no GET handler, because exporting marks posts exported", () => {
+    expect("GET" in handlers).toBe(false);
+  });
+
   it("rejects non-local requests with 403", async () => {
-    const res = await GET(new Request(`http://evil.com/api/export/${WEEK}`, { headers: { host: "evil.com" } }), {
+    const res = await POST(new Request(`http://evil.com/api/export/${WEEK}`, { method: "POST", headers: { host: "evil.com" } }), {
       params: Promise.resolve({ week: WEEK }),
     });
     expect(res.status).toBe(403);
   });
 
   it("returns 400 on invalid week and 404 when week does not exist", async () => {
-    const bad = await GET(new Request("http://127.0.0.1:3000/api/export/bad-week", { headers: LOCAL }), {
+    const bad = await POST(new Request("http://127.0.0.1:3000/api/export/bad-week", { method: "POST", headers: LOCAL }), {
       params: Promise.resolve({ week: "bad-week" }),
     });
     expect(bad.status).toBe(400);
 
-    const missing = await GET(new Request(`http://127.0.0.1:3000/api/export/${WEEK}`, { headers: LOCAL }), {
+    const missing = await POST(new Request(`http://127.0.0.1:3000/api/export/${WEEK}`, { method: "POST", headers: LOCAL }), {
       params: Promise.resolve({ week: WEEK }),
     });
     expect(missing.status).toBe(404);
@@ -74,7 +80,7 @@ describe("GET /api/export/[week]", () => {
       body: "\nUnreviewed post.\n",
     });
 
-    const res = await GET(new Request(`http://127.0.0.1:3000/api/export/${WEEK}`, { headers: LOCAL }), {
+    const res = await POST(new Request(`http://127.0.0.1:3000/api/export/${WEEK}`, { method: "POST", headers: LOCAL }), {
       params: Promise.resolve({ week: WEEK }),
     });
     expect(res.status).toBe(200);
@@ -95,8 +101,7 @@ describe("GET /api/export/[week]", () => {
       body: "\nBlocked emoji 🚀.\n",
     });
 
-    const res = await GET(
-      new Request(`http://127.0.0.1:3000/api/export/${WEEK}?strict=true`, { headers: LOCAL }),
+    const res = await POST(new Request(`http://127.0.0.1:3000/api/export/${WEEK}?strict=true`, { method: "POST", headers: LOCAL }),
       { params: Promise.resolve({ week: WEEK }) },
     );
     expect(res.status).toBe(422);

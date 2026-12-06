@@ -143,7 +143,9 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
     await loadSavedWeeks();
     await loadWeek(week);
     setPerfSyncTrigger((n) => n + 1);
-    setStatus(GENERATED[action]);
+    const posts = action === "all" ? (r.data.posts as { skipped?: unknown } | undefined) : r.data;
+    const kept = action === "pillar" || typeof posts?.skipped !== "number" ? 0 : posts.skipped;
+    setStatus(kept > 0 ? `${GENERATED[action]} Kept ${kept} reviewed or exported post(s) unchanged.` : GENERATED[action]);
   }
 
   async function handleSavePillar(e?: React.FormEvent) {
@@ -161,7 +163,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
   async function handleExportZip() {
     if (busy) return;
     const r = await run("zip", async () => {
-      const res = await apiRaw(`/api/export/${encodeURIComponent(week)}`, { networkError: SHORT_NET });
+      const res = await apiRaw(`/api/export/${encodeURIComponent(week)}`, { method: "POST", networkError: SHORT_NET });
       const blob = res.ok && res.res ? await res.res.blob().catch(() => null) : null;
       if (res.ok && !blob) return null;
       if (blob) downloadBlob(blob, `${week}.zip`);

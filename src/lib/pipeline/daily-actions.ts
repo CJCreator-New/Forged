@@ -626,7 +626,7 @@ export async function generateVariants(input: {
     for (let i = 1; i <= 3; i++) {
       const rel = variantPath(date, platform, i);
       if (await fileExists(rel)) {
-        throw new ConflictError(`Target already exists, stopping without writing: content/${rel}`);
+        throw new ConflictError("Variants for this post already exist, so nothing was overwritten. They are listed under the post.");
       }
     }
   }
