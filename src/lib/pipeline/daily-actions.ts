@@ -2,46 +2,52 @@ import { promises as fs } from "node:fs";
 import { humanise, linterSoftWarnings, variants as variantsFlag } from "../features/flags";
 import { callJson, callModel } from "../gateway";
 import { lintPost, type LintResult } from "../linter";
-import {
-  PLATFORMS,
-  assertDate,
-  assertPlatform,
-  assertSlug,
-  assertVariantIndex,
-  dailyDir,
-  ideaPath,
-  postPath,
-  rawPath,
-  variantPath,
-  type Platform,
-} from "../store/daily";
+import { PLATFORMS, dailyDir, ideaPath, postPath, rawPath, variantPath, type Platform } from "../store/daily";
 import { readIdeas } from "../store/ideas";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { isEnoent } from "../store/fs-utils";
 import { readPost, savePost, saveVariant, type PostDoc, type PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
+import {
+  angleFormat,
+  applyBodyEdit,
+  applyHumanised,
+  applyRegenerated,
+  applyVariantChoice,
+  lintPayload,
+  pickTopic,
+  postLintInput,
+  previousDoc,
+  previousPath as prevPath,
+  rawDoc,
+  regenerateTopicAngle,
+  selectVariants,
+  updateYourPickSection,
+  variantContext,
+  type VariantItem,
+} from "./daily-doc";
+import {
+  parseDatePlatform,
+  parseHumaniseInput,
+  parseLintInput,
+  parseMetaInput,
+  parsePickInput,
+  parseRegenerateInput,
+  parseVariantsInput,
+  variantCount,
+} from "./daily-input";
 import { draftPost } from "./draft";
 import { draftDaily, type PlatformResult } from "./index";
 import { NO_VOICE, adaptUser, humaniseUser, variantsUser } from "./prompts";
-import { HumaniseSchema, VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
+import { HumaniseSchema, VariantsSchema, keepsNumbers, stripFences } from "./shared";
 import { ConflictError, NotFoundError, ValidationError } from "../http/errors";
 
 export { HumaniseSchema, VariantsSchema, keepsNumbers, numbersIn, stripFences } from "./shared";
+export { normalizeLength } from "./daily-input";
+export type { VariantItem } from "./daily-doc";
 
 export { ConflictError, NotFoundError, ValidationError };
-
-export function normalizeLength(val: unknown): PostLength {
-  if (val === "standard" || val === "medium") return "medium";
-  if (val === "short" || val === "long") return val;
-  throw new ValidationError("Length must be short, medium, standard, or long.");
-}
-
-function validLengthOrUndefined(val: unknown): PostLength | undefined {
-  if (val === "short" || val === "medium" || val === "long") return val;
-  if (val === "standard") return "medium";
-  return undefined;
-}
 
 async function fileExists(rel: string): Promise<boolean> {
   try {
@@ -52,24 +58,22 @@ async function fileExists(rel: string): Promise<boolean> {
   }
 }
 
-function parseAnglesFromBody(body: string): Array<{ title?: unknown; format?: unknown }> {
-  const match = body.match(/```json\s*([\s\S]*?)\s*```/i);
-  if (!match) return [];
+async function readPostOr404(date: string, platform: Platform, message: string, index?: number): Promise<PostDoc> {
   try {
-    const parsed = JSON.parse(match[1]);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
+    return index === undefined ? await readPost(date, platform) : await readPost(date, platform, index);
+  } catch (err) {
+    if (isEnoent(err)) throw new NotFoundError(message);
+    throw err;
   }
 }
 
-function updateYourPickSection(body: string, angleTitle: string): string {
-  const pickBlock = `## Your pick\n\n${angleTitle}\n`;
-  if (/^## Your pick\b[\s\S]*$/m.test(body)) {
-    return body.replace(/^## Your pick\b[\s\S]*$/m, pickBlock);
+async function readPostOrNull(date: string, platform: Platform): Promise<PostDoc | null> {
+  try {
+    return await readPost(date, platform);
+  } catch (err) {
+    if (!isEnoent(err)) throw err;
+    return null;
   }
-  const trimmed = body.trimEnd();
-  return `${trimmed}\n\n${pickBlock}`;
 }
 
 export type HydratedDraftResult = PlatformResult & {
@@ -90,35 +94,7 @@ export async function pickIdeaAngle(input: {
   format: "text" | "carousel";
   draftResults?: HydratedDraftResult[];
 }> {
-  let date: string;
-  let slug: string;
-  try {
-    date = assertDate(input.date);
-    slug = assertSlug(input.slug);
-  } catch (err) {
-    throw new ValidationError(err instanceof Error ? err.message : "Invalid date or slug.");
-  }
-
-  if (typeof input.angleTitle !== "string" || input.angleTitle.trim() === "" || input.angleTitle.length > 1000) {
-    throw new ValidationError("angleTitle is required and must be under 1000 characters.");
-  }
-  const angleTitle = input.angleTitle.trim();
-
-  if (input.draft !== undefined && typeof input.draft !== "boolean") {
-    throw new ValidationError("draft must be a boolean.");
-  }
-
-  let platforms: Platform[] | undefined;
-  if (input.platforms !== undefined) {
-    if (!Array.isArray(input.platforms) || input.platforms.length === 0) {
-      throw new ValidationError("platforms must be a non-empty array.");
-    }
-    try {
-      platforms = input.platforms.map((p) => assertPlatform(p));
-    } catch (err) {
-      throw new ValidationError(err instanceof Error ? err.message : "Invalid platform.");
-    }
-  }
+  const { date, slug, angleTitle, draft, platforms } = parsePickInput(input);
 
   const relIdea = ideaPath(date, slug);
   let doc: MarkdownDoc;
@@ -133,19 +109,17 @@ export async function pickIdeaAngle(input: {
   doc.body = updateYourPickSection(doc.body, angleTitle);
   await writeMarkdown(relIdea, doc);
 
-  const angles = parseAnglesFromBody(doc.body);
-  const matched = angles.find((a) => typeof a?.title === "string" && a.title.trim() === angleTitle);
-  const angleFormat: "text" | "carousel" = matched?.format === "carousel" ? "carousel" : "text";
+  const format = angleFormat(doc.body, angleTitle);
 
-  if (input.draft !== true) {
-    return { ok: true, path: relIdea, picked: angleTitle, format: angleFormat };
+  if (!draft) {
+    return { ok: true, path: relIdea, picked: angleTitle, format };
   }
 
-  if (angleFormat === "carousel") {
+  if (format === "carousel") {
     return { ok: true, path: relIdea, picked: angleTitle, format: "carousel" };
   }
 
-  const topic = typeof doc.data.topic === "string" && doc.data.topic.trim() ? doc.data.topic.trim() : angleTitle;
+  const topic = pickTopic(doc, angleTitle);
   let draftOut;
   try {
     draftOut = await draftDaily({
@@ -183,7 +157,7 @@ export async function pickIdeaAngle(input: {
     }),
   );
 
-  return { ok: true, path: relIdea, picked: angleTitle, format: angleFormat, draftResults };
+  return { ok: true, path: relIdea, picked: angleTitle, format, draftResults };
 }
 
 export type PersistedVariant = {
@@ -226,22 +200,9 @@ async function listPostVariants(date: string, platform: Platform): Promise<Persi
 }
 
 export async function getDailyPostState(input: { date: unknown; platform: unknown }) {
-  let date: string;
-  let platform: Platform;
-  try {
-    date = assertDate(input.date);
-    platform = assertPlatform(input.platform);
-  } catch (err) {
-    throw new ValidationError(err instanceof Error ? err.message : "Invalid date or platform.");
-  }
+  const { date, platform } = parseDatePlatform(input);
 
-  let post: PostDoc;
-  try {
-    post = await readPost(date, platform);
-  } catch (err) {
-    if (isEnoent(err)) throw new NotFoundError("Post not found.");
-    throw err;
-  }
+  const post = await readPostOr404(date, platform, "Post not found.");
 
   let rawBody: string | null = null;
   try {
@@ -261,10 +222,6 @@ export async function getDailyPostState(input: { date: unknown; platform: unknow
   };
 }
 
-function resetReview(doc: PostDoc): void {
-  if (doc.data.status !== undefined && doc.data.status !== "draft") doc.data.status = "draft";
-}
-
 export async function updateDailyPostMeta(input: {
   date: unknown;
   platform: unknown;
@@ -274,117 +231,39 @@ export async function updateDailyPostMeta(input: {
   selected_variant_index?: unknown;
   body?: unknown;
 }) {
-  let date: string;
-  let platform: Platform;
-  try {
-    date = assertDate(input.date);
-    platform = assertPlatform(input.platform);
-  } catch (err) {
-    throw new ValidationError(err instanceof Error ? err.message : "Invalid date or platform.");
-  }
+  const meta = parseMetaInput(input);
+  const { date, platform } = meta;
 
-  if (input.review_required !== undefined && typeof input.review_required !== "boolean") {
-    throw new ValidationError("review_required must be a boolean.");
-  }
-  if (input.status !== undefined && input.status !== "draft" && input.status !== "reviewed") {
-    throw new ValidationError('status must be "draft" or "reviewed".');
-  }
-  if (
-    input.edit_rating !== undefined &&
-    input.edit_rating !== null &&
-    (typeof input.edit_rating !== "number" ||
-      !Number.isInteger(input.edit_rating) ||
-      input.edit_rating < 1 ||
-      input.edit_rating > 5)
-  ) {
-    throw new ValidationError("edit_rating must be null or an integer from 1 to 5.");
-  }
+  const post = await readPostOr404(date, platform, "Post not found.");
 
-  if (input.body !== undefined && (typeof input.body !== "string" || input.body.trim() === "")) {
-    throw new ValidationError("body must be non-empty text.");
-  }
-  if (input.body !== undefined && input.selected_variant_index !== undefined) {
-    throw new ValidationError("Send either body or selected_variant_index, not both.");
-  }
-
-  let selectedVariantIdx: number | undefined;
-  if (input.selected_variant_index !== undefined) {
-    try {
-      selectedVariantIdx = assertVariantIndex(input.selected_variant_index);
-    } catch (err) {
-      throw new ValidationError(err instanceof Error ? err.message : "Invalid selected_variant_index.");
-    }
-  }
-
-  if (
-    input.review_required === undefined &&
-    input.status === undefined &&
-    input.edit_rating === undefined &&
-    selectedVariantIdx === undefined &&
-    input.body === undefined
-  ) {
-    throw new ValidationError("Provide at least one field to update.");
-  }
-
-  let post: PostDoc;
-  try {
-    post = await readPost(date, platform);
-  } catch (err) {
-    if (isEnoent(err)) throw new NotFoundError("Post not found.");
-    throw err;
-  }
-
-  if (selectedVariantIdx !== undefined) {
-    let chosen: PostDoc;
-    try {
-      chosen = await readPost(date, platform, selectedVariantIdx);
-    } catch (err) {
-      if (isEnoent(err)) throw new NotFoundError("Variant not found.");
-      throw err;
-    }
-
-    post.body = `\n${chosen.body.trim()}\n`;
-    if (chosen.data.lint !== undefined) {
-      post.data.lint = chosen.data.lint;
-    }
-    post.data.variant_index = selectedVariantIdx;
-    resetReview(post);
+  if (meta.selectedVariantIdx !== undefined) {
+    const chosen = await readPostOr404(date, platform, "Variant not found.", meta.selectedVariantIdx);
+    applyVariantChoice(post, chosen, meta.selectedVariantIdx);
 
     const allVariants = await listPostVariants(date, platform);
     for (const v of allVariants) {
       const vDoc = await readPost(date, platform, v.variant_index);
-      vDoc.data.selected = v.variant_index === selectedVariantIdx;
+      vDoc.data.selected = v.variant_index === meta.selectedVariantIdx;
       await writeMarkdown(variantPath(date, platform, v.variant_index), vDoc);
     }
   }
 
-  if (typeof input.body === "string") {
-    post.body = `\n${input.body.trim()}\n`;
-    resetReview(post);
+  if (meta.body !== undefined) {
+    applyBodyEdit(post, meta.body);
   }
 
-  if (input.review_required !== undefined || typeof input.body === "string") {
-    if (input.review_required !== undefined) post.data.review_required = input.review_required;
-    const bodyText = post.body.trim();
-    const lint = lintPost({
-      platform,
-      body: bodyText,
-      length: validLengthOrUndefined(post.data.length),
-      reviewRequired: Boolean(post.data.review_required),
-      softWarnings: linterSoftWarnings(),
-    });
-    post.data.lint = {
-      hard: lint.hard.map(issueText),
-      soft: lint.soft.map(issueText),
-    };
+  if (meta.reviewRequired !== undefined || meta.body !== undefined) {
+    if (meta.reviewRequired !== undefined) post.data.review_required = meta.reviewRequired;
+    const lint = lintPost(postLintInput(platform, post.body.trim(), post, linterSoftWarnings()));
+    post.data.lint = lintPayload(lint);
   }
 
-  if (input.status !== undefined) {
-    post.data.status = input.status;
+  if (meta.status !== undefined) {
+    post.data.status = meta.status;
   }
 
-  if (input.edit_rating !== undefined) {
-    post.data.edit_rating = input.edit_rating;
+  if (meta.editRating !== undefined) {
+    post.data.edit_rating = meta.editRating;
   }
 
   await writeMarkdown(postPath(date, platform), post);
@@ -413,52 +292,15 @@ export async function humaniseText(input: {
       lint?: LintResult;
     }
 > {
-  if (typeof input.text !== "string" || input.text.trim() === "") {
-    throw new ValidationError("text is required and must be non-empty.");
-  }
-  const text = input.text;
-
-  if (input.scope !== undefined && input.scope !== "daily" && input.scope !== "week") {
-    throw new ValidationError('scope must be "daily" or "week".');
-  }
-  if (input.week !== undefined && typeof input.week !== "string") {
-    throw new ValidationError("week must be a string.");
-  }
-
-  let date: string | undefined;
-  if (input.date !== undefined) {
-    try {
-      date = assertDate(input.date);
-    } catch (err) {
-      throw new ValidationError(err instanceof Error ? err.message : "Invalid date.");
-    }
-  }
-
-  let platform: Platform | undefined;
-  if (input.platform !== undefined) {
-    try {
-      platform = assertPlatform(input.platform);
-    } catch (err) {
-      throw new ValidationError(err instanceof Error ? err.message : "Invalid platform.");
-    }
-  }
-
-  if (date !== undefined && platform === undefined && input.scope !== "week") {
-    throw new ValidationError("platform is required when date is provided.");
-  }
+  const { text, scope, date, platform } = parseHumaniseInput(input);
 
   if (!humanise()) {
     return { skipped: true, reason: "Humanise is off." };
   }
 
   let postDoc: PostDoc | null = null;
-  if (date && platform && input.scope !== "week") {
-    try {
-      postDoc = await readPost(date, platform);
-    } catch (err) {
-      if (isEnoent(err)) throw new NotFoundError("Post not found.");
-      throw err;
-    }
+  if (date && platform && scope !== "week") {
+    postDoc = await readPostOr404(date, platform, "Post not found.");
   }
 
   const { data: res } = await callJson("humanise", { user: humaniseUser(text) }, HumaniseSchema);
@@ -474,30 +316,14 @@ export async function humaniseText(input: {
     };
   }
 
-  if (date && platform && postDoc && input.scope !== "week") {
+  if (date && platform && postDoc && scope !== "week") {
     const rPath = rawPath(date, platform);
     if (!(await fileExists(rPath))) {
-      await writeMarkdown(rPath, {
-        data: { id: `${date}-${platform}-raw`, platform, humanised: false },
-        body: `\n${text}\n`,
-      });
+      await writeMarkdown(rPath, rawDoc(date, platform, text));
     }
 
-    const lint = lintPost({
-      platform,
-      body: rewrite,
-      length: validLengthOrUndefined(postDoc.data.length),
-      reviewRequired: Boolean(postDoc.data.review_required),
-      softWarnings: linterSoftWarnings(),
-    });
-
-    postDoc.body = `\n${rewrite}\n`;
-    postDoc.data.humanised = true;
-    resetReview(postDoc);
-    postDoc.data.lint = {
-      hard: lint.hard.map(issueText),
-      soft: lint.soft.map(issueText),
-    };
+    const lint = lintPost(postLintInput(platform, rewrite, postDoc, linterSoftWarnings()));
+    applyHumanised(postDoc, rewrite, lint);
     await writeMarkdown(postPath(date, platform), postDoc);
 
     return {
@@ -537,55 +363,8 @@ export function lintPostAction(input: {
   length?: unknown;
   reviewRequired?: unknown;
 }): LintResult {
-  let platform: Platform;
-  try {
-    platform = assertPlatform(input.platform);
-  } catch (err) {
-    throw new ValidationError(err instanceof Error ? err.message : "Invalid platform.");
-  }
-
-  if (typeof input.body !== "string") {
-    throw new ValidationError("body must be a string.");
-  }
-  if (input.hook !== undefined && typeof input.hook !== "string") {
-    throw new ValidationError("hook must be a string.");
-  }
-  if (
-    input.hashtags !== undefined &&
-    (!Array.isArray(input.hashtags) || input.hashtags.some((h) => typeof h !== "string"))
-  ) {
-    throw new ValidationError("hashtags must be an array of strings.");
-  }
-  if (
-    input.questionCount !== undefined &&
-    (typeof input.questionCount !== "number" || !Number.isFinite(input.questionCount) || input.questionCount < 0)
-  ) {
-    throw new ValidationError("questionCount must be a non-negative number.");
-  }
-  if (input.reviewRequired !== undefined && typeof input.reviewRequired !== "boolean") {
-    throw new ValidationError("reviewRequired must be a boolean.");
-  }
-
-  const normLength = input.length !== undefined ? normalizeLength(input.length) : undefined;
-
-  return lintPost({
-    platform,
-    body: input.body,
-    ...(input.hook !== undefined ? { hook: input.hook } : {}),
-    ...(input.hashtags !== undefined ? { hashtags: input.hashtags } : {}),
-    ...(input.questionCount !== undefined ? { questionCount: input.questionCount } : {}),
-    ...(normLength !== undefined ? { length: normLength } : {}),
-    ...(input.reviewRequired !== undefined ? { reviewRequired: input.reviewRequired } : {}),
-    softWarnings: linterSoftWarnings(),
-  });
+  return lintPost({ ...parseLintInput(input), softWarnings: linterSoftWarnings() });
 }
-
-export type VariantItem = {
-  variant_index: number;
-  hook: string;
-  body: string;
-  lint: LintResult;
-};
 
 export async function generateVariants(input: {
   body: unknown;
@@ -596,51 +375,15 @@ export async function generateVariants(input: {
   length?: unknown;
   count?: unknown;
 }): Promise<{ skipped: true; reason: string; variants: VariantItem[] } | { skipped: false; variants: VariantItem[] }> {
-  if (typeof input.body !== "string" || input.body.trim() === "") {
-    throw new ValidationError("body is required and must be non-empty.");
-  }
-  const body = input.body;
-
-  let date: string | undefined;
-  if (input.date !== undefined) {
-    try {
-      date = assertDate(input.date);
-    } catch (err) {
-      throw new ValidationError(err instanceof Error ? err.message : "Invalid date.");
-    }
-  }
-
-  let platform: Platform | undefined;
-  if (input.platform !== undefined) {
-    try {
-      platform = assertPlatform(input.platform);
-    } catch (err) {
-      throw new ValidationError(err instanceof Error ? err.message : "Invalid platform.");
-    }
-  }
-
-  if (date !== undefined && platform === undefined) {
-    throw new ValidationError("platform is required when date is provided.");
-  }
-
-  const normLength = input.length !== undefined ? normalizeLength(input.length) : undefined;
-
-  if (input.topic !== undefined && typeof input.topic !== "string") {
-    throw new ValidationError("topic must be a string.");
-  }
-  if (input.angle !== undefined && typeof input.angle !== "string") {
-    throw new ValidationError("angle must be a string.");
-  }
+  const parsed = parseVariantsInput(input);
+  const { body, date, platform } = parsed;
 
   const flagN = variantsFlag();
   if (flagN === 1) {
     return { skipped: true, reason: "Variants are off.", variants: [] };
   }
 
-  const n = input.count ?? flagN;
-  if (n !== 2 && n !== 3) {
-    throw new ValidationError("count must be 2 or 3.");
-  }
+  const n = variantCount(input.count, flagN);
 
   if (date && platform) {
     for (let i = 1; i <= 3; i++) {
@@ -651,63 +394,39 @@ export async function generateVariants(input: {
     }
   }
 
-  let existing: PostDoc | null = null;
-  if (date && platform) {
-    try {
-      existing = await readPost(date, platform);
-    } catch (err) {
-      if (!isEnoent(err)) throw err;
-    }
-  }
-
-  const resolvedLength = normLength ?? validLengthOrUndefined(existing?.data.length);
-  const resolvedReviewRequired = Boolean(existing?.data.review_required ?? false);
-  const resolvedTopic = input.topic ?? (typeof existing?.data.topic === "string" ? existing.data.topic : "");
-  const resolvedAngle = input.angle ?? (typeof existing?.data.angle === "string" ? existing.data.angle : "");
-  const resolvedModel = typeof existing?.data.model === "string" ? existing.data.model : "variants";
-  const resolvedHumanised = Boolean(existing?.data.humanised ?? false);
+  const existing = date && platform ? await readPostOrNull(date, platform) : null;
+  const ctx = variantContext(parsed, existing);
 
   const { data: rawList } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
-  const sorted = [...rawList].sort((a, b) => a.variant_index - b.variant_index).slice(0, n);
-
-  const lintPlatform: Platform = platform ?? "linkedin";
-  const variants: VariantItem[] = [];
-
-  for (const item of sorted) {
-    const vb = stripFences(item.body);
-    if (!keepsNumbers(body, vb)) continue;
-    const idx = variants.length + 1;
-    const lint = lintPost({
-      platform: lintPlatform,
-      body: vb,
-      hook: item.hook,
-      ...(resolvedLength ? { length: resolvedLength } : {}),
-      reviewRequired: resolvedReviewRequired,
+  const variants = selectVariants(
+    body,
+    rawList.map((item) => ({ ...item, body: stripFences(item.body) })),
+    n,
+    {
+      platform: platform ?? "linkedin",
+      ...(ctx.length ? { length: ctx.length } : {}),
+      reviewRequired: ctx.reviewRequired,
       softWarnings: linterSoftWarnings(),
-    });
-    variants.push({ variant_index: idx, hook: item.hook, body: vb, lint });
-  }
+    },
+  );
 
   if (date && platform) {
     for (const v of variants) {
       const rel = await saveVariant({
         date,
         platform,
-        topic: resolvedTopic,
-        angle: resolvedAngle,
-        model: resolvedModel,
+        topic: ctx.topic,
+        angle: ctx.angle,
+        model: ctx.model,
         body: v.body,
-        length: resolvedLength ?? "medium",
-        humanised: resolvedHumanised,
-        reviewRequired: resolvedReviewRequired,
+        length: ctx.length ?? "medium",
+        humanised: ctx.humanised,
+        reviewRequired: ctx.reviewRequired,
         variantIndex: v.variant_index,
         selected: false,
       });
       const vDoc = await readMarkdown(rel);
-      vDoc.data.lint = {
-        hard: v.lint.hard.map(issueText),
-        soft: v.lint.soft.map(issueText),
-      };
+      vDoc.data.lint = lintPayload(v.lint);
       await writeMarkdown(rel, vDoc);
     }
   }
@@ -732,36 +451,11 @@ export async function regenerateLength(input: {
   previousPath: string | null;
   lint: LintResult;
 }> {
-  let date: string;
-  let platform: Platform;
-  try {
-    date = assertDate(input.date);
-    platform = assertPlatform(input.platform);
-  } catch (err) {
-    throw new ValidationError(err instanceof Error ? err.message : "Invalid date or platform.");
-  }
+  const parsed = parseRegenerateInput(input);
+  const { date, platform, length: normLength } = parsed;
 
-  const normLength = normalizeLength(input.length);
-
-  if (input.topic !== undefined && typeof input.topic !== "string") {
-    throw new ValidationError("topic must be a string.");
-  }
-  if (input.angle !== undefined && typeof input.angle !== "string") {
-    throw new ValidationError("angle must be a string.");
-  }
-  if (input.pillar !== undefined && typeof input.pillar !== "string") {
-    throw new ValidationError("pillar must be a string.");
-  }
-
-  let existing: PostDoc | null = null;
-  try {
-    existing = await readPost(date, platform);
-  } catch (err) {
-    if (!isEnoent(err)) throw err;
-  }
-
-  const topic = (input.topic?.trim() || (typeof existing?.data.topic === "string" ? existing.data.topic.trim() : "")) ?? "";
-  const angle = (input.angle?.trim() || (typeof existing?.data.angle === "string" ? existing.data.angle.trim() : "")) ?? "";
+  const existing = await readPostOrNull(date, platform);
+  const { topic, angle } = regenerateTopicAngle(parsed, existing);
 
   if (!existing && (!topic || !angle)) {
     throw new NotFoundError("Post not found.");
@@ -772,17 +466,8 @@ export async function regenerateLength(input: {
 
   let previousPath: string | null = null;
   if (existing) {
-    const prevBody = existing.body.trim();
-    previousPath = `${dailyDir(date)}/raw/${platform}-prev-${normLength}.md`;
-    await writeMarkdown(previousPath, {
-      data: {
-        id: `${date}-${platform}-prev-${normLength}`,
-        platform,
-        length: validLengthOrUndefined(existing.data.length) ?? "medium",
-        saved_at: new Date().toISOString(),
-      },
-      body: `\n${prevBody}\n`,
-    });
+    previousPath = prevPath(dailyDir(date), platform, normLength);
+    await writeMarkdown(previousPath, previousDoc(date, platform, normLength, existing, new Date().toISOString()));
   }
 
   const voice = (await readVoice("voice.md")) ?? NO_VOICE;
@@ -801,24 +486,13 @@ export async function regenerateLength(input: {
   const { raw: rawGenerated, body: text, humanised: didHumanise, model, lint } = draft;
 
   if (didHumanise) {
-    await writeMarkdown(rawPath(date, platform), {
-      data: { id: `${date}-${platform}-raw`, platform, humanised: false },
-      body: `\n${rawGenerated}\n`,
-    });
+    await writeMarkdown(rawPath(date, platform), rawDoc(date, platform, rawGenerated));
   } else {
     await fs.rm(resolveContentPath(rawPath(date, platform)), { force: true });
   }
 
   if (existing) {
-    existing.data.length = normLength;
-    existing.data.model = model;
-    existing.data.humanised = didHumanise;
-    existing.data.lint = {
-      hard: lint.hard.map(issueText),
-      soft: lint.soft.map(issueText),
-    };
-    existing.body = `\n${text}\n`;
-    resetReview(existing);
+    applyRegenerated(existing, { length: normLength, model, humanised: didHumanise, lint, body: text });
     await writeMarkdown(postPath(date, platform), existing);
   } else {
     const rel = await savePost({
@@ -833,10 +507,7 @@ export async function regenerateLength(input: {
       ...(didHumanise ? { rawBody: rawGenerated } : {}),
     });
     const saved = await readMarkdown(rel);
-    saved.data.lint = {
-      hard: lint.hard.map(issueText),
-      soft: lint.soft.map(issueText),
-    };
+    saved.data.lint = lintPayload(lint);
     await writeMarkdown(rel, saved);
   }
 

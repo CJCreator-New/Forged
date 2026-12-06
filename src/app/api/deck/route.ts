@@ -1,4 +1,4 @@
-import { generateDeck } from "../../../lib/deck/generate";
+import { generateDeck } from "../../../lib/pipeline/deck";
 import { conflictAs } from "../../../lib/http/errors";
 import { route } from "../../../lib/http/handler";
 import { DeckBody } from "../../../lib/schemas/requests";

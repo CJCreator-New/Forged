@@ -1,5 +1,5 @@
 import type { Channel, Deck } from "../deck";
-import { generateDeckSlides } from "../deck/generate";
+import { generateDeckSlides } from "./deck";
 import type { Styling } from "../deck/styling";
 import {
   carouselRender,

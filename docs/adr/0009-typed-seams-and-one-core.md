@@ -28,7 +28,7 @@ Add typed seams at three boundaries and keep one implementation behind each. No 
    Lib throws typed errors and never relies on message text. The `logo` route moves to the same shape.
 3. **One draft core and one deck core.**
    - `pipeline/draft.ts` exports `draftPost(input, deps)`, which daily, week and regenerate all call.
-   - `week.ts` calls `deck/generate`.
+   - `week.ts` calls `pipeline/deck.ts`.
    - Shared helpers (`readVoice`, `issueText`, `isEnoent`, `assertWeek`) each live in exactly one place.
    - `now` and the resolved feature flags are passed in at the entry point instead of being read deep inside the pipeline.
 4. **Layers, enforced by a guardrail.**
@@ -83,11 +83,11 @@ Phase 0 is independent bug fixes, safe to ship today. Phases 1a, 1b and 1c run i
    - the duplicate `exportError` banner in the carousel is removed
 1a. [x] (2026-12-06) `src/lib/schemas/`: enums, calendar, post frontmatter, week and request schemas, all with no node imports. Client lint, perf and error parsers are in `src/lib/client/parsers.ts`. **Still open:** response schemas plus typed `apiJson` per endpoint, and replacing the client's own copies of the types with `src/lib/schemas` (1d).
 1b. [x] (2026-12-06) All 20 route files use `route()`. `week/route.ts` went from 345 to 26 lines, and `updatePillarBody` is now in the store. Status changes: "already exists" 500→409, unknown platform 500→400, model failure 500→502, non-boolean `reviewRequired` is now 400.
-1c. [x] (2026-12-06) `pipeline/draft.ts` `draftPost()` serves daily, week and regenerate. `deck/generate.ts` `generateDeckSlides()` serves daily and week. Shared helpers each live in one place (`store/voice.ts`, `store/fs-utils.ts`, `pipeline/shared.ts`), and `callJson` returns `{ data, model, attempts }`. **Deferred:** splitting `daily-actions.ts`; moving the deck to `callJson` (it needs validation errors fed back to the model on retry); `updateWeekPost` parsing through the schema.
+1c. [x] (2026-12-06) `pipeline/draft.ts` `draftPost()` serves daily, week and regenerate. `pipeline/deck.ts` (was `deck/generate.ts`) `generateDeckSlides()` serves daily and week. Shared helpers each live in one place (`store/voice.ts`, `store/fs-utils.ts`, `pipeline/shared.ts`), and `callJson` returns `{ data, model, attempts }`. **Deferred:** splitting `daily-actions.ts`; moving the deck to `callJson` (it needs validation errors fed back to the model on retry); `updateWeekPost` parsing through the schema.
 2. [ ] The deck/gateway moves (the layer guardrail landed in item 3). Split `store/log.ts` (codec, scan) and `store/weeks.ts` (calendar, paths, io). `export/zip.ts` goes through the store.
 3. [x] (2026-12-06, owner approved) Guardrails: `route-exports` catches type, interface, enum, default and list exports; `client-fetch` scans `src/lib/client`; new `route-wrapper` and `layers`. The layer allowlist holds `render/html → icons` and `schemas/requests → store/daily` and can only shrink. Model route types moved to `src/lib/schemas/models.ts`.
 4. [ ] Follow-ups: ADR 0010 (flags loaded on the server), then the carousel and result-card split.
 
 ## Code
 
-`src/lib/schemas/`, `src/lib/http/handler.ts`, `src/lib/http/errors.ts`, `src/lib/pipeline/draft.ts`, `src/lib/deck/generate.ts`, `src/lib/client/parsers.ts`, `src/lib/client/api.ts`, `src/guardrails/`
+`src/lib/schemas/`, `src/lib/http/handler.ts`, `src/lib/http/errors.ts`, `src/lib/pipeline/draft.ts`, `src/lib/pipeline/deck.ts`, `src/lib/client/parsers.ts`, `src/lib/client/api.ts`, `src/guardrails/`
