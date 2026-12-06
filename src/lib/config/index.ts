@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { z } from "zod";
 import { FEATURE_DEFAULTS } from "../features/defaults";
+import { isEnoent } from "../store/fs-utils";
 import {
   FeaturesConfigSchema,
   ModelsConfigSchema,
@@ -31,10 +32,6 @@ interface CacheEntry<T> {
 
 const featuresCache = new Map<string, CacheEntry<FeaturesConfig>>();
 const modelsCache = new Map<string, CacheEntry<ModelsConfig>>();
-
-function isEnoent(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException | null)?.code === "ENOENT";
-}
 
 function toStamp(stat: fs.Stats): StatStamp {
   return {

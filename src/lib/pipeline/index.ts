@@ -10,20 +10,10 @@ import { readMarkdown, writeMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { saveIdeas } from "../store/ideas";
 import { savePost, saveVariant, type PostLength } from "../store/posts";
-import {
-  NO_VOICE,
-  adaptSystem,
-  adaptUser,
-  humaniseUser,
-  ideasUser,
-  inRange,
-  measure,
-  variantsUser,
-  BODY_RANGES,
-  UNIT,
-  type Platform,
-} from "./prompts";
-import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
+import { readVoice } from "../store/voice";
+import { draftPost } from "./draft";
+import { NO_VOICE, adaptUser, ideasUser, variantsUser, type Platform } from "./prompts";
+import { VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
 
 export type { Platform } from "./prompts";
 
@@ -42,10 +32,6 @@ async function assertNoneExist(rels: string[]): Promise<void> {
       throw new Error(`Target already exists, stopping without writing: content/${rel}`);
     }
   }
-}
-
-function issueText(i: Issue): string {
-  return `${i.id}: ${i.message}`;
 }
 
 function modelLog(task: string, model: string): void {
@@ -108,10 +94,6 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
   return { path: savedPath, angles, draftable: angles.filter((a) => a.format !== "carousel") };
 }
 
-const VariantsSchema = z.array(
-  z.object({ variant_index: z.number().int(), hook: z.string(), body: z.string().min(1) }),
-);
-
 export interface PlatformResult {
   platform: Platform;
   path: string;
@@ -127,16 +109,6 @@ export interface PlatformResult {
 
 export interface DraftDailyResult {
   results: PlatformResult[];
-}
-
-async function readVoice(voiceFile: string): Promise<string | null> {
-  try {
-    const text = await fs.readFile(resolveContentPath(voiceFile), "utf8");
-    return text.trim() === "" ? null : text;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
 }
 
 function lintBody(platform: Platform, body: string, length: PostLength, hook?: string) {
@@ -170,40 +142,21 @@ async function draftOne(
   p: { date: string; topic: string; angle: string; voice: string; voiceMissing: boolean },
 ): Promise<PlatformResult> {
   const length = lengthFlag() as PostLength;
-  const notes: string[] = p.voiceMissing ? ["voice_missing"] : [];
-  const system = adaptSystem(platform, length, p.voice);
-
-  let gen = await callModel("adapt", { system, user: adaptUser(platform, length, p.topic, p.angle) });
-  modelLog("adapt", gen.model);
-  let raw = stripFences(gen.text);
-  const attempts = [...gen.attempts];
-  if (!inRange(platform, length, raw)) {
-    const [min, max] = BODY_RANGES[platform][length];
-    const note = `Your previous attempt was ${measure(platform, raw)} ${UNIT[platform]}. It must be ${min} to ${max} ${UNIT[platform]}.`;
-    gen = await callModel("adapt", { system, user: adaptUser(platform, length, p.topic, p.angle, note) });
-    modelLog("adapt", gen.model);
-    raw = stripFences(gen.text);
-    attempts.push(...gen.attempts);
-    if (!inRange(platform, length, raw)) notes.push("length_miss");
-  }
-  const model = gen.model;
-
-  let body = raw;
-  let humanised = false;
-  if (humanise()) {
-    try {
-      const h = await callJson("humanise", { user: humaniseUser(raw) }, HumaniseSchema);
-      const rewrite = stripFences(h.rewrite);
-      if (keepsNumbers(raw, rewrite)) {
-        body = rewrite;
-        humanised = true;
-      } else {
-        notes.push("humanise_failed");
-      }
-    } catch {
-      notes.push("humanise_failed");
-    }
-  }
+  const draft = await draftPost(
+    {
+      platform,
+      length,
+      voice: p.voice,
+      user: (note) => adaptUser(platform, length, p.topic, p.angle, note),
+      humanise: humanise(),
+      reviewRequired: false,
+      softWarnings: linterSoftWarnings(),
+    },
+    { callModel, callJson, onModel: modelLog },
+  );
+  const { raw, humanised, model, attempts } = draft;
+  const notes: string[] = [...(p.voiceMissing ? ["voice_missing"] : []), ...draft.notes];
+  let body = draft.body;
 
   const n = variantsFlag();
   const candidates: { hook: string; body: string; lint: ReturnType<typeof lintBody> }[] = [];
@@ -227,8 +180,7 @@ async function draftOne(
   const chosen = candidates.findIndex((c) => c.lint.passed);
   if (chosen >= 0) body = candidates[chosen].body;
 
-  const finalLint =
-    chosen >= 0 ? candidates[chosen].lint : lintBody(platform, body, length);
+  const finalLint = chosen >= 0 ? candidates[chosen].lint : draft.lint;
 
   const base = { date: p.date, platform, topic: p.topic, angle: p.angle, model, length, humanised };
   for (let i = 0; i < candidates.length; i++) {
