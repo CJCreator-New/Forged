@@ -1,24 +1,35 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import type { Deck } from "../deck";
+import { assertWeek } from "../schemas/calendar";
 import {
-  PLATFORMS,
-  assertDate,
-  assertPlatform,
-  type Platform,
-} from "./daily";
+  EDIT_RATINGS,
+  POST_LENGTHS,
+  POST_STATUSES,
+  type EditRating,
+  type PostFormat,
+  type PostLength,
+  type PostStatus,
+} from "../schemas/enums";
+import { parseFrontmatter, parsePostFrontmatter } from "../schemas/post";
+import {
+  BriefFrontmatterSchema,
+  PillarFrontmatterSchema,
+  type WeekBriefDoc,
+  type WeekDayDeckEntry,
+  type WeekDayPostEntry,
+  type WeekDayState,
+  type WeekPillarDoc,
+  type WeekState,
+} from "../schemas/week";
+import { PLATFORMS, assertDate, assertPlatform } from "./daily";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
-import type { PostLength } from "./posts";
+import type { PostDoc } from "./posts";
 
-export const POST_STATUSES = ["draft", "reviewed", "rendered", "exported"] as const;
-export type PostStatus = (typeof POST_STATUSES)[number];
-
-export const EDIT_RATINGS = ["as-is", "light", "rewrite"] as const;
-export type EditRating = (typeof EDIT_RATINGS)[number];
-
-const WEEK_RE = /^(\d{4})-W(\d{2})$/;
-const LENGTHS: readonly string[] = ["short", "medium", "long"];
+export { assertDateInWeek, assertWeek, getWeekDates, isoWeekMonday } from "../schemas/calendar";
+export { EDIT_RATINGS, POST_STATUSES, type EditRating, type PostStatus } from "../schemas/enums";
+export type { WeekDayState, WeekState } from "../schemas/week";
 
 export interface WeekBriefInput {
   goal: string;
@@ -28,7 +39,7 @@ export interface WeekBriefInput {
   link?: string;
   topic?: string;
   angle?: string;
-  format?: "text" | "carousel";
+  format?: PostFormat;
   review_required?: boolean;
 }
 
@@ -46,7 +57,7 @@ export interface WeekPostInput {
   platform: string;
   topic: string;
   angle: string;
-  format?: "text" | "carousel";
+  format?: PostFormat;
   model: string;
   body: string;
   length: PostLength;
@@ -64,87 +75,10 @@ export interface WeekPostPatch {
   status?: PostStatus;
   review_required?: boolean;
   edit_rating?: EditRating | null;
-  format?: "text" | "carousel";
+  format?: PostFormat;
   rendered?: boolean;
   lint?: { hard: string[]; soft: string[] };
   body?: string;
-}
-
-interface WeekDayPostEntry {
-  platform: Platform;
-  path: string;
-  data: Record<string, unknown>;
-  body: string;
-}
-
-interface WeekDayDeckEntry {
-  channel: Platform;
-  path: string;
-  deck: unknown;
-}
-
-export interface WeekDayState {
-  date: string;
-  posts: WeekDayPostEntry[];
-  decks: WeekDayDeckEntry[];
-}
-
-export interface WeekState {
-  week: string;
-  brief: ({ path: string } & MarkdownDoc) | null;
-  pillar: ({ path: string } & MarkdownDoc) | null;
-  days: WeekDayState[];
-}
-
-function isoWeekMonday(year: number, weekNum: number): Date {
-  const jan4 = new Date(Date.UTC(year, 0, 4));
-  const dayOfWeek = jan4.getUTCDay() || 7;
-  const week1Monday = new Date(Date.UTC(year, 0, 4 - (dayOfWeek - 1)));
-  return new Date(week1Monday.getTime() + (weekNum - 1) * 7 * 86_400_000);
-}
-
-export function assertWeek(value: unknown): string {
-  if (typeof value !== "string") {
-    throw new Error("Week must be in YYYY-Www format (for example 2026-W48).");
-  }
-  const m = WEEK_RE.exec(value);
-  if (!m) {
-    throw new Error("Week must be in YYYY-Www format (for example 2026-W48).");
-  }
-  const year = Number(m[1]);
-  const weekNum = Number(m[2]);
-  if (weekNum < 1 || weekNum > 53) {
-    throw new Error(`Invalid week number: ${value}`);
-  }
-  const monday = isoWeekMonday(year, weekNum);
-  if (weekNum === 53) {
-    const thursday = new Date(monday.getTime() + 3 * 86_400_000);
-    if (thursday.getUTCFullYear() !== year) {
-      throw new Error(`Year ${year} does not have a week 53.`);
-    }
-  }
-  return value;
-}
-
-export function getWeekDates(week: string): string[] {
-  assertWeek(week);
-  const [, yStr, wStr] = WEEK_RE.exec(week)!;
-  const monday = isoWeekMonday(Number(yStr), Number(wStr));
-  const dates: string[] = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(monday.getTime() + i * 86_400_000);
-    dates.push(d.toISOString().slice(0, 10));
-  }
-  return dates;
-}
-
-export function assertDateInWeek(week: string, date: string): string {
-  const w = assertWeek(week);
-  const d = assertDate(date);
-  if (!getWeekDates(w).includes(d)) {
-    throw new Error(`Date ${d} does not belong to week ${w}.`);
-  }
-  return d;
 }
 
 function weekDir(week: string): string {
@@ -215,10 +149,10 @@ function formatBriefBody(b: WeekBriefInput): string {
   return `\n${lines.join("\n")}\n`;
 }
 
-export async function readBrief(week: string): Promise<{ path: string } & MarkdownDoc> {
+export async function readBrief(week: string): Promise<WeekBriefDoc> {
   const rel = briefPath(week);
   const doc = await readMarkdown(rel);
-  return { path: rel, ...doc };
+  return { path: rel, data: parseFrontmatter(BriefFrontmatterSchema, doc.data, rel), body: doc.body };
 }
 
 export async function saveBrief(week: string, brief: WeekBriefInput | string): Promise<string> {
@@ -250,10 +184,10 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
   return rel;
 }
 
-export async function readPillar(week: string): Promise<{ path: string } & MarkdownDoc> {
+export async function readPillar(week: string): Promise<WeekPillarDoc> {
   const rel = pillarPath(week);
   const doc = await readMarkdown(rel);
-  return { path: rel, ...doc };
+  return { path: rel, data: parseFrontmatter(PillarFrontmatterSchema, doc.data, rel), body: doc.body };
 }
 
 export async function savePillar(week: string, pillar: WeekPillarInput | string): Promise<string> {
@@ -279,17 +213,17 @@ export async function readWeekPost(
   week: string,
   date: string,
   platform: string,
-): Promise<{ path: string } & MarkdownDoc> {
+): Promise<PostDoc> {
   const rel = weekPostPath(week, date, platform);
   const doc = await readMarkdown(rel);
-  return { path: rel, ...doc };
+  return { path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body };
 }
 
 export async function saveWeekPost(input: WeekPostInput): Promise<string> {
   const w = assertWeek(input.week);
   const d = assertDate(input.date);
   const p = assertPlatform(input.platform);
-  if (!LENGTHS.includes(input.length)) {
+  if (!(POST_LENGTHS as readonly string[]).includes(input.length)) {
     throw new Error("Length must be short, medium or long.");
   }
   const status = input.status ?? "draft";

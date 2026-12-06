@@ -1,6 +1,8 @@
 import { promises as fs } from "node:fs";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
+import { POST_LENGTHS, type PostLength } from "../schemas/enums";
+import { parsePostFrontmatter, type PostFrontmatter } from "../schemas/post";
 import {
   PLATFORMS,
   assertDate,
@@ -13,7 +15,9 @@ import {
   type Platform,
 } from "./daily";
 
-export type PostLength = "short" | "medium" | "long";
+export type { PostLength } from "../schemas/enums";
+
+export type PostDoc = { path: string; data: PostFrontmatter; body: string };
 
 export type PostInput = {
   date: string;
@@ -31,10 +35,8 @@ export type PostInput = {
   rawBody?: string;
 };
 
-const LENGTHS: readonly string[] = ["short", "medium", "long"];
-
 function buildDoc(input: PostInput, date: string, platform: Platform, selected: boolean): MarkdownDoc {
-  if (!LENGTHS.includes(input.length)) throw new Error("Length must be short, medium or long.");
+  if (!(POST_LENGTHS as readonly string[]).includes(input.length)) throw new Error("Length must be short, medium or long.");
   const index = input.variantIndex === undefined ? 1 : assertVariantIndex(input.variantIndex);
   const id = selected ? `${date}-${platform}` : `${date}-${platform}-v${index}`;
   return {
@@ -86,11 +88,11 @@ export async function readPost(
   date: string,
   platform: string,
   variantIndex?: number,
-): Promise<{ path: string } & MarkdownDoc> {
+): Promise<PostDoc> {
   const rel =
     variantIndex === undefined ? postPath(date, platform) : variantPath(date, platform, variantIndex);
   const doc = await readMarkdown(rel);
-  return { path: rel, ...doc };
+  return { path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body };
 }
 
 export async function listDailyPosts(date: string): Promise<string[]> {

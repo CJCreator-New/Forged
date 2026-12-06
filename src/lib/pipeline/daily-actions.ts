@@ -19,7 +19,7 @@ import {
 import { readIdeas } from "../store/ideas";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
-import { readPost, savePost, saveVariant, type PostLength } from "../store/posts";
+import { readPost, savePost, saveVariant, type PostDoc, type PostLength } from "../store/posts";
 import { draftDaily, type PlatformResult } from "./index";
 import {
   BODY_RANGES,
@@ -276,7 +276,7 @@ export async function getDailyPostState(input: { date: unknown; platform: unknow
     throw new ValidationError(err instanceof Error ? err.message : "Invalid date or platform.");
   }
 
-  let post: { path: string } & MarkdownDoc;
+  let post: PostDoc;
   try {
     post = await readPost(date, platform);
   } catch (err) {
@@ -354,7 +354,7 @@ export async function updateDailyPostMeta(input: {
     throw new ValidationError("Provide at least one field to update.");
   }
 
-  let post: { path: string } & MarkdownDoc;
+  let post: PostDoc;
   try {
     post = await readPost(date, platform);
   } catch (err) {
@@ -363,7 +363,7 @@ export async function updateDailyPostMeta(input: {
   }
 
   if (selectedVariantIdx !== undefined) {
-    let chosen: { path: string } & MarkdownDoc;
+    let chosen: PostDoc;
     try {
       chosen = await readPost(date, platform, selectedVariantIdx);
     } catch (err) {
@@ -473,7 +473,7 @@ export async function humaniseText(input: {
     return { skipped: true, reason: "Humanise is off." };
   }
 
-  let postDoc: ({ path: string } & MarkdownDoc) | null = null;
+  let postDoc: PostDoc | null = null;
   if (date && platform && input.scope !== "week") {
     try {
       postDoc = await readPost(date, platform);
@@ -663,7 +663,7 @@ export async function generateVariants(input: {
     throw new ValidationError("count must be 2 or 3.");
   }
 
-  let existing: ({ path: string } & MarkdownDoc) | null = null;
+  let existing: PostDoc | null = null;
   if (date && platform) {
     try {
       existing = await readPost(date, platform);
@@ -765,7 +765,7 @@ export async function regenerateLength(input: {
     throw new ValidationError("pillar must be a string.");
   }
 
-  let existing: ({ path: string } & MarkdownDoc) | null = null;
+  let existing: PostDoc | null = null;
   try {
     existing = await readPost(date, platform);
   } catch (err) {
