@@ -6,8 +6,9 @@ import { carouselRender, logo as logoFlag } from "../features/flags";
 import { UnprocessableError } from "../http/errors";
 import { hasEmDash, hasEmoji } from "../linter";
 import { validateLogoFile } from "../assets/logo";
+import { resolveIconSvgs } from "../icons";
 import { resolveContentPath } from "../store/paths";
-import { buildDeckHtml, buildSlideHtml, type LogoRenderOptions } from "./html";
+import { buildDeckHtml, buildSlideHtml, type HtmlOptions, type LogoRenderOptions } from "./html";
 
 export type RenderResult =
   | { skipped: true; reason: string }
@@ -166,9 +167,12 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
       throw new UnprocessableError(`Render folder already has files: content/${relDir}. Nothing was changed.`);
     }
 
-    const logoOptions = { logo: loadLogo(deck, input.logoPath) };
-    const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, logoOptions));
-    const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, logoOptions) : "";
+    const htmlOptions: HtmlOptions = {
+      logo: loadLogo(deck, input.logoPath),
+      icons: resolveIconSvgs(deck.icons_on ? deck.slides.map((s) => s.icon) : []),
+    };
+    const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, htmlOptions));
+    const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, htmlOptions) : "";
 
     fs.mkdirSync(dir, { recursive: true });
     const files: string[] = [];

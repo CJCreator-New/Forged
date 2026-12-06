@@ -1,0 +1,361 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`slide and deck HTML stay byte-identical > clean-light instagram icons=false logo=false 1`] = `
+{
+  "deck": "696511ed9b4427f421fc4eafd974dd0efec013b0600c8e88962082816c10b4fb",
+  "slides": [
+    "e0cb01b2a290e95c46d73483cb382dc268b3afd9d7d556bd8f10bdbffbf6a265",
+    "04ec2f704acd1e9dabee882230827652d5d08b83b7ff588f7220e9c8ba528e4d",
+    "6fe40486d845ff0d678ebfebd44880840c8978aa718db2e5216f40962f7938d1",
+    "ddf5ff445961bc92e648546822f13b7071e0e1b37a7aed6588934249b4853152",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "214714869f921864620ef4f890c1fb0bac020c6ccefa1e8a203399d0cd42dfb1",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light instagram icons=false logo=true 1`] = `
+{
+  "deck": "5768c924e06b2af4717b5251ff5ce97238aa26b40373b45cb38d3cdd58c11a8b",
+  "slides": [
+    "fdfb8b1560c6aae8618cd0ffbcf1be72a01e1669d50686f64c3f21e7e6ca565a",
+    "04ec2f704acd1e9dabee882230827652d5d08b83b7ff588f7220e9c8ba528e4d",
+    "6fe40486d845ff0d678ebfebd44880840c8978aa718db2e5216f40962f7938d1",
+    "ddf5ff445961bc92e648546822f13b7071e0e1b37a7aed6588934249b4853152",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "c5a78383352d7ba7d624f8d88bafa901f7d5027cb41a7a09e628024ab0470e02",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light instagram icons=true logo=false 1`] = `
+{
+  "deck": "35c45037885832d75230c70b05dbcbb5516dfe8b08d936df15ba5f54c7325f27",
+  "slides": [
+    "45988999a5084b21b98bfc3a9b77aa631f435b0dc93cb4a6c03cd544654e7018",
+    "d43925411bc131cffa4ffec4679728afebe9450c3645b0176e2f3915e8c482ca",
+    "17a2ce66140fd8a5723fae6d9927cd3c67f6657b7b0e2c0eddebdffc37a2ae61",
+    "5bd6f352c143312708df6e87b47849974b2c3e1fe5f1b91410a6498fe38233af",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "7c911e5525f369f84812d02bbc9dd8252e77047b969a547b1d2c91ce44c110b8",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light instagram icons=true logo=true 1`] = `
+{
+  "deck": "96981e23ca6fdf7885777b148838e5ce0c94c8b947d761bd40bbb64075ca5ef6",
+  "slides": [
+    "f47edf18df4f724f1e99ef446bf251ee2abfddf03220ac3c1a8d28ddb2847f17",
+    "d43925411bc131cffa4ffec4679728afebe9450c3645b0176e2f3915e8c482ca",
+    "17a2ce66140fd8a5723fae6d9927cd3c67f6657b7b0e2c0eddebdffc37a2ae61",
+    "5bd6f352c143312708df6e87b47849974b2c3e1fe5f1b91410a6498fe38233af",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "288d0df2508190b28e73dcb831bdfad5d3646b4f9498f6b29d5d655a724d4d4a",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light linkedin icons=false logo=false 1`] = `
+{
+  "deck": "696511ed9b4427f421fc4eafd974dd0efec013b0600c8e88962082816c10b4fb",
+  "slides": [
+    "e0cb01b2a290e95c46d73483cb382dc268b3afd9d7d556bd8f10bdbffbf6a265",
+    "04ec2f704acd1e9dabee882230827652d5d08b83b7ff588f7220e9c8ba528e4d",
+    "6fe40486d845ff0d678ebfebd44880840c8978aa718db2e5216f40962f7938d1",
+    "ddf5ff445961bc92e648546822f13b7071e0e1b37a7aed6588934249b4853152",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "214714869f921864620ef4f890c1fb0bac020c6ccefa1e8a203399d0cd42dfb1",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light linkedin icons=false logo=true 1`] = `
+{
+  "deck": "5768c924e06b2af4717b5251ff5ce97238aa26b40373b45cb38d3cdd58c11a8b",
+  "slides": [
+    "fdfb8b1560c6aae8618cd0ffbcf1be72a01e1669d50686f64c3f21e7e6ca565a",
+    "04ec2f704acd1e9dabee882230827652d5d08b83b7ff588f7220e9c8ba528e4d",
+    "6fe40486d845ff0d678ebfebd44880840c8978aa718db2e5216f40962f7938d1",
+    "ddf5ff445961bc92e648546822f13b7071e0e1b37a7aed6588934249b4853152",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "c5a78383352d7ba7d624f8d88bafa901f7d5027cb41a7a09e628024ab0470e02",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light linkedin icons=true logo=false 1`] = `
+{
+  "deck": "35c45037885832d75230c70b05dbcbb5516dfe8b08d936df15ba5f54c7325f27",
+  "slides": [
+    "45988999a5084b21b98bfc3a9b77aa631f435b0dc93cb4a6c03cd544654e7018",
+    "d43925411bc131cffa4ffec4679728afebe9450c3645b0176e2f3915e8c482ca",
+    "17a2ce66140fd8a5723fae6d9927cd3c67f6657b7b0e2c0eddebdffc37a2ae61",
+    "5bd6f352c143312708df6e87b47849974b2c3e1fe5f1b91410a6498fe38233af",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "7c911e5525f369f84812d02bbc9dd8252e77047b969a547b1d2c91ce44c110b8",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > clean-light linkedin icons=true logo=true 1`] = `
+{
+  "deck": "96981e23ca6fdf7885777b148838e5ce0c94c8b947d761bd40bbb64075ca5ef6",
+  "slides": [
+    "f47edf18df4f724f1e99ef446bf251ee2abfddf03220ac3c1a8d28ddb2847f17",
+    "d43925411bc131cffa4ffec4679728afebe9450c3645b0176e2f3915e8c482ca",
+    "17a2ce66140fd8a5723fae6d9927cd3c67f6657b7b0e2c0eddebdffc37a2ae61",
+    "5bd6f352c143312708df6e87b47849974b2c3e1fe5f1b91410a6498fe38233af",
+    "03d224e6b8269c107ae6b37d8ead722336d5d66a7f7c61e7c0b281accabbad33",
+    "e4464e01fa309c4c606140c67ff41b5a7a2d704bc30c83752fd2d1f6450bf58c",
+    "288d0df2508190b28e73dcb831bdfad5d3646b4f9498f6b29d5d655a724d4d4a",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech instagram icons=false logo=false 1`] = `
+{
+  "deck": "d042c043907dacc80c1211ee63e37da0d4a9d06e882905a56c0111b8daf49dfb",
+  "slides": [
+    "0dd26e870f99278d601a4668078f4c25ac06d85231d865edf57f3a49041cf447",
+    "5221e0809723f2cea25e9d3d34cc1242ddd3e82f799fe09aa4e5a991d5b6e2d5",
+    "a58f98e6003fcfca0fa5e4ce318d176eb1ab1e42ecae668fe266af6ef3147b78",
+    "c94704a1444a4ebbe68ac20e27e3e674ca5d9d81d52cd278b0c57d10f186f309",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "4babd25977282c5a06128ae05970735196a4c9497fc09ccce9f6c081099bed4a",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech instagram icons=false logo=true 1`] = `
+{
+  "deck": "9d31d9e1adf500bd8000318613f696ca40e417412e55662ad0484a4121cca6b2",
+  "slides": [
+    "e9d6f6de83907dc1de1e35ce0849dfce36b9232e92f5e85d07b9896170ae1066",
+    "5221e0809723f2cea25e9d3d34cc1242ddd3e82f799fe09aa4e5a991d5b6e2d5",
+    "a58f98e6003fcfca0fa5e4ce318d176eb1ab1e42ecae668fe266af6ef3147b78",
+    "c94704a1444a4ebbe68ac20e27e3e674ca5d9d81d52cd278b0c57d10f186f309",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "3f6d21e05ae065a11697970c54917e1fb5f74787a7059f8b82076cecdd2fd45c",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech instagram icons=true logo=false 1`] = `
+{
+  "deck": "bbfed5a262ea97c26265291fb0bab3f7950b7dd1b36be12416ef6aa8cf2eaa2d",
+  "slides": [
+    "115218ff6be8294490037a137d2e1b4941d42c5cad3d8ef7415f5711189ed99e",
+    "99d790acf9cd82f2f36d67badb2b9bc5e5f19499bc87b3af648f91f32c75e4d7",
+    "24229b764610319ea7d2b5bc87db9297ad5e1d04b346a141098d3563b9864425",
+    "22c9ee71afa0dfa20ae1e49dac0311d34b91219c38925aed1192dd86579a9494",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "90f94340f91fb05381e34f60c363454d724580372b957e706136eb17630871b8",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech instagram icons=true logo=true 1`] = `
+{
+  "deck": "9ef540e3e5f6f04198b59ef61b6ecaabb3626d7abe72a1366e56f1bfc6fcfc6e",
+  "slides": [
+    "f5a8e1feab9157cee7d64bd7cc84315a746aa8b7d853902b803c496ef7a33272",
+    "99d790acf9cd82f2f36d67badb2b9bc5e5f19499bc87b3af648f91f32c75e4d7",
+    "24229b764610319ea7d2b5bc87db9297ad5e1d04b346a141098d3563b9864425",
+    "22c9ee71afa0dfa20ae1e49dac0311d34b91219c38925aed1192dd86579a9494",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "2e9bf26c0df7094676d984a7be03702463d52b8a6f7c785309e8a8f82bc88e98",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech linkedin icons=false logo=false 1`] = `
+{
+  "deck": "d042c043907dacc80c1211ee63e37da0d4a9d06e882905a56c0111b8daf49dfb",
+  "slides": [
+    "0dd26e870f99278d601a4668078f4c25ac06d85231d865edf57f3a49041cf447",
+    "5221e0809723f2cea25e9d3d34cc1242ddd3e82f799fe09aa4e5a991d5b6e2d5",
+    "a58f98e6003fcfca0fa5e4ce318d176eb1ab1e42ecae668fe266af6ef3147b78",
+    "c94704a1444a4ebbe68ac20e27e3e674ca5d9d81d52cd278b0c57d10f186f309",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "4babd25977282c5a06128ae05970735196a4c9497fc09ccce9f6c081099bed4a",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech linkedin icons=false logo=true 1`] = `
+{
+  "deck": "9d31d9e1adf500bd8000318613f696ca40e417412e55662ad0484a4121cca6b2",
+  "slides": [
+    "e9d6f6de83907dc1de1e35ce0849dfce36b9232e92f5e85d07b9896170ae1066",
+    "5221e0809723f2cea25e9d3d34cc1242ddd3e82f799fe09aa4e5a991d5b6e2d5",
+    "a58f98e6003fcfca0fa5e4ce318d176eb1ab1e42ecae668fe266af6ef3147b78",
+    "c94704a1444a4ebbe68ac20e27e3e674ca5d9d81d52cd278b0c57d10f186f309",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "3f6d21e05ae065a11697970c54917e1fb5f74787a7059f8b82076cecdd2fd45c",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech linkedin icons=true logo=false 1`] = `
+{
+  "deck": "bbfed5a262ea97c26265291fb0bab3f7950b7dd1b36be12416ef6aa8cf2eaa2d",
+  "slides": [
+    "115218ff6be8294490037a137d2e1b4941d42c5cad3d8ef7415f5711189ed99e",
+    "99d790acf9cd82f2f36d67badb2b9bc5e5f19499bc87b3af648f91f32c75e4d7",
+    "24229b764610319ea7d2b5bc87db9297ad5e1d04b346a141098d3563b9864425",
+    "22c9ee71afa0dfa20ae1e49dac0311d34b91219c38925aed1192dd86579a9494",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "90f94340f91fb05381e34f60c363454d724580372b957e706136eb17630871b8",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > dark-tech linkedin icons=true logo=true 1`] = `
+{
+  "deck": "9ef540e3e5f6f04198b59ef61b6ecaabb3626d7abe72a1366e56f1bfc6fcfc6e",
+  "slides": [
+    "f5a8e1feab9157cee7d64bd7cc84315a746aa8b7d853902b803c496ef7a33272",
+    "99d790acf9cd82f2f36d67badb2b9bc5e5f19499bc87b3af648f91f32c75e4d7",
+    "24229b764610319ea7d2b5bc87db9297ad5e1d04b346a141098d3563b9864425",
+    "22c9ee71afa0dfa20ae1e49dac0311d34b91219c38925aed1192dd86579a9494",
+    "198c641bdfb133fc85a90ef85e8d97999c3e50189930fb65f3befff3921d4419",
+    "7601c84b058ca1bb5e472a65cd5bd6f12645ac7ec9aede4cb19855d7e5fed872",
+    "2e9bf26c0df7094676d984a7be03702463d52b8a6f7c785309e8a8f82bc88e98",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper instagram icons=false logo=false 1`] = `
+{
+  "deck": "2be7c32f70ebba4593088ba97a61be9dc33af85ef0d558bb318923690f1f1583",
+  "slides": [
+    "3b8dc99c9d6476277bb82139dd8d0f6f8c9dba7b4014ebc4eb1c46ddb8304c63",
+    "798f4756d26f263f80aea0f04b17b4ce34701207e6a8f4b2cb1a743b7461be8f",
+    "7b6278e70cd6244e93f2c203f5c9083113c000b96be72914277e9264aa142d3c",
+    "8b3f7aea3e150b29f30af18ff5483e1993ae2f9fe0d2d8731a93d808de495e2f",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "27680403c1ea0dad1f28e151a387e74e34a1210a2e76eed794c4c3afe0fdc00e",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper instagram icons=false logo=true 1`] = `
+{
+  "deck": "1b199d3b30f13934deba883072958a65565e6de5f2c1238f6ed7fca24120ca3f",
+  "slides": [
+    "e614b23f370ce802ac6ebcd1358a346627b1f945f77f54803265d9dfb0d21baa",
+    "798f4756d26f263f80aea0f04b17b4ce34701207e6a8f4b2cb1a743b7461be8f",
+    "7b6278e70cd6244e93f2c203f5c9083113c000b96be72914277e9264aa142d3c",
+    "8b3f7aea3e150b29f30af18ff5483e1993ae2f9fe0d2d8731a93d808de495e2f",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "73c2337dc09534595b6d332ca1fe19f95c80833b0804b4d3bf363a63e6ec3bfd",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper instagram icons=true logo=false 1`] = `
+{
+  "deck": "dc5d6ff02aa19ef635f192dbc773ce1ac7f62c59b36dd9f69b71ecf4930c988c",
+  "slides": [
+    "694fb92211a6184857491234124e03f6b87d16b3cc9e2745e51783ef9acb9da5",
+    "c33f5d5db7f25f0ea70dabc0ea5c5b1604bbc5c2dcb9ec1d39c3fee7fae7d537",
+    "e2075e950b4e1b498e6b2b220bb49e07aea5803e3e64798a095d52b105153d58",
+    "893902920bb5d76f4701879a4bb39c914ec302ae4a01abea729c2565d555fb07",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "589805ebc61dc65d1d3e06d656dd620e5da82d1496c6092f1fd1c24601bb3d45",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper instagram icons=true logo=true 1`] = `
+{
+  "deck": "4bf8f6f09ef91ca81cfc494dce6ad2027f357ee6417f6bcff82769189bf34531",
+  "slides": [
+    "d42ee3731afa5b5abc37bace3adb8561b79c77c7e1770c44aa597fc6bec71263",
+    "c33f5d5db7f25f0ea70dabc0ea5c5b1604bbc5c2dcb9ec1d39c3fee7fae7d537",
+    "e2075e950b4e1b498e6b2b220bb49e07aea5803e3e64798a095d52b105153d58",
+    "893902920bb5d76f4701879a4bb39c914ec302ae4a01abea729c2565d555fb07",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "ff46d5a16d045ecae9f284db920f40e99e4ee46db06042f685ede8a4b977a38b",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper linkedin icons=false logo=false 1`] = `
+{
+  "deck": "2be7c32f70ebba4593088ba97a61be9dc33af85ef0d558bb318923690f1f1583",
+  "slides": [
+    "3b8dc99c9d6476277bb82139dd8d0f6f8c9dba7b4014ebc4eb1c46ddb8304c63",
+    "798f4756d26f263f80aea0f04b17b4ce34701207e6a8f4b2cb1a743b7461be8f",
+    "7b6278e70cd6244e93f2c203f5c9083113c000b96be72914277e9264aa142d3c",
+    "8b3f7aea3e150b29f30af18ff5483e1993ae2f9fe0d2d8731a93d808de495e2f",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "27680403c1ea0dad1f28e151a387e74e34a1210a2e76eed794c4c3afe0fdc00e",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper linkedin icons=false logo=true 1`] = `
+{
+  "deck": "1b199d3b30f13934deba883072958a65565e6de5f2c1238f6ed7fca24120ca3f",
+  "slides": [
+    "e614b23f370ce802ac6ebcd1358a346627b1f945f77f54803265d9dfb0d21baa",
+    "798f4756d26f263f80aea0f04b17b4ce34701207e6a8f4b2cb1a743b7461be8f",
+    "7b6278e70cd6244e93f2c203f5c9083113c000b96be72914277e9264aa142d3c",
+    "8b3f7aea3e150b29f30af18ff5483e1993ae2f9fe0d2d8731a93d808de495e2f",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "73c2337dc09534595b6d332ca1fe19f95c80833b0804b4d3bf363a63e6ec3bfd",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper linkedin icons=true logo=false 1`] = `
+{
+  "deck": "dc5d6ff02aa19ef635f192dbc773ce1ac7f62c59b36dd9f69b71ecf4930c988c",
+  "slides": [
+    "694fb92211a6184857491234124e03f6b87d16b3cc9e2745e51783ef9acb9da5",
+    "c33f5d5db7f25f0ea70dabc0ea5c5b1604bbc5c2dcb9ec1d39c3fee7fae7d537",
+    "e2075e950b4e1b498e6b2b220bb49e07aea5803e3e64798a095d52b105153d58",
+    "893902920bb5d76f4701879a4bb39c914ec302ae4a01abea729c2565d555fb07",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "589805ebc61dc65d1d3e06d656dd620e5da82d1496c6092f1fd1c24601bb3d45",
+  ],
+}
+`;
+
+exports[`slide and deck HTML stay byte-identical > warm-paper linkedin icons=true logo=true 1`] = `
+{
+  "deck": "4bf8f6f09ef91ca81cfc494dce6ad2027f357ee6417f6bcff82769189bf34531",
+  "slides": [
+    "d42ee3731afa5b5abc37bace3adb8561b79c77c7e1770c44aa597fc6bec71263",
+    "c33f5d5db7f25f0ea70dabc0ea5c5b1604bbc5c2dcb9ec1d39c3fee7fae7d537",
+    "e2075e950b4e1b498e6b2b220bb49e07aea5803e3e64798a095d52b105153d58",
+    "893902920bb5d76f4701879a4bb39c914ec302ae4a01abea729c2565d555fb07",
+    "0e28a3edd28766c170a31fadf6e00110d9d7d24a0300dd22763bf4f7f4545a07",
+    "168b7c4d9353291f3ceb64cd93b235eaf5358581c4bccc42fdb76a69f6af2acf",
+    "ff46d5a16d045ecae9f284db920f40e99e4ee46db06042f685ede8a4b977a38b",
+  ],
+}
+`;

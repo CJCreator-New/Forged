@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDeckHtml, buildSlideHtml, escapeHtml, type LogoRenderOptions } from "./html";
 import { sampleDeck } from "./fixtures";
-import { getIconSvg } from "../icons";
+import { getIconSvg, resolveIconSvgs } from "../icons";
 
 const logo: LogoRenderOptions = {
   dataUrl: "data:image/png;base64,AAAA",
@@ -40,13 +40,18 @@ describe("buildSlideHtml", () => {
     const deck = { ...sampleDeck(), icons_on: true };
     const svg = getIconSvg("cpu");
     expect(svg).not.toBeNull();
-    expect(buildSlideHtml(deck, 0)).toContain(`<div class="icon">${svg}</div>`);
+    expect(buildSlideHtml(deck, 0, { icons: resolveIconSvgs(["cpu"]) })).toContain(`<div class="icon">${svg}</div>`);
+  });
+
+  it("has no icon markup when no SVGs are passed in", () => {
+    const deck = { ...sampleDeck(), icons_on: true };
+    expect(buildSlideHtml(deck, 0)).not.toContain('class="icon"');
   });
 
   it("omits the icon for an unknown name", () => {
     const deck = { ...sampleDeck(), icons_on: true };
     deck.slides[1].icon = "not-a-real-icon";
-    const html = buildSlideHtml(deck, 1);
+    const html = buildSlideHtml(deck, 1, { icons: resolveIconSvgs(deck.slides.map((s) => s.icon)) });
     expect(html).not.toContain('class="icon"');
     expect(html).not.toContain("<svg");
   });

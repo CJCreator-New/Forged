@@ -54,3 +54,13 @@ export function getIconSvg(name: string): string | null {
     return null;
   }
 }
+
+export function resolveIconSvgs(names: Iterable<string | null | undefined>): Map<string, string> {
+  const svgs = new Map<string, string>();
+  for (const name of names) {
+    if (!name || svgs.has(name)) continue;
+    const svg = getIconSvg(name);
+    if (svg) svgs.set(name, svg);
+  }
+  return svgs;
+}
