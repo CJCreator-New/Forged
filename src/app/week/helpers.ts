@@ -26,36 +26,6 @@ export interface WeekState {
   days: WeekDayState[];
 }
 
-interface RankedAngle {
-  topic: string;
-  format: string;
-  count: number;
-  avgReach: number;
-  avgEditRating?: number;
-  reason: string;
-}
-
-interface PerfEntry {
-  date?: string;
-  post_id?: string;
-  platform?: string;
-  topic?: string;
-  format?: string;
-  length?: string;
-  edit_rating?: string | number | null;
-  reach?: number;
-  followers?: number;
-}
-
-export interface PerfState {
-  active: boolean;
-  loggedCount: number;
-  threshold: number;
-  entries: PerfEntry[];
-  ranked: RankedAngle[];
-  enabled: boolean;
-}
-
 const WEEK_RE = /^(\d{4})-W(\d{2})$/;
 
 function isoWeekMonday(year: number, weekNum: number): Date {
@@ -134,71 +104,6 @@ export function editRatingToNumber(value: unknown): number | "" {
   return "";
 }
 
-export function parseLintIssues(items: unknown): string[] {
-  if (!Array.isArray(items)) return [];
-  const out: string[] = [];
-  for (const item of items) {
-    if (typeof item === "string" && item.trim() !== "") {
-      out.push(item.trim());
-    } else if (item && typeof item === "object") {
-      const obj = item as { id?: unknown; message?: unknown };
-      if (typeof obj.message === "string" && obj.message.trim() !== "") {
-        out.push(typeof obj.id === "string" && obj.id ? `${obj.id}: ${obj.message}` : obj.message);
-      }
-    }
-  }
-  return out;
-}
-
-export function normalizePerfResponse(raw: unknown): PerfState | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  if (typeof obj.loggedCount !== "number" || typeof obj.active !== "boolean") {
-    return null;
-  }
-  const loggedCount = obj.loggedCount;
-  const threshold = typeof obj.threshold === "number" && obj.threshold > 0 ? obj.threshold : 20;
-  const active = obj.active;
-  const enabled = obj.enabled !== false;
-  const entries = Array.isArray(obj.entries) ? (obj.entries as PerfEntry[]) : [];
-
-  const rankedRaw = Array.isArray(obj.ranked) ? obj.ranked : [];
-  const ranked: RankedAngle[] = [];
-  for (const item of rankedRaw) {
-    if (!item || typeof item !== "object") continue;
-    const r = item as Record<string, unknown>;
-    const topic = typeof r.topic === "string" ? r.topic : "General";
-    const format = typeof r.format === "string" ? r.format : "text";
-    const count =
-      typeof r.count === "number"
-        ? r.count
-        : typeof r.posts === "number"
-          ? r.posts
-          : 0;
-    const avgReach =
-      typeof r.avgReach === "number"
-        ? r.avgReach
-        : typeof r.averageReach === "number"
-          ? r.averageReach
-          : typeof r.avg_reach === "number"
-            ? r.avg_reach
-            : 0;
-    const avgEditRating =
-      typeof r.avgEditRating === "number"
-        ? r.avgEditRating
-        : typeof r.averageEditRating === "number"
-          ? r.averageEditRating
-          : undefined;
-    const reason =
-      typeof r.reason === "string" && r.reason.trim() !== ""
-        ? r.reason
-        : `${count} ${topic} ${format} posts averaged ${Math.round(avgReach).toLocaleString()} reach.`;
-    ranked.push({ topic, format, count, avgReach, avgEditRating, reason });
-  }
-
-  return { active, loggedCount, threshold, entries, ranked, enabled };
-}
-
 export interface BuildPerfPayloadInput {
   postId?: string;
   date: string;
@@ -234,18 +139,6 @@ export function buildPerfPostPayload(input: BuildPerfPayloadInput): Record<strin
   }
 
   return payload;
-}
-
-export const PLATFORM_LABELS: Record<Channel, string> = {
-  linkedin: "LinkedIn",
-  instagram: "Instagram",
-  facebook: "Facebook",
-};
-
-export function reasonsOrError(data: Record<string, unknown>, fallback: string): string {
-  const reasons = Array.isArray(data.reasons) ? data.reasons.filter((r): r is string => typeof r === "string") : [];
-  if (reasons.length > 0) return reasons.join(" ");
-  return typeof data.error === "string" ? data.error : fallback;
 }
 
 export interface BriefForm {

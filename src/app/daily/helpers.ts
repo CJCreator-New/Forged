@@ -1,6 +1,7 @@
+import { parseIssues, type Issue } from "../../lib/client/parsers";
+
 export type PostLength = "short" | "medium" | "long";
 
-export type Issue = { id: string; message: string };
 
 export type VariantItem = {
   variant_index: number;
@@ -35,79 +36,6 @@ export type DiffLine = {
   type: "same" | "removed" | "added";
   text: string;
 };
-
-type RankedAngleInsight = {
-  topic: string;
-  format: string;
-  angle?: string;
-  reason: string;
-  score?: number;
-  count?: number;
-  avgReach?: number;
-  avgEditRating?: number;
-};
-
-export type PerfInsights = {
-  active: boolean;
-  loggedCount: number;
-  threshold: number;
-  ranked: RankedAngleInsight[];
-};
-
-export function parsePerfInsights(data: unknown): PerfInsights | null {
-  if (!data || typeof data !== "object") return null;
-  const obj = data as Record<string, unknown>;
-  if (obj.active !== true || obj.enabled === false) return null;
-
-  const loggedCount = typeof obj.loggedCount === "number" ? obj.loggedCount : 0;
-  const threshold = typeof obj.threshold === "number" ? obj.threshold : 20;
-  if (loggedCount < threshold) return null;
-  if (!Array.isArray(obj.ranked) || obj.ranked.length === 0) return null;
-
-  const ranked: RankedAngleInsight[] = [];
-  for (const item of obj.ranked) {
-    if (!item || typeof item !== "object") continue;
-    const r = item as Record<string, unknown>;
-    const topic = typeof r.topic === "string" ? r.topic.trim() : "";
-    const angle = typeof r.angle === "string" ? r.angle.trim() : "";
-    const format = typeof r.format === "string" ? r.format.trim() : "";
-    const reason =
-      typeof r.reason === "string"
-        ? r.reason.trim()
-        : Array.isArray(r.reasons)
-          ? r.reasons.filter((x): x is string => typeof x === "string").join("; ").trim()
-          : "";
-
-    if (!topic && !angle && !reason) continue;
-    ranked.push({
-      topic: topic || angle,
-      format: format || "post",
-      ...(angle ? { angle } : {}),
-      reason,
-      ...(typeof r.score === "number"
-        ? { score: r.score }
-        : typeof r.avgScore === "number"
-          ? { score: r.avgScore }
-          : {}),
-      ...(typeof r.count === "number" ? { count: r.count } : {}),
-      ...(typeof r.avgReach === "number" ? { avgReach: r.avgReach } : {}),
-      ...(typeof r.avgEditRating === "number" ? { avgEditRating: r.avgEditRating } : {}),
-    });
-  }
-
-  if (ranked.length === 0) return null;
-  return { active: true, loggedCount, threshold, ranked };
-}
-
-export function formatExportError(data: Record<string, unknown>): string {
-  if (Array.isArray(data.reasons)) {
-    const reasons = data.reasons.filter((x): x is string => typeof x === "string" && x.trim() !== "");
-    if (reasons.length > 0) return reasons.join(" ");
-  }
-  return typeof data.error === "string" && data.error.trim() !== ""
-    ? data.error
-    : "Could not export the post.";
-}
 
 export function extractIdeaSlug(ideasPath: string): string {
   return ideasPath
@@ -198,36 +126,6 @@ const NOTE_TEXT: Record<string, string> = {
 export function noteText(n: string): string {
   if (n.startsWith("error:")) return "This platform failed. Nothing was saved for it.";
   return NOTE_TEXT[n] ?? n;
-}
-
-export function parseIssues(items: unknown): Issue[] {
-  if (!Array.isArray(items)) return [];
-  const out: Issue[] = [];
-  for (const item of items) {
-    if (typeof item === "string") {
-      const idx = item.indexOf(":");
-      if (idx > 0) {
-        out.push({ id: item.slice(0, idx).trim(), message: item.slice(idx + 1).trim() });
-      } else {
-        out.push({ id: "LINT", message: item });
-      }
-    } else if (item && typeof item === "object") {
-      const obj = item as { id?: unknown; message?: unknown };
-      if (typeof obj.message === "string") {
-        out.push({ id: typeof obj.id === "string" ? obj.id : "LINT", message: obj.message });
-      }
-    }
-  }
-  return out;
-}
-
-export type LintState = { hard: Issue[]; soft: Issue[]; passed: boolean };
-
-export function parseLint(lint: unknown): LintState | null {
-  if (!lint || typeof lint !== "object") return null;
-  const obj = lint as { hard?: unknown; soft?: unknown; passed?: unknown };
-  const hard = parseIssues(obj.hard);
-  return { hard, soft: parseIssues(obj.soft), passed: typeof obj.passed === "boolean" ? obj.passed : hard.length === 0 };
 }
 
 type SavedVariant = { variant_index: number; selected?: boolean; body: string; data?: { lint?: { hard?: unknown; soft?: unknown } } };

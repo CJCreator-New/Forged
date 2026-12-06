@@ -6,17 +6,14 @@ import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextArea } from "@/components/ui";
 import {
   computeLineDiff,
-  formatExportError,
   mapSavedVariants,
   noteText,
-  parseLint,
   type DraftResult,
-  type LintState,
   type PostLength,
   type VariantItem,
 } from "./helpers";
+import { parseLint, platformLabel, reasonsOrError, type LintState } from "@/lib/client/parsers";
 
-const PLATFORM_NAMES: Record<string, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
 const LENGTH_OPTIONS: Array<{ value: PostLength; label: string }> = [
   { value: "short", label: "Short" },
   { value: "medium", label: "Standard (Medium)" },
@@ -50,7 +47,7 @@ function Bullets({ items, className, id }: { items: string[]; className: string;
 export default function ResultCard({ r, date, usedTopic, picked, defaultLength }: ResultCardProps) {
   const initialVariants = Array.isArray(r.variants) ? r.variants : [];
   const initialVariantCount = typeof r.variants === "number" ? r.variants : initialVariants.length;
-  const name = PLATFORM_NAMES[r.platform] ?? r.platform;
+  const name = platformLabel(r.platform);
 
   const [currentBody, setCurrentBody] = useState(r.body);
   const [editing, setEditing] = useState(false);
@@ -228,7 +225,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength }
   }
 
   async function handleExportPost() {
-    const data = await act("export", "/api/export/post", { date, channel: r.platform }, { err: formatExportError });
+    const data = await act("export", "/api/export/post", { date, channel: r.platform }, { err: (d) => reasonsOrError(d, "Could not export the post.") });
     if (!data) return;
     const pathStr = typeof data.path === "string" ? `content/${data.path}` : "";
     setExported(true);

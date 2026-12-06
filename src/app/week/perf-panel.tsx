@@ -7,12 +7,10 @@ import { useAction, useMountLoad } from "@/lib/client/use-action";
 import {
   buildPerfPostPayload,
   CHANNELS,
-  normalizePerfResponse,
-  PLATFORM_LABELS,
   type Channel,
-  type PerfState,
   type PostFormat,
 } from "./helpers";
+import { parsePerf, PLATFORM_LABELS, type PerfState } from "@/lib/client/parsers";
 
 export type PerfPostOption = {
   id: string;
@@ -70,7 +68,7 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
   async function loadPerf(isCancelled: () => boolean = () => false) {
     const r = await apiJson<unknown>("/api/perf?sync=true");
     if (isCancelled()) return;
-    const normalized = r.ok ? normalizePerfResponse(r.data) : null;
+    const normalized = r.ok ? parsePerf(r.data) : null;
     if (normalized) {
       setPerf(normalized);
       setUnavailable(false);
