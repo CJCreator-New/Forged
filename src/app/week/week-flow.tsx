@@ -12,7 +12,6 @@ import {
   getCurrentIsoWeek,
   getWeekDates,
   isValidIsoWeek,
-  reasonsOrError,
   shiftIsoWeek,
   type BriefForm,
   type Channel,
@@ -21,6 +20,7 @@ import {
   type WeekPostEntry,
   type WeekState,
 } from "./helpers";
+import { reasonsOrError } from "@/lib/client/parsers";
 import PerfPanel, { type PerfPostOption } from "./perf-panel";
 import WeekPostCard from "./post-card";
 

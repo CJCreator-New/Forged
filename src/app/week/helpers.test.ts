@@ -5,8 +5,6 @@ import {
   getCurrentIsoWeek,
   getWeekDates,
   isValidIsoWeek,
-  normalizePerfResponse,
-  parseLintIssues,
   ratingToEditRating,
   shiftIsoWeek,
 } from "./helpers";
@@ -53,55 +51,6 @@ describe("week/helpers", () => {
     expect(editRatingToNumber("rewrite")).toBe(1);
     expect(editRatingToNumber(4)).toBe(4);
     expect(editRatingToNumber(null)).toBe("");
-  });
-
-  it("parses lint issues from strings or objects", () => {
-    expect(parseLintIssues(["H1: No emojis", { id: "S2", message: "Hook too long" }, ""])).toEqual([
-      "H1: No emojis",
-      "S2: Hook too long",
-    ]);
-    expect(parseLintIssues(null)).toEqual([]);
-  });
-
-  it("normalizes /api/perf responses defensively", () => {
-    expect(normalizePerfResponse(null)).toBeNull();
-    expect(normalizePerfResponse([])).toBeNull();
-    expect(normalizePerfResponse({ ok: true, entries: [] })).toBeNull();
-
-    const parsed = normalizePerfResponse({
-      active: true,
-      loggedCount: 22,
-      threshold: 20,
-      entries: [],
-      ranked: [
-        {
-          topic: "AI",
-          format: "carousel",
-          count: 4,
-          avgReach: 1200,
-          reason: "your last 4 AI carousels averaged 1,200 reach.",
-        },
-      ],
-      enabled: true,
-    });
-
-    expect(parsed).toEqual({
-      active: true,
-      loggedCount: 22,
-      threshold: 20,
-      entries: [],
-      ranked: [
-        {
-          topic: "AI",
-          format: "carousel",
-          count: 4,
-          avgReach: 1200,
-          avgEditRating: undefined,
-          reason: "your last 4 AI carousels averaged 1,200 reach.",
-        },
-      ],
-      enabled: true,
-    });
   });
 
   it("builds strict POST /api/perf payloads for both post-selected and manual entries", () => {

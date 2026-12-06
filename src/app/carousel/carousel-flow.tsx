@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Alert, Button, Card, Checkbox, Field, RadioCards, Select, StatusText, TextInput, focusRingOffset as focusRing } from "@/components/ui";
 import { apiJson, apiRaw, downloadBlob, errorText, todayLocal, type Json } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { PLATFORM_LABELS } from "@/lib/client/parsers";
 import { DEFAULT_THEME, HEX_RE, THEMES as THEME_PALETTES, type Colors as Palette, type ThemeName } from "@/lib/deck/themes";
 
 type Row = { key: string; currentValue: unknown };
@@ -16,7 +17,7 @@ const THEMES = opts("clean-light:Clean light|dark-tech:Dark tech|warm-paper:Warm
 const CORNERS = opts("square:Square|rounded:Rounded|very-rounded:Very rounded");
 const CARDS = opts("flat:Flat|outlined:Outlined|shadow:Shadow");
 const PADDINGS = opts("small:Small|medium:Medium|large:Large");
-const CHANNELS = opts("linkedin:LinkedIn|instagram:Instagram|facebook:Facebook");
+const CHANNELS = Object.entries(PLATFORM_LABELS).map(([value, label]) => ({ value, label }));
 const COLOR_FIELDS = [["bg", "Background"], ["text", "Text"], ["accent", "Accent"], ["muted", "Muted text"]] as const;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const SHADOW = "0 20px 45px -12px rgba(0, 0, 0, 0.55), 0 6px 16px rgba(0, 0, 0, 0.35)";

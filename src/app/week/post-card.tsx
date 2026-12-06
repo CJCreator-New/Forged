@@ -6,14 +6,12 @@ import { apiJson, downloadBlob, errorText } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
 import {
   editRatingToNumber,
-  parseLintIssues,
-  PLATFORM_LABELS,
   ratingToEditRating,
-  reasonsOrError,
   type Channel,
   type PostStatus,
   type WeekPostEntry,
 } from "./helpers";
+import { issueLabel, parseIssues, PLATFORM_LABELS, reasonsOrError } from "@/lib/client/parsers";
 
 const STATUS_BADGE_CLASS: Record<PostStatus, string> = {
   draft: "border border-border bg-background text-foreground",
@@ -64,8 +62,8 @@ export default function WeekPostCard({ week, date, channel, post, onPostUpdated,
 
   const status = readStatus(cur.data);
   const lint = (cur.data.lint && typeof cur.data.lint === "object" ? cur.data.lint : {}) as { hard?: unknown; soft?: unknown };
-  const hardFails = parseLintIssues(lint.hard);
-  const softWarnings = parseLintIssues(lint.soft);
+  const hardFails = parseIssues(lint.hard).map(issueLabel);
+  const softWarnings = parseIssues(lint.soft).map(issueLabel);
   const body = cur.body.trim();
   const isLong = body.length > 220;
   const previewText = expanded || !isLong ? body : `${body.slice(0, 220)}...`;

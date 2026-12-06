@@ -10,11 +10,10 @@ import {
   buildCarouselHref,
   extractIdeaSlug,
   normalizeDraftResults,
-  parsePerfInsights,
   type DraftResult,
-  type PerfInsights,
   type PostLength,
 } from "./helpers";
+import { parsePerf, activeRanking, type PerfState } from "@/lib/client/parsers";
 
 type Angle = { title: string; hooks: string[]; format: string; why_it_could_travel: string };
 type FeatureKey = "trend_mode" | "humanise" | "length";
@@ -25,7 +24,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
   const [humaniseOn, setHumaniseOn] = useState<boolean | null>(null);
   const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
-  const [perfInsights, setPerfInsights] = useState<PerfInsights | null>(null);
+  const [perfInsights, setPerfInsights] = useState<PerfState | null>(null);
 
   const [topic, setTopic] = useState(initialTopic);
   const [date, setDate] = useState("");
@@ -48,7 +47,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
         if (len === "short" || len === "medium" || len === "long") setDefaultLength(len);
       }),
       apiJson<unknown>("/api/perf").then(({ ok, data }) => {
-        if (ok && !cancelled()) setPerfInsights(parsePerfInsights(data));
+        if (ok && !cancelled()) setPerfInsights(activeRanking(parsePerf(data)));
       }),
     ]);
   }, []);
