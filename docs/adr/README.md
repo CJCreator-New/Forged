@@ -12,5 +12,6 @@ The why behind non-obvious code lives here, not in code comments (see [0007](000
 | [0006](0006-testing-and-tooling.md) | Testing and tooling strategy |
 | [0007](0007-no-code-comments.md) | No code comments, enforced by a ratcheting lint rule |
 | [0008](0008-minimal-agent-text.md) | Minimal agent text, pruned by a pre-registered ablation |
+| [0009](0009-typed-seams-and-one-core.md) | Typed seams and one core (proposed) |
 
 Format: Status, Context, Decision, Consequences, Code.
