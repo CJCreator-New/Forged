@@ -67,4 +67,17 @@ describe("week schemas", () => {
     bad.days[0].posts[0].data.status = "live";
     expect(WeekStateSchema.safeParse(bad).success).toBe(false);
   });
+
+  it("reads null and numeric free-text brief and pillar fields as strings", () => {
+    expect(BriefFrontmatterSchema.parse({ goal: 10, topic: null, angle: 3.5, audience: 7, cta: 1 })).toEqual({
+      goal: "10",
+      topic: "",
+      angle: "3.5",
+      audience: "7",
+      cta: "1",
+    });
+    expect(BriefFrontmatterSchema.parse({ goal: null })).toEqual({ goal: "" });
+    expect(PillarFrontmatterSchema.parse({ topic: 2026, angle: null })).toEqual({ topic: "2026", angle: "" });
+    expect(BriefFrontmatterSchema.safeParse({ format: null }).success).toBe(false);
+  });
 });

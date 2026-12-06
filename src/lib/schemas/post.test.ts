@@ -59,4 +59,20 @@ describe("PostFrontmatterSchema", () => {
     expect(PostFrontmatterSchema.safeParse({ platform: "tiktok" }).success).toBe(false);
     expect(PostFrontmatterSchema.safeParse({ length: "huge" }).success).toBe(false);
   });
+
+  it("reads null and numeric free-text fields as strings", () => {
+    expect(parsePostFrontmatter({ topic: null, angle: 42 }, "daily/2099-01-05/linkedin.md")).toEqual({
+      topic: "",
+      angle: "42",
+    });
+    expect(parsePostFrontmatter({ topic: 2026, angle: null })).toEqual({ topic: "2026", angle: "" });
+  });
+
+  it("keeps enum fields strict with the file named", () => {
+    for (const bad of [{ platform: null }, { status: 1 }, { length: 3 }, { format: null }, { edit_rating: "great" }]) {
+      expect(() => parsePostFrontmatter(bad, "daily/2099-01-05/linkedin.md")).toThrow(
+        /content\/daily\/2099-01-05\/linkedin\.md/,
+      );
+    }
+  });
 });

@@ -46,6 +46,18 @@ function buildReason(topic: string, format: string, count: number, avgReach: num
   return `Your last ${count} ${topic} ${format} posts averaged ${reachStr} reach${ratingSuffix}.`;
 }
 
+function mostFrequent(counts: ReadonlyMap<string, number>): string {
+  let best = "";
+  let bestCount = 0;
+  for (const [value, count] of counts) {
+    if (count > bestCount) {
+      best = value;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
 export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): RankResult {
   const threshold = config?.min_posts ?? FEATURE_DEFAULTS.performance_loop.min_posts;
   const minGroup = config?.min_group ?? FEATURE_DEFAULTS.performance_loop.min_group;
@@ -68,25 +80,27 @@ export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): R
 
   const groups = new Map<
     string,
-    { topic: string; format: string; items: Array<LogEntry & { reach: number }> }
+    { casings: Map<string, number>; format: string; items: Array<LogEntry & { reach: number }> }
   >();
 
   for (const entry of logged) {
     const topic = entry.topic.trim();
     const format = (entry.format || "text").trim().toLowerCase();
     if (!topic) continue;
-    const key = `${topic}\0${format}`;
+    const key = `${topic.toLowerCase()}\0${format}`;
     let group = groups.get(key);
     if (!group) {
-      group = { topic, format, items: [] };
+      group = { casings: new Map(), format, items: [] };
       groups.set(key, group);
     }
+    group.casings.set(topic, (group.casings.get(topic) ?? 0) + 1);
     group.items.push(entry);
   }
 
   const ranked: RankedGroup[] = [];
   for (const group of groups.values()) {
     if (group.items.length < minGroup) continue;
+    const topic = mostFrequent(group.casings);
     const count = group.items.length;
     const totalReach = group.items.reduce((sum, item) => sum + item.reach, 0);
     const editScores = group.items.map((item) => scoreEditRating(item.edit_rating)).filter((s) => s > 0);
@@ -95,12 +109,12 @@ export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): R
       editScores.length === 0 ? 0 : editScores.reduce((sum, s) => sum + s, 0) / editScores.length;
 
     ranked.push({
-      topic: group.topic,
+      topic,
       format: group.format,
       count,
       avgReach,
       avgEditRating,
-      reason: buildReason(group.topic, group.format, count, avgReach, avgEditRating),
+      reason: buildReason(topic, group.format, count, avgReach, avgEditRating),
     });
   }
 
