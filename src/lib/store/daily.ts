@@ -1,7 +1,9 @@
-export const PLATFORMS = ["linkedin", "instagram", "facebook"] as const;
-export type Platform = (typeof PLATFORMS)[number];
+import { assertDate } from "../schemas/calendar";
+import { PLATFORMS, type Platform } from "../schemas/enums";
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+export { assertDate } from "../schemas/calendar";
+export { PLATFORMS, type Platform } from "../schemas/enums";
+
 const SLUG_RE = /^[a-z0-9-]+$/;
 const MAX_SLUG = 60;
 
@@ -10,17 +12,6 @@ export function assertPlatform(value: unknown): Platform {
     throw new Error(`Platform must be one of: ${PLATFORMS.join(", ")}.`);
   }
   return value as Platform;
-}
-
-export function assertDate(value: unknown): string {
-  if (typeof value !== "string" || !DATE_RE.test(value)) {
-    throw new Error("Date must be in YYYY-MM-DD format.");
-  }
-  const d = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== value) {
-    throw new Error(`Not a real calendar date: ${value}`);
-  }
-  return value;
 }
 
 export function assertSlug(value: unknown): string {

@@ -73,6 +73,18 @@ describe("posts store", () => {
     expect(await listDailyPosts(DATE)).toEqual([`daily/${DATE}/linkedin.md`, `daily/${DATE}/facebook.md`]);
   });
 
+  it("parses frontmatter: older files load, an invalid status is rejected", async () => {
+    const file = resolveContentPath(`daily/${DATE}/linkedin.md`);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, "---\nid: old\nlength: standard\n---\n\nOld body.\n", "utf8");
+    const old = await readPost(DATE, "linkedin");
+    expect(old.data).toEqual({ id: "old", length: "standard" });
+    expect(old.body.trim()).toBe("Old body.");
+
+    await fs.writeFile(file, "---\nstatus: published\n---\n\nBody.\n", "utf8");
+    await expect(readPost(DATE, "linkedin")).rejects.toThrow(/Invalid frontmatter.*status/);
+  });
+
   it("rejects bad platform, date, and traversal attempts", async () => {
     await expect(savePost(input({ platform: "twitter" }))).rejects.toThrow(/Platform/);
     await expect(savePost(input({ platform: "../x" }))).rejects.toThrow(/Platform/);
