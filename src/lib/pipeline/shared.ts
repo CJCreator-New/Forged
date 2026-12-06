@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { Issue } from "../linter";
 
+export { stripFences } from "../gateway/fences";
+
 export const HumaniseSchema = z.object({
   rewrite: z.string().min(1),
   changes: z.array(z.string()),
@@ -16,12 +18,6 @@ export const VariantsSchema = z.array(
 
 export function issueText(i: Issue): string {
   return `${i.id}: ${i.message}`;
-}
-
-export function stripFences(text: string): string {
-  const t = text.trim();
-  const m = t.match(/^```[a-z]*\s*\n?([\s\S]*?)\n?```$/i);
-  return (m ? m[1] : t).trim();
 }
 
 export function numbersIn(text: string): string[] {

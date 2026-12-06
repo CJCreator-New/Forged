@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { callModel } from "../gateway";
+import { stripFences } from "../gateway/fences";
 import { carouselRender } from "../features/flags";
 import { deckExists, deckPath, saveDeck } from "../store/decks";
 import { readVoice } from "../store/voice";
@@ -7,9 +8,8 @@ import { CHANNEL_SIZES, validateDeck, type Channel, type Deck } from "./index";
 import { DEFAULT_THEME, resolveColors, type Colors, type ThemeName } from "./themes";
 import { DEFAULT_STYLING, type Styling } from "./styling";
 
-export interface GenerateDeckInput {
+export interface DeckSlidesInput {
   date: string;
-  topic: string;
   angle: string;
   pillar?: string;
   channel: Channel;
@@ -19,6 +19,14 @@ export interface GenerateDeckInput {
   logoOn?: boolean;
   colors?: Partial<Colors>;
 }
+
+export interface GenerateDeckInput extends DeckSlidesInput {
+  topic: string;
+}
+
+export type DeckSlidesResult =
+  | { deck: Deck; model: string; attempts: number; notes: string[] }
+  | { errors: string[]; model: string; attempts: number; notes: string[] };
 
 export type GenerateDeckResult =
   | { skipped: true; reason: string }
@@ -82,15 +90,7 @@ function statErrors(deck: Deck, source: string): string[] {
   return errors;
 }
 
-function stripFences(text: string): string {
-  return text
-    .trim()
-    .replace(/^```[a-zA-Z]*\s*\n?/, "")
-    .replace(/\n?```\s*$/, "")
-    .trim();
-}
-
-function build(text: string, input: GenerateDeckInput, source: string): { deck: Deck } | { errors: string[] } {
+function build(text: string, input: DeckSlidesInput, source: string): { deck: Deck } | { errors: string[] } {
   let data: unknown;
   try {
     data = JSON.parse(stripFences(text));
@@ -128,6 +128,26 @@ function build(text: string, input: GenerateDeckInput, source: string): { deck: 
   return { deck: result.deck };
 }
 
+export async function generateDeckSlides(input: DeckSlidesInput, voice: string): Promise<DeckSlidesResult> {
+  const sys = system(voice);
+  const pillar = input.pillar ?? "";
+  const source = `${input.angle}\n${pillar}`;
+  const notes: string[] = [];
+
+  let errors: string[] = [];
+  let model = "unknown";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = await callModel("slides", { system: sys, user: user(input.angle, pillar, errors) });
+    model = res.model;
+    console.log(`[deck] task=slides model=${res.model} status=ok`);
+    const built = build(res.text, input, source);
+    if ("deck" in built) return { deck: built.deck, model, attempts: attempt, notes };
+    errors = built.errors;
+    notes.push(attempt === 1 ? "retry_used" : "deck_invalid");
+  }
+  return { errors, model, attempts: 2, notes };
+}
+
 export async function generateDeck(input: GenerateDeckInput): Promise<GenerateDeckResult> {
   if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
   if (await deckExists(input.date, input.channel)) {
@@ -137,31 +157,18 @@ export async function generateDeck(input: GenerateDeckInput): Promise<GenerateDe
   }
 
   const voiceText = await readVoice();
-  const notes: string[] = voiceText === null ? ["voice_missing"] : [];
-  const sys = system(voiceText ?? NO_VOICE);
-  const pillar = input.pillar ?? "";
-  const source = `${input.angle}\n${pillar}`;
-
-  let errors: string[] | undefined;
-  let model = "unknown";
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const res = await callModel("slides", { system: sys, user: user(input.angle, pillar, errors) });
-    model = res.model;
-    console.log(`[deck] task=slides model=${res.model} status=ok`);
-    const built = build(res.text, input, source);
-    if ("deck" in built) {
-      const savedPath = await saveDeck(input.date, input.channel, built.deck);
-      return { skipped: false, path: savedPath, deck: built.deck, model, attempts: attempt, notes };
-    }
-    errors = built.errors;
-    notes.push(attempt === 1 ? "retry_used" : "deck_invalid");
+  const out = await generateDeckSlides(input, voiceText ?? NO_VOICE);
+  const notes = [...(voiceText === null ? ["voice_missing"] : []), ...out.notes];
+  if ("deck" in out) {
+    const savedPath = await saveDeck(input.date, input.channel, out.deck);
+    return { skipped: false, path: savedPath, deck: out.deck, model: out.model, attempts: out.attempts, notes };
   }
   return {
     skipped: false,
     error: "The model did not return a valid deck after one retry. Nothing was saved.",
-    errors: errors ?? [],
-    model,
-    attempts: 2,
+    errors: out.errors,
+    model: out.model,
+    attempts: out.attempts,
     notes,
   };
 }

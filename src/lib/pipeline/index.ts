@@ -78,7 +78,7 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
     }
   }
 
-  const parsed = await callJson("ideas", { user: userPrompt }, AnglesSchema);
+  const { data: parsed } = await callJson("ideas", { user: userPrompt }, AnglesSchema);
   const allowedUrls = new Set(trends.sourceUrls);
   const angles = parsed.map((a) => ({
     ...a,
@@ -162,7 +162,7 @@ async function draftOne(
   const candidates: { hook: string; body: string; lint: ReturnType<typeof lintBody> }[] = [];
   if (n === 2 || n === 3) {
     try {
-      const list = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+      const { data: list } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
       const sorted = [...list].sort((a, b) => a.variant_index - b.variant_index).slice(0, n);
       for (const v of sorted) {
         const vb = stripFences(v.body);

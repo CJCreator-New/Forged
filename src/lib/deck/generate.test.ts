@@ -9,7 +9,7 @@ vi.mock("../features/flags", () => ({ carouselRender: () => flagState.carousel }
 import { callModel } from "../gateway";
 import { resolveContentPath } from "../store/paths";
 import { validateDeck } from "./index";
-import { generateDeck } from "./generate";
+import { generateDeck, generateDeckSlides } from "./generate";
 
 const mCallModel = vi.mocked(callModel);
 
@@ -119,5 +119,31 @@ describe("generateDeck", () => {
     await expect(generateDeck(input)).rejects.toThrow(/already exists/);
     expect(mCallModel).not.toHaveBeenCalled();
     expect(await fs.readFile(FILE(), "utf8")).toBe("{}");
+  });
+});
+
+describe("generateDeckSlides", () => {
+  it("uses the given voice, writes nothing and takes metadata from code, not the model", async () => {
+    const hostile = { channel: "instagram", theme: "evil", deck_id: "x", slides: slides() };
+    mCallModel.mockResolvedValueOnce(reply(JSON.stringify(hostile)));
+    const r = await generateDeckSlides({ ...input, theme: "clean-light", logoOn: true }, "VOICE_MARKER");
+    if (!("deck" in r)) throw new Error("expected a deck");
+    expect(r).toMatchObject({ model: "test/slides", attempts: 1, notes: [] });
+    expect(r.deck).toMatchObject({ deck_id: `${DATE}-linkedin`, channel: "linkedin", theme: "clean-light", logo_on: true });
+    expect(mCallModel.mock.calls[0][1].system).toContain("VOICE_MARKER");
+    expect(mCallModel.mock.calls[0][1].user).not.toContain("theme");
+    expect(existsSync(FILE())).toBe(false);
+  });
+
+  it("returns errors with retry notes after two invalid answers", async () => {
+    mCallModel.mockResolvedValue(reply("nope"));
+    const r = await generateDeckSlides(input, "v");
+    expect(r).toMatchObject({ attempts: 2, notes: ["retry_used", "deck_invalid"] });
+    expect("errors" in r && r.errors.length > 0).toBe(true);
+  });
+
+  it("propagates a gateway failure to the caller", async () => {
+    mCallModel.mockRejectedValueOnce(new Error("down"));
+    await expect(generateDeckSlides(input, "v")).rejects.toThrow("down");
   });
 });

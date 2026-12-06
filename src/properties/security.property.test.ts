@@ -20,15 +20,17 @@ vi.mock("../lib/trends", () => ({
 vi.mock("../lib/store/ideas", () => ({ saveIdeas: vi.fn(async () => "ideas/2099-12-30-prop.md") }));
 vi.mock("../lib/gateway", () => ({
   callModel: vi.fn(),
-  callJson: vi.fn(async () =>
-    trendState.modelUrls.map((urls, i) => ({
+  callJson: vi.fn(async () => ({
+    data: trendState.modelUrls.map((urls, i) => ({
       title: `Angle ${i}`,
       hooks: ["a", "b", "c"],
       format: "text",
       why_it_could_travel: "w",
       source_urls: urls,
     })),
-  ),
+    model: "test/json",
+    attempts: ["test/json"],
+  })),
 }));
 
 import { isLocalRequest } from "../lib/local-guard";

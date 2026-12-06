@@ -67,6 +67,7 @@ import {
 
 const mCallModel = vi.mocked(callModel);
 const mCallJson = vi.mocked(callJson);
+const json = (data: unknown) => ({ data, model: "test/json", attempts: ["test/json"] });
 
 const DATE = "2099-05-10";
 const SLUG = "ops-handoffs";
@@ -158,12 +159,12 @@ describe("pickIdeaAngle, getDailyPostState, updateDailyPostMeta", () => {
       attempts: ["test/adapt"],
     });
     mCallJson.mockImplementation((async (task: string) => {
-      if (task === "humanise") return { rewrite: LINKEDIN_MEDIUM.replace("manual handoffs", "daily handoffs"), changes: ["c"] };
+      if (task === "humanise") return json({ rewrite: LINKEDIN_MEDIUM.replace("manual handoffs", "daily handoffs"), changes: ["c"] });
       if (task === "variants") {
-        return [
+        return json([
           { variant_index: 1, hook: "Hook 1", body: LINKEDIN_MEDIUM.replace("manual handoffs", "daily handoffs") },
           { variant_index: 2, hook: "Hook 2", body: LINKEDIN_MEDIUM.replace("42", "42") },
-        ];
+        ]);
       }
       throw new Error(`unexpected ${task}`);
     }) as never);
@@ -281,7 +282,7 @@ describe("humaniseText", () => {
       length: "medium",
       humanised: false,
     });
-    mCallJson.mockResolvedValueOnce({ rewrite: "Original many stats.", changes: ["dropped number"] });
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "Original many stats.", changes: ["dropped number"] }));
 
     const out = await humaniseText({ text: "Original 42 stats.", date: DATE, platform: "linkedin" });
     expect(out).toEqual({
@@ -309,7 +310,7 @@ describe("humaniseText", () => {
       humanised: false,
     });
     const rewritten = LINKEDIN_MEDIUM.replace("manual handoffs", "routine handoffs");
-    mCallJson.mockResolvedValueOnce({ rewrite: `\`\`\`\n${rewritten}\n\`\`\``, changes: ["toned down"] });
+    mCallJson.mockResolvedValueOnce(json({ rewrite: `\`\`\`\n${rewritten}\n\`\`\``, changes: ["toned down"] }));
 
     const out = await humaniseText({ text: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin" });
     expect(out.skipped).toBe(false);
@@ -369,10 +370,12 @@ describe("generateVariants", () => {
       length: "medium",
       humanised: false,
     });
-    mCallJson.mockResolvedValueOnce([
-      { variant_index: 1, hook: "Bad number", body: LINKEDIN_MEDIUM.replace("42", "many") },
-      { variant_index: 2, hook: "Good hook", body: LINKEDIN_MEDIUM.replace("Ops teams", "Engineering teams") },
-    ]);
+    mCallJson.mockResolvedValueOnce(
+      json([
+        { variant_index: 1, hook: "Bad number", body: LINKEDIN_MEDIUM.replace("42", "many") },
+        { variant_index: 2, hook: "Good hook", body: LINKEDIN_MEDIUM.replace("Ops teams", "Engineering teams") },
+      ]),
+    );
 
     const out = await generateVariants({ body: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin", count: 2 });
     expect(out.skipped).toBe(false);

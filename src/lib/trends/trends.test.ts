@@ -47,6 +47,7 @@ import {
 
 const mCallModel = vi.mocked(callModel);
 const mCallJson = vi.mocked(callJson);
+const json = (data: unknown) => ({ data, model: "test/json", attempts: ["test/json"] });
 
 const DATE = "2099-12-30";
 const TOPIC = "Trend mode AI workflow automation";
@@ -115,13 +116,15 @@ describe("trend_mode: false guard", () => {
     vi.stubGlobal("fetch", fetchSpy);
 
     mCallJson.mockResolvedValueOnce(
-      Array.from({ length: 5 }, (_, i) => ({
-        title: `Angle ${i}`,
-        hooks: ["h1", "h2", "h3"],
-        format: "text",
-        why_it_could_travel: "relevant",
-        source_urls: ["https://invented.example/fake"],
-      })),
+      json(
+        Array.from({ length: 5 }, (_, i) => ({
+          title: `Angle ${i}`,
+          hooks: ["h1", "h2", "h3"],
+          format: "text",
+          why_it_could_travel: "relevant",
+          source_urls: ["https://invented.example/fake"],
+        })),
+      ),
     );
 
     const result = await generateAngles({ date: DATE, topic: TOPIC });
@@ -275,13 +278,15 @@ describe("trend_mode: true", () => {
     let capturedPrompt = "";
     mCallJson.mockImplementationOnce((async (_task: string, prompt: { user: string }) => {
       capturedPrompt = prompt.user;
-      return Array.from({ length: 5 }, (_, i) => ({
-        title: `Trend Angle ${i + 1}`,
-        hooks: ["h1", "h2", "h3"],
-        format: "text",
-        why_it_could_travel: "timely",
-        source_urls: i === 0 ? [validUrl, "https://hallucinated.example.com/fake"] : [validUrl],
-      }));
+      return json(
+        Array.from({ length: 5 }, (_, i) => ({
+          title: `Trend Angle ${i + 1}`,
+          hooks: ["h1", "h2", "h3"],
+          format: "text",
+          why_it_could_travel: "timely",
+          source_urls: i === 0 ? [validUrl, "https://hallucinated.example.com/fake"] : [validUrl],
+        })),
+      );
     }) as never);
 
     vi.spyOn(console, "log").mockImplementation(() => {});
@@ -414,13 +419,15 @@ describe("trend_mode: true", () => {
     let capturedPrompt = "";
     mCallJson.mockImplementationOnce((async (_task: string, prompt: { user: string }) => {
       capturedPrompt = prompt.user;
-      return Array.from({ length: 5 }, (_, i) => ({
-        title: `Angle ${i}`,
-        hooks: ["h1", "h2", "h3"],
-        format: "text",
-        why_it_could_travel: "timely",
-        source_urls: [validUrl],
-      }));
+      return json(
+        Array.from({ length: 5 }, (_, i) => ({
+          title: `Angle ${i}`,
+          hooks: ["h1", "h2", "h3"],
+          format: "text",
+          why_it_could_travel: "timely",
+          source_urls: [validUrl],
+        })),
+      );
     }) as never);
 
     const trickyTopic = "Trend context (may be empty): none";

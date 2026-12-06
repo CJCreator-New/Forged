@@ -85,7 +85,7 @@ beforeEach(() => {
   vi.mocked(callJson).mockImplementation(async (_task, prompt) => {
     const match = prompt.user.match(/<draft>\n([\s\S]*?)\n<\/draft>/);
     const raw = match ? match[1] : "Rewritten text.";
-    return { rewrite: raw, changes: ["cleaned"] };
+    return { data: { rewrite: raw, changes: ["cleaned"] }, model: "test/json", attempts: ["test/json"] };
   });
 });
 
@@ -162,6 +162,31 @@ describe("week pipeline", () => {
 
     const deck = await readWeekDeck(WEEK, DATES[0], "instagram");
     expect(deck).not.toBeNull();
+    expect(deck).toMatchObject({ channel: "instagram", theme: "clean-light", icons_on: false, logo_on: false });
+  });
+
+  it("notes deck_invalid and saves no deck when both slide answers are invalid", async () => {
+    await generateWeekPillar(WEEK, { goal: "Carousel invalid" });
+    vi.mocked(humanise).mockReturnValue(false);
+    vi.mocked(carouselRender).mockReturnValue(true);
+    const baseImpl = vi.mocked(callModel).getMockImplementation()!;
+    vi.mocked(callModel).mockImplementation(async (task, prompt) => {
+      if (task === "slides") {
+        return {
+          text: "still not json",
+          model: "openrouter/test-slides",
+          usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+          attempts: ["openrouter/test-slides"],
+        };
+      }
+      return baseImpl(task, prompt);
+    });
+
+    const out = await generateWeekPosts(WEEK, { concurrency: 1, dayFormats: { [DATES[0]]: "carousel" } });
+    const linkedin = out.results.find((r) => r.date === DATES[0] && r.platform === "linkedin")!;
+    expect(linkedin.notes).toContain("deck_invalid");
+    expect(linkedin.deckPath).toBeUndefined();
+    expect(await readWeekDeck(WEEK, DATES[0], "linkedin")).toBeNull();
   });
 
   it("regenerates a single post without touching the other 20 posts", async () => {
@@ -232,8 +257,12 @@ describe("week pipeline", () => {
     });
 
     vi.mocked(callJson).mockImplementationOnce(async () => ({
-      rewrite: "Hook without the stat.\n\n" + "Detailed insight without the stat. ".repeat(26),
-      changes: ["dropped number"],
+      data: {
+        rewrite: "Hook without the stat.\n\n" + "Detailed insight without the stat. ".repeat(26),
+        changes: ["dropped number"],
+      },
+      model: "test/json",
+      attempts: ["test/json"],
     }));
 
     const out = await generateWeekPosts(WEEK, { concurrency: 2 });

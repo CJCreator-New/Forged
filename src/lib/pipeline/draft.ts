@@ -1,5 +1,5 @@
 import type { ZodType } from "zod";
-import type { ModelResult, Prompt } from "../gateway";
+import type { JsonResult, ModelResult, Prompt } from "../gateway";
 import { lintPost, type LintResult } from "../linter";
 import type { PostLength } from "../store/posts";
 import { BODY_RANGES, UNIT, adaptSystem, humaniseUser, inRange, measure, type Platform } from "./prompts";
@@ -7,7 +7,7 @@ import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
 
 export interface DraftDeps {
   callModel: (task: string, prompt: Prompt) => Promise<ModelResult>;
-  callJson: <T>(task: string, prompt: Prompt, schema: ZodType<T>) => Promise<T>;
+  callJson: <T>(task: string, prompt: Prompt, schema: ZodType<T>) => Promise<JsonResult<T>>;
   onModel?: (task: string, model: string) => void;
 }
 
@@ -57,7 +57,7 @@ export async function draftPost(input: DraftInput, deps: DraftDeps): Promise<Dra
   let humanised = false;
   if (input.humanise) {
     try {
-      const h = await deps.callJson("humanise", { user: humaniseUser(raw) }, HumaniseSchema);
+      const { data: h } = await deps.callJson("humanise", { user: humaniseUser(raw) }, HumaniseSchema);
       const rewrite = stripFences(h.rewrite);
       if (keepsNumbers(raw, rewrite)) {
         body = rewrite;

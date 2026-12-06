@@ -27,7 +27,7 @@ function makeDeps(adapt: string[], humanise?: (user: string) => unknown) {
   const callJson = vi.fn(async (task: string, prompt: Prompt) => {
     calls.push({ task, prompt });
     if (!humanise) throw new Error("humanise not stubbed");
-    return humanise(prompt.user);
+    return { data: humanise(prompt.user), model: "h/1", attempts: ["h/1"] };
   }) as unknown as DraftDeps["callJson"];
   const onModel = vi.fn();
   return { deps: { callModel, callJson, onModel }, calls, onModel };
