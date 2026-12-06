@@ -89,9 +89,10 @@ export function rankAngles(entries: readonly LogEntry[], config?: PerfConfig): R
     if (group.items.length < minGroup) continue;
     const count = group.items.length;
     const totalReach = group.items.reduce((sum, item) => sum + item.reach, 0);
-    const totalEdit = group.items.reduce((sum, item) => sum + scoreEditRating(item.edit_rating), 0);
+    const editScores = group.items.map((item) => scoreEditRating(item.edit_rating)).filter((s) => s > 0);
     const avgReach = totalReach / count;
-    const avgEditRating = totalEdit / count;
+    const avgEditRating =
+      editScores.length === 0 ? 0 : editScores.reduce((sum, s) => sum + s, 0) / editScores.length;
 
     ranked.push({
       topic: group.topic,

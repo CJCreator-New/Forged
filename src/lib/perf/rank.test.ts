@@ -121,4 +121,18 @@ describe("rankAngles", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
   });
+
+  it("averages edit ratings over rated posts only, so unrated posts do not drag the score down", () => {
+    const entries = [
+      makeEntry(0, { edit_rating: "as-is" }),
+      makeEntry(1, { edit_rating: null }),
+      makeEntry(2, { edit_rating: null }),
+    ];
+    const [group] = rankAngles(entries, { min_posts: 3, min_group: 3 }).ranked;
+    expect(group.avgEditRating).toBe(3);
+    expect(group.reason).toContain("avg edit rating 3.0/3");
+    const unrated = rankAngles(entries.map((e) => ({ ...e, edit_rating: null })), { min_posts: 3, min_group: 3 });
+    expect(unrated.ranked[0].avgEditRating).toBe(0);
+  });
 });
+

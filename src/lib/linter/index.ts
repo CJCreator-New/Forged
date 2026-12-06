@@ -151,7 +151,7 @@ export function lintPost(input: LintInput): LintResult {
     }
 
     const limit = HASHTAG_RANGE[platform].max;
-    const tagCount = input.hashtags ? input.hashtags.length : (body.match(/(^|\s)#\w+/g) ?? []).length;
+    const tagCount = input.hashtags ? input.hashtags.length : (body.match(/(^|\s)#[\p{L}\p{N}_]+/gu) ?? []).length;
     if (tagCount > limit) {
       soft.push({
         id: "S4",

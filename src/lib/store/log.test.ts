@@ -300,4 +300,23 @@ describe("log store", () => {
     expect(updated.topic).toBe("AI");
     expect(updated.reach).toBe(900);
   });
+
+  it("concurrent upserts for different posts never lose an update", async () => {
+    const ids = ["a", "b", "c", "d", "e", "f"].map((s) => `${DAILY_DATE}-${s}`);
+    await Promise.all(ids.map((post_id, i) => upsertLogEntry({ post_id, platform: "linkedin", reach: i })));
+    const entries = await readLog();
+    expect(entries.map((e) => e.post_id).sort()).toEqual(ids);
+    expect((await fs.readdir(CONTENT_ROOT)).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+  });
+
+  it("concurrent upserts to one post keep every field each call set", async () => {
+    const post_id = `${DAILY_DATE}-linkedin`;
+    await Promise.all([
+      upsertLogEntry({ post_id, platform: "linkedin", reach: 10 }),
+      upsertLogEntry({ post_id, platform: "linkedin", followers: 20 }),
+      upsertLogEntry({ post_id, platform: "linkedin", minutes: 30 }),
+    ]);
+    const [entry] = await readLog();
+    expect(entry).toMatchObject({ reach: 10, followers: 20, minutes: 30 });
+  });
 });

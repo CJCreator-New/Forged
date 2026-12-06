@@ -11,6 +11,7 @@ import { FEATURE_DEFAULTS } from "../lib/features/defaults";
 import * as flags from "../lib/features/flags";
 import { applyFeaturePatch } from "../lib/features/patch";
 import { lintPost } from "../lib/linter";
+import { assertDateInWeek, assertWeek, getWeekDates } from "../lib/schemas/calendar";
 import { keepsNumbers, numbersIn, stripFences } from "../lib/pipeline/shared";
 import { check, fc } from "./fc";
 
@@ -350,3 +351,56 @@ describe("evaluatePostExportGate", () => {
     );
   });
 });
+
+function isoWeekOf(date: string): string {
+  const d = new Date(0);
+  const [y, m, day] = date.split("-").map(Number);
+  d.setUTCFullYear(y, m - 1, day);
+  const dow = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dow);
+  const isoYear = d.getUTCFullYear();
+  const jan1 = new Date(0);
+  jan1.setUTCFullYear(isoYear, 0, 1);
+  const week = Math.floor((d.getTime() - jan1.getTime()) / 86_400_000 / 7) + 1;
+  return `${String(isoYear).padStart(4, "0")}-W${String(week).padStart(2, "0")}`;
+}
+
+describe("ISO week calendar", () => {
+  const weekArb = fc
+    .tuple(fc.integer({ min: 1, max: 9999 }), fc.integer({ min: 1, max: 53 }))
+    .map(([y, w]) => `${String(y).padStart(4, "0")}-W${String(w).padStart(2, "0")}`);
+
+  it("every valid week has 7 consecutive dates, Monday first, each in that ISO week", () => {
+    check(
+      fc.property(weekArb, (week) => {
+        try {
+          assertWeek(week);
+        } catch {
+          return;
+        }
+        const dates = getWeekDates(week);
+        expect(dates).toHaveLength(7);
+        for (const date of dates) {
+          expect(isoWeekOf(date)).toBe(week);
+          expect(assertDateInWeek(week, date)).toBe(date);
+        }
+      }),
+    );
+  });
+
+  it("week 53 is accepted exactly when the ISO year has one", () => {
+    check(
+      fc.property(fc.integer({ min: 1, max: 9999 }), (y) => {
+        const week = `${String(y).padStart(4, "0")}-W53`;
+        let accepted = true;
+        try {
+          assertWeek(week);
+        } catch {
+          accepted = false;
+        }
+        expect(accepted).toBe(isoWeekOf(`${String(y).padStart(4, "0")}-12-28`) === week);
+      }),
+    );
+  });
+});
+

@@ -116,7 +116,7 @@ function loadCachedJson<T>(
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(raw);
+    parsedJson = JSON.parse(raw.replace(/^\uFEFF/, ""));
   } catch (err) {
     const message = err instanceof Error ? err.message : "Invalid JSON";
     cache.set(file, { stamp, result: { ok: false, message } });

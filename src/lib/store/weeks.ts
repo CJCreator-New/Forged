@@ -208,7 +208,7 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
     topic: text("topic"),
     angle: text("angle"),
     model: text("model") ?? "manual",
-    created: text("created"),
+    created: data.created instanceof Date ? data.created.toISOString() : text("created"),
     body,
   });
 }

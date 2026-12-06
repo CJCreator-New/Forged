@@ -25,6 +25,22 @@ export async function withFileLock<T>(filePath: string, fn: () => Promise<T>): P
   }
 }
 
+const RETRYABLE_RENAME = new Set(["EPERM", "EACCES", "EBUSY"]);
+const RENAME_ATTEMPTS = 8;
+
+async function renameWithRetry(from: string, to: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fs.rename(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code ?? "";
+      if (attempt >= RENAME_ATTEMPTS || !RETRYABLE_RENAME.has(code)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 10));
+    }
+  }
+}
+
 export async function writeFileAtomic(filePath: string, content: string): Promise<void> {
   const resolved = path.resolve(filePath);
   await fs.mkdir(path.dirname(resolved), { recursive: true });
@@ -32,7 +48,7 @@ export async function writeFileAtomic(filePath: string, content: string): Promis
   const tmpPath = `${resolved}.${process.pid}.${tmpSeq}.tmp`;
   try {
     await fs.writeFile(tmpPath, content, "utf8");
-    await fs.rename(tmpPath, resolved);
+    await renameWithRetry(tmpPath, resolved);
   } catch (err) {
     await fs.unlink(tmpPath).catch(() => {});
     throw err;
