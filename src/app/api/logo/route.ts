@@ -24,11 +24,38 @@ export const GET = route({}, () => {
   return { present: kind !== null, kind, enabled: logo().enabled };
 });
 
+async function readCapped(request: Request): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > BODY_LIMIT) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
 export const POST = route({ error: "Could not save the logo." }, async ({ request }) => {
   const length = Number(request.headers.get("content-length"));
   if (Number.isFinite(length) && length > BODY_LIMIT) return tooBig();
 
-  const file = await request.formData().then(
+  const raw = await readCapped(request);
+  if (raw === null) return tooBig();
+  const contentType = request.headers.get("content-type") ?? "";
+  const file = await new Response(raw, { headers: { "content-type": contentType } }).formData().then(
     (form) => form.get("file"),
     () => {
       throw new ValidationError("Send the logo as a file upload.");

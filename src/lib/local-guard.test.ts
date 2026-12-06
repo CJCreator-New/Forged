@@ -21,3 +21,23 @@ describe("isLocalRequest", () => {
   it("accepts IPv6 loopback", () =>
     expect(isLocalRequest(h({ host: "localhost:3000", "x-forwarded-for": "::1" }))).toBe(true));
 });
+
+describe("isLocalRequest against cross-site browser requests", () => {
+  const host = "127.0.0.1:3000";
+  it("rejects a request a remote page sent through the browser", () => {
+    expect(isLocalRequest(h({ host, origin: "https://evil.com", "sec-fetch-site": "cross-site" }))).toBe(false);
+    expect(isLocalRequest(h({ host, "sec-fetch-site": "cross-site" }))).toBe(false);
+    expect(isLocalRequest(h({ host, origin: "https://evil.com" }))).toBe(false);
+    expect(isLocalRequest(h({ host, origin: "null" }))).toBe(false);
+  });
+  it("rejects another local site on a different port", () => {
+    expect(isLocalRequest(h({ host, origin: "http://localhost:5173", "sec-fetch-site": "same-site" }))).toBe(false);
+    expect(isLocalRequest(h({ host, origin: "http://127.0.0.1:5173" }))).toBe(false);
+  });
+  it("accepts the app calling itself, direct navigation, and non-browser clients", () => {
+    expect(isLocalRequest(h({ host, origin: "http://127.0.0.1:3000", "sec-fetch-site": "same-origin" }))).toBe(true);
+    expect(isLocalRequest(h({ host, "sec-fetch-site": "none" }))).toBe(true);
+    expect(isLocalRequest(h({ host: "localhost:3000", origin: "http://localhost:3000" }))).toBe(true);
+    expect(isLocalRequest(h({ host }))).toBe(true);
+  });
+});

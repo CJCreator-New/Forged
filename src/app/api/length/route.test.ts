@@ -66,4 +66,13 @@ describe("POST /api/length", () => {
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("internal-secret-err");
   });
+
+  it("rejects topic, angle or pillar too long to send to the model without calling it", async () => {
+    const base = { date: "2099-05-10", platform: "linkedin", length: "short" };
+    for (const extra of [{ topic: "t".repeat(301) }, { angle: "a".repeat(1001) }, { pillar: "p".repeat(20_001) }]) {
+      const res = await POST(req({ ...base, ...extra }));
+      expect(res.status).toBe(400);
+    }
+    expect(mLen).not.toHaveBeenCalled();
+  });
 });

@@ -57,4 +57,12 @@ describe("POST /api/variants", () => {
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("secret-api-failure");
   });
+
+  it("rejects body, topic or angle too long to send to the model without calling it", async () => {
+    for (const extra of [{ body: "a".repeat(10_001) }, { topic: "t".repeat(301) }, { angle: "a".repeat(1001) }]) {
+      const res = await POST(req({ body: "hello", ...extra }));
+      expect(res.status).toBe(400);
+    }
+    expect(mGen).not.toHaveBeenCalled();
+  });
 });
