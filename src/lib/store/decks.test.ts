@@ -1,8 +1,14 @@
 import { existsSync, promises as fs } from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { validateDeck } from "../deck";
 import { resolveContentPath } from "./paths";
 import { deckPath, saveDeck } from "./decks";
+import { writeFileAtomic } from "./atomic";
+
+vi.mock("./atomic", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./atomic")>();
+  return { ...actual, writeFileAtomic: vi.fn(actual.writeFileAtomic) };
+});
 
 const DATE = "2099-12-30";
 
@@ -49,5 +55,16 @@ describe("saveDeck", () => {
   it("rejects a bad channel or date", async () => {
     await expect(saveDeck(DATE, "tiktok", makeDeck())).rejects.toThrow();
     await expect(saveDeck("../x", "linkedin", makeDeck())).rejects.toThrow();
+  });
+
+  it("writes through writeFileAtomic so a failed write leaves no partial file", async () => {
+    vi.mocked(writeFileAtomic).mockRejectedValueOnce(new Error("disk full"));
+    await expect(saveDeck(DATE, "instagram", makeDeck())).rejects.toThrow(/disk full/);
+    expect(existsSync(resolveContentPath(deckPath(DATE, "instagram")))).toBe(false);
+    const rel = await saveDeck(DATE, "instagram", makeDeck());
+    expect(vi.mocked(writeFileAtomic)).toHaveBeenLastCalledWith(
+      resolveContentPath(rel),
+      `${JSON.stringify(makeDeck(), null, 2)}\n`,
+    );
   });
 });

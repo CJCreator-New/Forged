@@ -1,6 +1,6 @@
 import { existsSync, promises as fs } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Deck } from "../deck";
 import { CONTENT_ROOT, resolveContentPath } from "./paths";
 import {
@@ -22,6 +22,12 @@ import {
   updatePillarBody,
   updateWeekPost,
 } from "./weeks";
+import { writeFileAtomic } from "./atomic";
+
+vi.mock("./atomic", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./atomic")>();
+  return { ...actual, writeFileAtomic: vi.fn(actual.writeFileAtomic) };
+});
 
 const WEEK = "2098-W36";
 const DATES = getWeekDates(WEEK);
@@ -233,5 +239,39 @@ describe("weeks store", () => {
     const pillar = await readPillar(WEEK);
     expect(pillar.body.trim()).toBe("new body");
     expect(new Date(pillar.data.created as string | Date).toISOString()).toBe("2026-11-24T09:00:00.000Z");
+  });
+
+  it("saves week decks atomically and still refuses to overwrite", async () => {
+    const day0 = DATES[0];
+    const abs = resolveContentPath(`weeks/${WEEK}/days/${day0}/facebook-deck.json`);
+    vi.mocked(writeFileAtomic).mockRejectedValueOnce(new Error("disk full"));
+    await expect(saveWeekDeck(WEEK, day0, "facebook", sampleDeck(day0, "facebook"))).rejects.toThrow(/disk full/);
+    expect(existsSync(abs)).toBe(false);
+
+    await saveWeekDeck(WEEK, day0, "facebook", sampleDeck(day0, "facebook"));
+    expect(vi.mocked(writeFileAtomic)).toHaveBeenLastCalledWith(abs, `${JSON.stringify(sampleDeck(day0, "facebook"), null, 2)}\n`);
+    const before = await fs.readFile(abs, "utf8");
+    await expect(saveWeekDeck(WEEK, day0, "facebook", { ...sampleDeck(day0, "facebook"), deck_id: "x" })).rejects.toThrow(
+      /already exists/,
+    );
+    expect(await fs.readFile(abs, "utf8")).toBe(before);
+    await saveWeekDeck(WEEK, day0, "facebook", { ...sampleDeck(day0, "facebook"), deck_id: "x" }, { overwrite: true });
+    expect(JSON.parse(await fs.readFile(abs, "utf8")).deck_id).toBe("x");
+  });
+
+  it("reads null and numeric free text without rewriting the file", async () => {
+    const day0 = DATES[0];
+    const abs = resolveContentPath(`weeks/${WEEK}/days/${day0}/linkedin.md`);
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    const raw = "---\nplatform: linkedin\nstatus: draft\ntopic: null\nangle: 2026\n---\n\nBody\n";
+    await fs.writeFile(abs, raw, "utf8");
+    const post = await readWeekPost(WEEK, day0, "linkedin");
+    expect(post.data).toMatchObject({ topic: "", angle: "2026", status: "draft" });
+    expect(await fs.readFile(abs, "utf8")).toBe(raw);
+
+    await fs.writeFile(abs, "---\nstatus: live\n---\nBody\n", "utf8");
+    await expect(readWeekPost(WEEK, day0, "linkedin")).rejects.toThrow(
+      new RegExp(`content/weeks/${WEEK}/days/${day0}/linkedin\\.md: status`),
+    );
   });
 });

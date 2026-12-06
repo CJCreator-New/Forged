@@ -1,16 +1,16 @@
 import { z } from "zod";
-import { PlatformSchema, PostFormatSchema, PostFrontmatterSchema, TimestampSchema } from "./post";
+import { FreeTextSchema, PlatformSchema, PostFormatSchema, PostFrontmatterSchema, TimestampSchema } from "./post";
 
 export const BriefFrontmatterSchema = z
   .object({
     week: z.string().optional(),
-    goal: z.string().optional(),
-    audience: z.string().nullable().optional(),
+    goal: FreeTextSchema.optional(),
+    audience: z.union([z.null(), FreeTextSchema]).optional(),
     key_points: z.union([z.array(z.string()), z.string()]).optional(),
-    cta: z.string().nullable().optional(),
+    cta: z.union([z.null(), FreeTextSchema]).optional(),
     link: z.string().nullable().optional(),
-    topic: z.string().optional(),
-    angle: z.string().optional(),
+    topic: FreeTextSchema.optional(),
+    angle: FreeTextSchema.optional(),
     format: PostFormatSchema.optional(),
     review_required: z.boolean().optional(),
     updated: TimestampSchema.optional(),
@@ -20,8 +20,8 @@ export const BriefFrontmatterSchema = z
 export const PillarFrontmatterSchema = z
   .object({
     week: z.string().optional(),
-    topic: z.string().optional(),
-    angle: z.string().optional(),
+    topic: FreeTextSchema.optional(),
+    angle: FreeTextSchema.optional(),
     model: z.string().optional(),
     created: TimestampSchema.optional(),
     updated: TimestampSchema.optional(),

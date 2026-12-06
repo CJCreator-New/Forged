@@ -8,6 +8,10 @@ export const PostFormatSchema = z.enum(POST_FORMATS);
 export const StoredLengthSchema = z.union([PostLengthSchema, z.literal("standard")]);
 export const EditRatingSchema = z.union([z.enum(EDIT_RATINGS), z.number().int().min(1).max(5)]);
 export const TimestampSchema = z.union([z.string(), z.date()]);
+export const FreeTextSchema = z.preprocess(
+  (v) => (v === null ? "" : typeof v === "number" ? String(v) : v),
+  z.string(),
+);
 
 const IssueList = z.array(z.unknown());
 
@@ -21,8 +25,8 @@ export const PostFrontmatterSchema = z
     week: z.string().optional(),
     platform: PlatformSchema.optional(),
     status: PostStatusSchema.optional(),
-    topic: z.string().optional(),
-    angle: z.string().optional(),
+    topic: FreeTextSchema.optional(),
+    angle: FreeTextSchema.optional(),
     format: PostFormatSchema.optional(),
     model: z.string().optional(),
     created: TimestampSchema.optional(),

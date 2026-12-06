@@ -1,5 +1,4 @@
 import { promises as fs } from "node:fs";
-import path from "node:path";
 import type { Deck } from "../deck";
 import { assertWeek } from "../schemas/calendar";
 import {
@@ -23,6 +22,8 @@ import {
   type WeekState,
 } from "../schemas/week";
 import { PLATFORMS, assertDate, assertPlatform } from "./daily";
+import { withFileLock, writeFileAtomic } from "./atomic";
+import { pathExists } from "./fs-utils";
 import { NotFoundError } from "../http/errors";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
@@ -359,16 +360,12 @@ export async function saveWeekDeck(
 ): Promise<string> {
   const rel = weekDeckPath(week, date, channel);
   const abs = resolveContentPath(rel);
-  await fs.mkdir(path.dirname(abs), { recursive: true });
-  const flag = opts?.overwrite ? "w" : "wx";
-  try {
-    await fs.writeFile(abs, `${JSON.stringify(deck, null, 2)}\n`, { encoding: "utf8", flag });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+  await withFileLock(abs, async () => {
+    if (!opts?.overwrite && (await pathExists(abs))) {
       throw new Error(`Target already exists, stopping without writing: content/${rel}`);
     }
-    throw err;
-  }
+    await writeFileAtomic(abs, `${JSON.stringify(deck, null, 2)}\n`);
+  });
   return rel;
 }
 

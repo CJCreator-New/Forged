@@ -134,5 +134,13 @@ describe("rankAngles", () => {
     const unrated = rankAngles(entries.map((e) => ({ ...e, edit_rating: null })), { min_posts: 3, min_group: 3 });
     expect(unrated.ranked[0].avgEditRating).toBe(0);
   });
-});
 
+  it("groups topics case-insensitively, trims them and shows the most frequent casing", () => {
+    const topics = ["AI", "ai ", " Ai", "ai", "ai", "AI", "Ai", "ai"];
+    const entries = Array.from({ length: 20 }, (_, i) => makeEntry(i, { topic: topics[i % topics.length] }));
+    const res = rankAngles(entries);
+    expect(res.ranked).toHaveLength(1);
+    expect(res.ranked[0]).toMatchObject({ topic: "ai", count: 20 });
+    expect(res.ranked[0].reason).toContain("20 ai text");
+  });
+});
