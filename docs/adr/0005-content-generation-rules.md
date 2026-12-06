@@ -16,7 +16,7 @@ Agents and models kept drifting from channel limits and emoji rules when those w
    - Only (c), (r), TM and the arrows U+2194 and U+2195 count as text, and only when not followed by U+FE0F.
    - Every other Extended_Pictographic character is a hard failure, because phones often render it as emoji.
 4. **Logo placement.** The logo is positioned from the slide edge, not the padded content box, so `placeLogo`'s fixed 60 px margin holds on every theme (`src/lib/render/html.ts`).
-5. **Build HTML first.** All slide and deck HTML is built before the browser launches, so a template error never leaves Chromium running (`src/lib/render/render.ts`).
+5. **Build HTML first.** All slide and deck HTML is built before the browser launches, so a template error never leaves Chromium running (`src/lib/render/render.ts`). Icon SVGs are read there too and passed into the pure builders in `src/lib/render/html.ts`.
 
 ## Code
 

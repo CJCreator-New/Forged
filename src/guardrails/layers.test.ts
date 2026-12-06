@@ -27,6 +27,7 @@ const MAP: [string, Layer][] = [
   ["src/lib/features/switches.ts", "io"],
   ["src/lib/observability.ts", "io"],
   ["src/lib/icons/", "io"],
+  ["src/lib/gateway/providers/", "gateway"],
   ["src/lib/gateway/", "gateway"],
   ["src/lib/pipeline/daily-doc.ts", "pure"],
   ["src/lib/pipeline/text.ts", "pure"],
@@ -40,9 +41,7 @@ const MAP: [string, Layer][] = [
   ["src/app/", "app"],
 ];
 
-const ALLOWLIST = new Set<string>([
-  "src/lib/render/html.ts -> src/lib/icons/index.ts",
-]);
+const ALLOWLIST = new Set<string>();
 
 const layerOf = (name: string): Layer | undefined => MAP.find(([prefix]) => name.startsWith(prefix))?.[1];
 const rank = (layer: Layer) => LAYERS.indexOf(layer);

@@ -6,7 +6,6 @@ import {
   type Deck,
   type Slide,
 } from "../deck";
-import { getIconSvg } from "../icons";
 import { logoOpacity, logoSlots, placeLogo, type LogoCorner, type LogoSize } from "../assets/logo";
 
 export interface LogoRenderOptions {
@@ -20,6 +19,7 @@ export interface LogoRenderOptions {
 
 export interface HtmlOptions {
   logo?: LogoRenderOptions | null;
+  icons?: ReadonlyMap<string, string>;
 }
 
 export function escapeHtml(text: string): string {
@@ -39,9 +39,9 @@ function loadTemplate(): string {
   return cachedTemplate;
 }
 
-function iconMarkup(deck: Deck, slide: Slide): string {
+function iconMarkup(deck: Deck, slide: Slide, options: HtmlOptions): string {
   if (!deck.icons_on || !slide.icon) return "";
-  const svg = getIconSvg(slide.icon);
+  const svg = options.icons?.get(slide.icon);
   if (!svg) return "";
   return `<div class="icon">${svg}</div>`;
 }
@@ -89,7 +89,7 @@ export function buildSlideHtml(deck: Deck, slideIndex: number, options: HtmlOpti
     W: String(Math.round(deck.size.w)),
     H: String(Math.round(deck.size.h)),
     TYPE: slide.type,
-    ICON: iconMarkup(deck, slide),
+    ICON: iconMarkup(deck, slide, options),
     TITLE: escapeHtml(slide.title),
     BODY: bodyLines.map((l) => `<p>${escapeHtml(l)}</p>`).join(""),
     LOGO: logoMarkup(deck, slideIndex, options),

@@ -137,6 +137,16 @@ describe("renderDeck", () => {
     expect(launch).not.toHaveBeenCalled();
   });
 
+  it("passes resolved icon SVGs into the slide and deck HTML", async () => {
+    const deck = { ...sampleDeck("linkedin"), icons_on: true };
+    await renderDeck({ date: DATE, deck });
+    const html = page.setContent.mock.calls.map((call) => call[0]);
+    expect(html).toHaveLength(8);
+    expect(html[0]).toContain('<div class="icon"><svg');
+    expect(html[4]).not.toContain('class="icon"');
+    expect(html[7].match(/<div class="icon">/g)).toHaveLength(6);
+  });
+
   it("renders with no error and no logo tag when the logo file is missing", async () => {
     flags.logo.enabled = true;
     const deck = { ...sampleDeck("linkedin"), logo_on: true };
