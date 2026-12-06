@@ -83,7 +83,6 @@ export async function pickIdeaAngle(input: {
   angleTitle: unknown;
   draft?: unknown;
   platforms?: unknown;
-  voiceFile?: unknown;
 }): Promise<{
   ok: true;
   path: string;
@@ -121,10 +120,6 @@ export async function pickIdeaAngle(input: {
     }
   }
 
-  if (input.voiceFile !== undefined && (typeof input.voiceFile !== "string" || input.voiceFile.trim() === "")) {
-    throw new ValidationError("voiceFile must be a non-empty string.");
-  }
-
   const relIdea = ideaPath(date, slug);
   let doc: MarkdownDoc;
   try {
@@ -159,7 +154,6 @@ export async function pickIdeaAngle(input: {
       angle: angleTitle,
       format: "text",
       ...(platforms ? { platforms } : {}),
-      ...(typeof input.voiceFile === "string" ? { voiceFile: input.voiceFile.trim() } : {}),
     });
   } catch (err) {
     if (err instanceof ConflictError) {
