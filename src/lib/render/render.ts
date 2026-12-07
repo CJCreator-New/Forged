@@ -5,7 +5,7 @@ import { CHANNELS, validateDeck, type Deck } from "../deck";
 import { carouselRender, logo as logoFlag } from "../features/flags";
 import { UnprocessableError } from "../http/errors";
 import { hasEmDash, hasEmoji } from "../linter";
-import { validateLogoFile } from "../assets/logo";
+import { LOGO_ASSET_PATHS, validateLogoFile } from "../assets/logo";
 import { resolveIconSvgs } from "../icons";
 import { resolveContentPath } from "../store/paths";
 import { buildDeckHtml, buildSlideHtml, type HtmlOptions, type LogoRenderOptions } from "./html";
@@ -21,7 +21,6 @@ export interface RenderInput {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const DEFAULT_LOGO_PATHS = ["assets/logo.png", "assets/logo.svg"];
 const DEFAULT_IDLE_TIMEOUT_MS = 60_000;
 
 let pooledBrowser: Browser | null = null;
@@ -87,7 +86,7 @@ function enqueueRender<T>(fn: () => Promise<T>): Promise<T> {
   return run;
 }
 
-export function altText(deck: Deck): string {
+function altText(deck: Deck): string {
   return deck.slides
     .map((s, i) => {
       const body = s.body.split("\n").map((l) => l.trim()).filter(Boolean).join(" ");
@@ -123,7 +122,7 @@ function svgAspect(text: string): number {
 function loadLogo(deck: Deck, logoPath?: string): LogoRenderOptions | null {
   const cfg = logoFlag();
   if (!deck.logo_on || !cfg.enabled) return null;
-  const candidates = logoPath ? [logoPath] : DEFAULT_LOGO_PATHS;
+  const candidates = logoPath ? [logoPath] : LOGO_ASSET_PATHS;
   for (const rel of candidates) {
     try {
       const abs = resolveContentPath(rel);

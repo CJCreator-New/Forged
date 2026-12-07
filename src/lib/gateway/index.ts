@@ -1,7 +1,6 @@
 import type { ZodType } from "zod";
-import { loadTaskConfig, readModelsConfig as readModelsMap } from "../config";
+import { loadTaskConfig } from "../config";
 import { UpstreamError } from "../http/errors";
-import type { ModelsRoutingMap, TaskModelRoute } from "../schemas/models";
 import { logStructured } from "../observability";
 import { stripFences } from "./fences";
 import { callAnthropic } from "./providers/anthropic";
@@ -16,7 +15,7 @@ import {
   type Usage,
 } from "./providers/transport";
 
-export type { ModelsRoutingMap, Prompt, TaskModelRoute };
+export type { Prompt };
 
 export interface JsonResult<T> {
   data: T;
@@ -29,11 +28,6 @@ export interface ModelResult {
   model: string;
   usage: Usage;
   attempts: string[];
-}
-
-interface TaskConfig {
-  primary: string;
-  fallback: string[];
 }
 
 const DEFAULT_TIMEOUT_MS = 45_000;
@@ -52,20 +46,12 @@ export function gatewayStatus(): { openrouter: boolean; anthropic: boolean; open
   };
 }
 
-export function readModelsConfig(): ModelsRoutingMap {
-  return readModelsMap();
-}
-
-function loadTask(task: string): TaskConfig {
-  return loadTaskConfig(task);
-}
-
 export async function callModel(
   task: string,
   prompt: Prompt,
   opts: { json?: boolean; timeoutMs?: number } = {},
 ): Promise<ModelResult> {
-  const cfg = loadTask(task);
+  const cfg = loadTaskConfig(task);
   const list = [cfg.primary, ...cfg.fallback];
   const attempts: string[] = [];
   const missingKeys = new Set<string>();

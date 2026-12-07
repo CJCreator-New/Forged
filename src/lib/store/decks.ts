@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import type { Deck } from "../deck";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { assertDate, assertPlatform } from "./daily";
-import { pathExists } from "./fs-utils";
+import { isEnoent, pathExists } from "./fs-utils";
 import { resolveContentPath } from "./paths";
 
 export function deckPath(date: string, channel: string): string {
@@ -30,7 +30,7 @@ export async function readDeckJson(date: string, channel: string): Promise<unkno
     const text = await fs.readFile(resolveContentPath(deckPath(date, channel)), "utf8");
     return JSON.parse(text) as unknown;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (isEnoent(err)) return null;
     throw err;
   }
 }

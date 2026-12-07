@@ -43,9 +43,8 @@ import { NO_VOICE, adaptUser, humaniseUser, variantsUser } from "./prompts";
 import { HumaniseSchema, VariantsSchema, keepsNumbers, stripFences } from "./shared";
 import { ConflictError, NotFoundError, ValidationError } from "../http/errors";
 
-export { HumaniseSchema, VariantsSchema, keepsNumbers, numbersIn, stripFences } from "./shared";
+export { keepsNumbers, stripFences } from "./shared";
 export { normalizeLength } from "./daily-input";
-export type { VariantItem } from "./daily-doc";
 
 export { ConflictError, NotFoundError, ValidationError };
 

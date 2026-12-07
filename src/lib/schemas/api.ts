@@ -4,7 +4,8 @@ import type { ExportDeckInput, ExportDeckResult } from "../export/deck";
 import type { ExportPostInput, ExportPostResult } from "../export/post";
 import type { logo } from "../features/flags";
 import type { SwitchRow } from "../features/switches";
-import type { gatewayStatus, ModelsRoutingMap } from "../gateway";
+import type { gatewayStatus } from "../gateway";
+import type { ModelsRoutingMap } from "./models";
 import type { RankResult } from "../perf/rank";
 import type { Angle, PlatformResult } from "../pipeline";
 import type {

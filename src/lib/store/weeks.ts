@@ -23,7 +23,7 @@ import {
 } from "../schemas/week";
 import { PLATFORMS, assertDate, assertPlatform } from "./daily";
 import { withFileLock, writeFileAtomic } from "./atomic";
-import { pathExists } from "./fs-utils";
+import { isEnoent, pathExists } from "./fs-utils";
 import { NotFoundError } from "../http/errors";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
@@ -36,13 +36,12 @@ import {
   type WeekBriefInput,
   type WeekPillarInput,
 } from "./week-format";
-import { briefPath, pillarPath, weekDayDir, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
+import { briefPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
 
-export { assertDateInWeek, assertWeek, getWeekDates, isoWeekMonday } from "../schemas/calendar";
-export { EDIT_RATINGS, POST_STATUSES, type EditRating, type PostStatus } from "../schemas/enums";
-export type { WeekDayState, WeekState } from "../schemas/week";
-export type { WeekBriefInput, WeekPillarInput } from "./week-format";
-export { briefPath, pillarPath, weekPostPath } from "./week-paths";
+export { assertDateInWeek, assertWeek, getWeekDates } from "../schemas/calendar";
+export { EDIT_RATINGS, type EditRating } from "../schemas/enums";
+export type { WeekBriefInput } from "./week-format";
+export { weekPostPath } from "./week-paths";
 
 export interface WeekPostInput {
   week: string;
@@ -79,7 +78,7 @@ export async function listWeeks(): Promise<string[]> {
   try {
     entries = await fs.readdir(resolveContentPath("weeks"), { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (isEnoent(err)) return [];
     throw err;
   }
   const weeks: string[] = [];
@@ -119,7 +118,7 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
 export async function readPillar(week: string): Promise<WeekPillarDoc> {
   const rel = pillarPath(week);
   const doc = await readMarkdown(rel).catch((err) => {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+    if (isEnoent(err)) {
       throw new NotFoundError("Pillar draft not found for this week. Generate the pillar first.");
     }
     throw err;
@@ -226,7 +225,7 @@ export async function updateWeekPost(
 ): Promise<{ path: string } & MarkdownDoc> {
   const rel = weekPostPath(week, date, platform);
   const doc = await readMarkdown(rel).catch((err) => {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") throw new NotFoundError("Post not found.");
+    if (isEnoent(err)) throw new NotFoundError("Post not found.");
     throw err;
   });
 
@@ -301,28 +300,17 @@ export async function readWeekDeck(
     const text = await fs.readFile(resolveContentPath(weekDeckPath(week, date, channel)), "utf8");
     return JSON.parse(text) as unknown;
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    if (isEnoent(err)) return null;
     throw err;
   }
 }
 
-export async function listWeekDayPosts(week: string, date: string): Promise<string[]> {
-  const dir = weekDayDir(week, date);
-  let names: string[];
-  try {
-    names = await fs.readdir(resolveContentPath(dir));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  return PLATFORMS.filter((p) => names.includes(`${p}.md`)).map((p) => `${dir}/${p}.md`);
-}
 
 export async function weekExists(week: string): Promise<boolean> {
   try {
     return (await fs.stat(resolveContentPath(weekDir(week)))).isDirectory();
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    if (isEnoent(err)) return false;
     throw err;
   }
 }
@@ -333,7 +321,7 @@ export async function listWeekDays(week: string): Promise<string[]> {
   try {
     entries = await fs.readdir(resolveContentPath(rel), { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (isEnoent(err)) return [];
     throw err;
   }
   const dates: string[] = [];
@@ -353,7 +341,7 @@ export async function readWeekState(week: string): Promise<WeekState> {
   try {
     brief = await readBrief(w);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if (!isEnoent(err)) throw err;
   }
 
   let pillar: WeekState["pillar"] = null;
@@ -372,7 +360,7 @@ export async function readWeekState(week: string): Promise<WeekState> {
         const doc = await readWeekPost(w, date, platform);
         posts.push({ platform, path: doc.path, data: doc.data, body: doc.body });
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        if (!isEnoent(err)) throw err;
       }
     }
     const decks: WeekDayDeckEntry[] = [];

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const TaskModelRouteSchema = z.object({
+const TaskModelRouteSchema = z.object({
   primary: z.string().min(1),
   fallback: z.array(z.string().min(1)).default([]),
 });

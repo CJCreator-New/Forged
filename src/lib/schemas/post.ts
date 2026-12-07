@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { EDIT_RATINGS, PLATFORMS, POST_FORMATS, POST_LENGTHS, POST_STATUSES } from "./enums";
 
-export const PostStatusSchema = z.enum(POST_STATUSES);
+const PostStatusSchema = z.enum(POST_STATUSES);
 export const PlatformSchema = z.enum(PLATFORMS);
-export const PostLengthSchema = z.enum(POST_LENGTHS);
+const PostLengthSchema = z.enum(POST_LENGTHS);
 export const PostFormatSchema = z.enum(POST_FORMATS);
-export const StoredLengthSchema = z.union([PostLengthSchema, z.literal("standard")]);
-export const EditRatingSchema = z.union([z.enum(EDIT_RATINGS), z.number().int().min(1).max(5)]);
+const StoredLengthSchema = z.union([PostLengthSchema, z.literal("standard")]);
+const EditRatingSchema = z.union([z.enum(EDIT_RATINGS), z.number().int().min(1).max(5)]);
 export const TimestampSchema = z.union([z.string(), z.date()]);
 export const FreeTextSchema = z.preprocess(
   (v) => (v === null ? "" : typeof v === "number" ? String(v) : v),
@@ -15,7 +15,7 @@ export const FreeTextSchema = z.preprocess(
 
 const IssueList = z.array(z.unknown());
 
-export const StoredLintSchema = z
+const StoredLintSchema = z
   .object({ hard: IssueList.optional(), soft: IssueList.optional(), hardFails: IssueList.optional() })
   .passthrough();
 
@@ -45,7 +45,6 @@ export const PostFrontmatterSchema = z
   .passthrough();
 
 export type PostFrontmatter = z.infer<typeof PostFrontmatterSchema>;
-export type StoredLint = z.infer<typeof StoredLintSchema>;
 
 export function parseFrontmatter<T extends z.ZodTypeAny>(schema: T, data: unknown, source: string): z.infer<T> {
   const res = schema.safeParse(data ?? {});

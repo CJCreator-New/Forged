@@ -103,14 +103,14 @@ export const RADIO = {
 } as const;
 export type RadioLook = keyof typeof RADIO.label;
 
-export const BANNER_TONE = {
+const BANNER_TONE = {
   danger: "border-danger-border bg-danger-bg",
   success: "border-success-border bg-success-bg",
   warning: "border-warning-border bg-warning-bg",
   neutral: "border-border bg-background",
   accent: "border-accent/30 bg-accent-soft",
 } as const;
-export const BANNER_INK = {
+const BANNER_INK = {
   danger: "text-danger-text",
   success: "text-success-text",
   warning: "text-warning-text",
@@ -120,7 +120,7 @@ export const BANNER_INK = {
 export type BannerTone = keyof typeof BANNER_TONE;
 export type BannerPad = "p-2" | "p-2.5" | "p-3" | "px-3 py-2" | "px-3 py-2.5" | "px-4 py-3";
 
-export const RADIUS = { lg: "rounded-lg", md: "rounded-md" } as const;
+const RADIUS = { lg: "rounded-lg", md: "rounded-md" } as const;
 export const TEXT_SIZE = { sm: "text-sm", xs: "text-xs" } as const;
 
 export function bannerClass(tone: BannerTone, pad: BannerPad, size: keyof typeof TEXT_SIZE, radius: keyof typeof RADIUS = "lg"): string {

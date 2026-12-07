@@ -48,7 +48,7 @@ export interface ExportWeekResult {
   exportedDecks: ExportDeckResult[];
 }
 
-export function buildWeekReadme(input: {
+function buildWeekReadme(input: {
   week: string;
   exportedAt: string;
   exportedPosts: ExportedWeekPost[];

@@ -13,13 +13,13 @@ export type VariantItem = {
   lint: LintResult;
 };
 
-export function validLengthOrUndefined(val: unknown): PostLength | undefined {
+function validLengthOrUndefined(val: unknown): PostLength | undefined {
   if (val === "short" || val === "medium" || val === "long") return val;
   if (val === "standard") return "medium";
   return undefined;
 }
 
-export function formatBody(text: string): string {
+function formatBody(text: string): string {
   return `\n${text}\n`;
 }
 
@@ -30,7 +30,7 @@ export function lintPayload(lint: LintResult): LintPayload {
   };
 }
 
-export function parseAnglesFromBody(body: string): Array<{ title?: unknown; format?: unknown }> {
+function parseAnglesFromBody(body: string): Array<{ title?: unknown; format?: unknown }> {
   const match = body.match(/```json\s*([\s\S]*?)\s*```/i);
   if (!match) return [];
   try {
@@ -59,7 +59,7 @@ export function pickTopic(doc: MarkdownDoc, angleTitle: string): string {
   return typeof doc.data.topic === "string" && doc.data.topic.trim() ? doc.data.topic.trim() : angleTitle;
 }
 
-export function resetReview(doc: PostDoc): void {
+function resetReview(doc: PostDoc): void {
   if (doc.data.status !== undefined && doc.data.status !== "draft") doc.data.status = "draft";
 }
 

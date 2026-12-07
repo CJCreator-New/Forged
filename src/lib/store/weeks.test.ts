@@ -7,7 +7,6 @@ import {
   assertDateInWeek,
   assertWeek,
   getWeekDates,
-  listWeekDayPosts,
   listWeekDays,
   listWeeks,
   readBrief,
@@ -165,7 +164,6 @@ describe("weeks store", () => {
     expect(await readWeekDeck(WEEK, day0, "instagram")).not.toBeNull();
     expect(await readWeekDeck(WEEK, day0, "facebook")).toBeNull();
 
-    expect(await listWeekDayPosts(WEEK, day0)).toEqual([`weeks/${WEEK}/days/${day0}/linkedin.md`]);
     expect(await listWeekDays(WEEK)).toEqual([day0]);
     expect(await listWeeks()).toContain(WEEK);
 

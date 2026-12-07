@@ -16,7 +16,6 @@ import { NO_VOICE, adaptUser, ideasUser, variantsUser, type Platform } from "./p
 import { VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
 import { ConflictError } from "../http/errors";
 
-export type { Platform } from "./prompts";
 
 async function exists(rel: string): Promise<boolean> {
   try {

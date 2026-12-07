@@ -1,3 +1,4 @@
+import { countWords } from "../linter";
 import { BODY_RANGES, HOOK_LIMIT, UNIT, hashtagRule, type Length, type Platform } from "../channels";
 
 export { BODY_RANGES, UNIT };
@@ -7,11 +8,6 @@ export const RULES_LINE =
   "Do not use emojis, em dashes, or engagement-bait phrases. Do not invent facts, numbers, or sources.";
 
 export const NO_VOICE = "No voice profile yet.";
-
-export function countWords(text: string): number {
-  const t = text.trim();
-  return t === "" ? 0 : t.split(/\s+/).length;
-}
 
 export function measure(platform: Platform, body: string): number {
   return platform === "facebook" ? countWords(body) : body.length;

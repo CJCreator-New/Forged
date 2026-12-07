@@ -19,10 +19,6 @@ function load(): string[] {
   return names;
 }
 
-export function listIconNames(): string[] {
-  return load().slice();
-}
-
 export function isKnownIcon(name: string): boolean {
   load();
   return typeof name === "string" && nameSet!.has(name);

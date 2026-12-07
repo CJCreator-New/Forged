@@ -1,14 +1,10 @@
-import { promises as fs } from "node:fs";
 import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
-import { resolveContentPath } from "./paths";
 import { POST_LENGTHS, type PostLength } from "../schemas/enums";
 import { parsePostFrontmatter, type PostFrontmatter } from "../schemas/post";
 import {
-  PLATFORMS,
   assertDate,
   assertPlatform,
   assertVariantIndex,
-  dailyDir,
   postPath,
   rawPath,
   variantPath,
@@ -95,14 +91,3 @@ export async function readPost(
   return { path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body };
 }
 
-export async function listDailyPosts(date: string): Promise<string[]> {
-  const dir = dailyDir(assertDate(date));
-  let names: string[];
-  try {
-    names = await fs.readdir(resolveContentPath(dir));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
-  return PLATFORMS.filter((p) => names.includes(`${p}.md`)).map((p) => `${dir}/${p}.md`);
-}

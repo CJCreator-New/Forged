@@ -5,7 +5,6 @@ import {
   PADDINGS,
   THEME_NAMES,
   getTheme,
-  parseDeckJson,
   resolveColors,
   styleTokens,
   validateDeck,
@@ -101,21 +100,6 @@ describe("deck validation", () => {
     const d = makeDeck();
     d.size = { w: 1080, h: 1080 };
     expect(errorsOf(d).join(" ")).toMatch(/1080 x 1350/);
-  });
-});
-
-describe("parseDeckJson", () => {
-  it("strips json code fences", () => {
-    const text = "```json\n" + JSON.stringify(makeDeck()) + "\n```";
-    expect(parseDeckJson(text).ok).toBe(true);
-  });
-  it("accepts bare JSON", () => {
-    expect(parseDeckJson(JSON.stringify(makeDeck())).ok).toBe(true);
-  });
-  it("rejects non-JSON with a plain message", () => {
-    const r = parseDeckJson("Sure, here is your deck!");
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.errors[0]).toMatch(/not valid JSON/);
   });
 });
 

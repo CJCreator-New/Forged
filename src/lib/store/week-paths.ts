@@ -13,7 +13,7 @@ export function pillarPath(week: string): string {
   return `${weekDir(week)}/pillar.md`;
 }
 
-export function weekDayDir(week: string, date: string): string {
+function weekDayDir(week: string, date: string): string {
   return `${weekDir(week)}/days/${assertDate(date)}`;
 }
 

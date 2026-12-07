@@ -3,7 +3,7 @@ import path from "node:path";
 
 export const CONTENT_ROOT = contentRoot();
 
-export function contentRoot(): string {
+function contentRoot(): string {
   return path.resolve(process.cwd(), "content");
 }
 

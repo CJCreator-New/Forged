@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { getIconSvg, isKnownIcon, listIconNames, searchIcons } from "./index";
+import { getIconSvg, isKnownIcon, searchIcons } from "./index";
 
 describe("icon index", () => {
-  const names = listIconNames();
+  const names = searchIcons("", 200);
 
   it("lists sorted kebab-case names including known icons", () => {
     expect(names).toEqual([...names].sort());
-    expect(names).toContain("cpu");
-    expect(names).toContain("users");
-    expect(names).toContain("bar-chart");
-    expect(names).toContain("message-circle");
     expect(names.every((n) => /^[a-z0-9]+(-[a-z0-9]+)*$/.test(n))).toBe(true);
+    for (const n of ["cpu", "users", "bar-chart", "message-circle"]) expect(isKnownIcon(n)).toBe(true);
   });
 
   it("ranks prefix matches before contains matches", () => {

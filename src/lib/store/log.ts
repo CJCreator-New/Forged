@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { isEnoent } from "./fs-utils";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { assertDate, assertPlatform, assertVariantIndex } from "./daily";
 import { ValidationError } from "../http/errors";
@@ -9,7 +10,7 @@ import type { PostLength } from "./posts";
 import { EDIT_RATINGS, type EditRating } from "./weeks";
 
 export { LOG_COLUMNS, formatLogMarkdown, parseLogMarkdown, type LogEntry } from "./log-codec";
-export { collectPostMetadata, type PostMetadata } from "./log-scan";
+export { collectPostMetadata } from "./log-scan";
 
 export const LOG_FILE = "log.md";
 
@@ -35,7 +36,7 @@ export async function readLog(): Promise<LogEntry[]> {
   try {
     raw = await fs.readFile(file, "utf8");
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if (isEnoent(err)) return [];
     throw err;
   }
   return parseLogMarkdown(raw);

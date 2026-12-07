@@ -1,4 +1,5 @@
-import { gatewayStatus, readModelsConfig } from "../../../lib/gateway";
+import { readModelsConfig } from "../../../lib/config";
+import { gatewayStatus } from "../../../lib/gateway";
 import { route } from "../../../lib/http/handler";
 import { getSearchCallCounts } from "../../../lib/trends";
 

@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import { isEnoent } from "./fs-utils";
 import { EDIT_RATINGS, POST_LENGTHS, type EditRating, type PostLength } from "../schemas/enums";
 import { PLATFORMS, assertDate, dailyDir, type Platform } from "./daily";
 import { readMarkdown } from "./markdown";
@@ -58,7 +59,7 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
   try {
     dailyEntries = await fs.readdir(resolveContentPath("daily"), { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    if (!isEnoent(err)) throw err;
   }
 
   for (const entry of dailyEntries) {
@@ -77,7 +78,7 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
         const meta = extractMetadataFromDoc(date, platform, doc.data);
         byId.set(meta.post_id, meta);
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        if (!isEnoent(err)) throw err;
       }
     }
   }
@@ -94,7 +95,7 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
           const meta = extractMetadataFromDoc(date, platform, doc.data);
           byId.set(meta.post_id, meta);
         } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+          if (!isEnoent(err)) throw err;
         }
       }
     }

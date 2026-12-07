@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { CONTENT_ROOT, resolveContentPath } from "./paths";
-import { listDailyPosts, readPost, savePost, saveVariant, type PostInput } from "./posts";
+import { readPost, savePost, saveVariant, type PostInput } from "./posts";
 
 const day = String(1 + Math.floor(Math.random() * 28)).padStart(2, "0");
 const month = String(1 + Math.floor(Math.random() * 12)).padStart(2, "0");
@@ -66,13 +66,6 @@ describe("posts store", () => {
     expect(existsSync(path.join(CONTENT_ROOT, "daily", DATE, "raw", "facebook.md"))).toBe(true);
   });
 
-  it("lists only the posts that exist, in platform order", async () => {
-    expect(await listDailyPosts(DATE)).toEqual([]);
-    await savePost(input({ platform: "facebook" }));
-    await savePost(input({ platform: "linkedin" }));
-    expect(await listDailyPosts(DATE)).toEqual([`daily/${DATE}/linkedin.md`, `daily/${DATE}/facebook.md`]);
-  });
-
   it("parses frontmatter: older files load, an invalid status is rejected", async () => {
     const file = resolveContentPath(`daily/${DATE}/linkedin.md`);
     await fs.mkdir(path.dirname(file), { recursive: true });
@@ -91,7 +84,6 @@ describe("posts store", () => {
     await expect(savePost(input({ date: "../x" }))).rejects.toThrow(/Date/);
     await expect(savePost(input({ date: path.resolve("/", "tmp") }))).rejects.toThrow(/Date/);
     await expect(readPost("../x", "linkedin")).rejects.toThrow();
-    await expect(listDailyPosts("../x")).rejects.toThrow();
     await expect(saveVariant(input({ variantIndex: 0 }) as PostInput & { variantIndex: number })).rejects.toThrow();
   });
 });

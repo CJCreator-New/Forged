@@ -121,6 +121,6 @@ describe("logoSlots", () => {
 
 describe("LOGO_ASSET_PATHS", () => {
   it("lists both files", () => {
-    expect([...LOGO_ASSET_PATHS]).toEqual(["content/assets/logo.png", "content/assets/logo.svg"]);
+    expect([...LOGO_ASSET_PATHS]).toEqual(["assets/logo.png", "assets/logo.svg"]);
   });
 });

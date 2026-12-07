@@ -91,17 +91,3 @@ export function validateDeck(input: unknown): DeckResult {
   return { ok: false, errors };
 }
 
-export function parseDeckJson(text: string): DeckResult {
-  const stripped = text
-    .trim()
-    .replace(/^```[a-zA-Z]*\s*\n?/, "")
-    .replace(/\n?```\s*$/, "")
-    .trim();
-  let data: unknown;
-  try {
-    data = JSON.parse(stripped);
-  } catch {
-    return { ok: false, errors: ["The deck text is not valid JSON. Return only the JSON object for the deck."] };
-  }
-  return validateDeck(data);
-}

@@ -30,23 +30,23 @@ export const PillarFrontmatterSchema = z
 
 const docOf = <T extends z.ZodTypeAny>(data: T) => z.object({ path: z.string(), data, body: z.string() });
 
-export const WeekBriefDocSchema = docOf(BriefFrontmatterSchema);
-export const WeekPillarDocSchema = docOf(PillarFrontmatterSchema);
+const WeekBriefDocSchema = docOf(BriefFrontmatterSchema);
+const WeekPillarDocSchema = docOf(PillarFrontmatterSchema);
 
-export const WeekDayPostEntrySchema = z.object({
+const WeekDayPostEntrySchema = z.object({
   platform: PlatformSchema,
   path: z.string(),
   data: PostFrontmatterSchema,
   body: z.string(),
 });
 
-export const WeekDayDeckEntrySchema = z.object({
+const WeekDayDeckEntrySchema = z.object({
   channel: PlatformSchema,
   path: z.string(),
   deck: z.unknown(),
 });
 
-export const WeekDayStateSchema = z.object({
+const WeekDayStateSchema = z.object({
   date: z.string(),
   posts: z.array(WeekDayPostEntrySchema),
   decks: z.array(WeekDayDeckEntrySchema),
@@ -59,8 +59,6 @@ export const WeekStateSchema = z.object({
   days: z.array(WeekDayStateSchema),
 });
 
-export type BriefFrontmatter = z.infer<typeof BriefFrontmatterSchema>;
-export type PillarFrontmatter = z.infer<typeof PillarFrontmatterSchema>;
 export type WeekBriefDoc = z.infer<typeof WeekBriefDocSchema>;
 export type WeekPillarDoc = z.infer<typeof WeekPillarDocSchema>;
 export type WeekDayPostEntry = z.infer<typeof WeekDayPostEntrySchema>;

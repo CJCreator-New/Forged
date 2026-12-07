@@ -36,7 +36,7 @@ interface SlideLike {
   body?: unknown;
 }
 
-export function formatDeckAltText(slides: SlideLike[]): string {
+function formatDeckAltText(slides: SlideLike[]): string {
   return slides
     .map((s, i) => {
       const title = typeof s.title === "string" ? s.title.trim() : "";
