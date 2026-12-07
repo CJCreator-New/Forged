@@ -21,7 +21,7 @@ const SWITCHES = [
 export function SettingsSection({ settings, update, loaded, isBusy, saving, saveMsg, onSave }: Props) {
   return (
     <Section id="sw" title="1. Switches and look" side={<span className="text-xs text-muted">Saved defaults</span>}>
-      {loaded && !settings.render && (
+      {!settings.render && (
         <Alert mode="bare" role="note" tone="warning" className="mt-3" pad="px-3 py-2.5">
           Rendering is off. Turn it on to make slide images.
         </Alert>

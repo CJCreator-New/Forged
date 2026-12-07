@@ -3,30 +3,24 @@
 import { useCallback, useState } from "react";
 import { apiJson, errorText } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import { DEFAULT_SETTINGS, settingsFromRows, type CarouselSettings, type FeatureRow } from "./options";
+import { initialSettings, type CarouselSettings, type FeatureRow } from "./options";
 
 export type FlowKey = "save" | "deck" | "render" | "export" | "logo";
 export type FlowAction = Pick<ReturnType<typeof useAction<FlowKey>>, "run" | "setError">;
 
 export const errText = (d: unknown) => errorText(d, "Something went wrong.");
 
-export async function loadFeatureRows(initialRows?: readonly FeatureRow[]): Promise<readonly FeatureRow[] | null> {
-  if (initialRows) return initialRows;
-  const f = await apiJson("GET /api/features");
-  return f.ok && Array.isArray(f.data) ? f.data : null;
-}
-
-export function useCarouselSettings({ run, setError }: FlowAction, initialRows?: readonly FeatureRow[]) {
-  const [settings, setSettings] = useState<CarouselSettings>(() => (initialRows ? settingsFromRows(initialRows) : DEFAULT_SETTINGS));
+export function useCarouselSettings({ run, setError }: FlowAction, initialRows: readonly FeatureRow[] | null) {
+  const [initial] = useState(() => initialSettings(initialRows));
+  const [settings, setSettings] = useState<CarouselSettings>(initial.settings);
   const [saveMsg, setSaveMsg] = useState("");
 
   const update = useCallback(<K extends keyof CarouselSettings>(key: K, value: CarouselSettings[K]) => {
     setSettings((s) => ({ ...s, [key]: value }));
   }, []);
 
-  const loadFeatures = async () => {
-    const rows = await loadFeatureRows(initialRows);
-    if (rows) setSettings(settingsFromRows(rows));
+  const showLoadError = () => {
+    if (initial.loadError) setError(initial.loadError);
   };
 
   const save = () =>
@@ -39,5 +33,5 @@ export function useCarouselSettings({ run, setError }: FlowAction, initialRows?:
       else setSaveMsg("Saved. If a switch looks unchanged on the next step, reload the page.");
     });
 
-  return { settings, update, saveMsg, loadFeatures, save };
+  return { settings, update, saveMsg, showLoadError, save };
 }

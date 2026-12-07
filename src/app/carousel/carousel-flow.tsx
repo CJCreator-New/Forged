@@ -16,7 +16,7 @@ import { useDeckOutput } from "./use-deck-output";
 import { useIconSearch } from "./use-icon-search";
 import { useLogo } from "./use-logo";
 
-type CarouselFlowProps = { initialDate?: string; initialTopic?: string; initialAngle?: string; initialFormat?: string; initialFeatures?: FeatureRow[] };
+type CarouselFlowProps = { initialDate?: string; initialTopic?: string; initialAngle?: string; initialFormat?: string; initialFeatures: FeatureRow[] | null };
 
 export default function CarouselFlow({ initialDate = "", initialTopic = "", initialAngle = "", initialFormat = "", initialFeatures }: CarouselFlowProps) {
   const [loaded, setLoaded] = useState(false);
@@ -24,14 +24,14 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const { busy, error } = action;
   const isBusy = busy !== "";
 
-  const { settings, update, saveMsg, loadFeatures, save } = useCarouselSettings(action, initialFeatures);
+  const { settings, update, saveMsg, showLoadError, save } = useCarouselSettings(action, initialFeatures);
   const output = useDeckOutput(action);
   const deck = useDeck(action, settings, { initialTopic, initialAngle }, output.reset);
   const icons = useIconSearch();
   const { logo, logoMsg, loadLogo, uploadLogo } = useLogo(action);
 
   useMountLoad(async () => {
-    await loadFeatures();
+    showLoadError();
     deck.setDate(DATE_RE.test(initialDate) ? initialDate : todayLocal());
     await loadLogo();
     setLoaded(true);

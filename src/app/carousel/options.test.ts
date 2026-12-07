@@ -7,6 +7,8 @@ import {
   colorOverrides,
   DEFAULT_SETTINGS,
   EMPTY_COLORS,
+  FEATURES_LOAD_ERROR,
+  initialSettings,
   previewPalette,
   sampleSlides,
   settingsFromRows,
@@ -35,6 +37,19 @@ describe("settingsFromRows", () => {
   it("ignores unknown or malformed values", () => {
     const rows = [row("carousel_render", "yes"), row("logo", null), row("theme", "neon"), row("styling", { corner: "round", card: 3 })];
     expect(settingsFromRows(rows)).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe("initialSettings", () => {
+  it("seeds the form from the server rows with no error", () => {
+    expect(initialSettings([row("carousel_render", true), row("theme", "warm-paper")])).toEqual({
+      settings: { ...DEFAULT_SETTINGS, render: true, theme: "warm-paper" },
+      loadError: "",
+    });
+  });
+
+  it("shows the defaults and the load error when the server could not read the rows", () => {
+    expect(initialSettings(null)).toEqual({ settings: DEFAULT_SETTINGS, loadError: FEATURES_LOAD_ERROR });
   });
 });
 

@@ -64,6 +64,12 @@ export function settingsFromRows(rows: readonly FeatureRow[]): CarouselSettings 
   };
 }
 
+export const FEATURES_LOAD_ERROR = "Could not load feature switches.";
+
+export function initialSettings(rows: readonly FeatureRow[] | null): { settings: CarouselSettings; loadError: string } {
+  return rows ? { settings: settingsFromRows(rows), loadError: "" } : { settings: DEFAULT_SETTINGS, loadError: FEATURES_LOAD_ERROR };
+}
+
 export const isBadColor = (v: string) => v !== "" && !HEX_RE.test(v);
 
 export const badColorFields = (colors: ColorInputs) => COLOR_FIELDS.filter(([k]) => isBadColor(colors[k]));

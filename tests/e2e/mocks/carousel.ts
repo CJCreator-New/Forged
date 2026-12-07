@@ -1,22 +1,14 @@
 export const DATE = "2026-11-24";
 
-export type FeatureOverrides = {
-  carousel_render?: boolean;
-  icons?: boolean;
-  logo?: { enabled: boolean };
-  theme?: string;
-  styling?: { corner: string; card: string; padding: string };
-};
-
-export function featureRows(o: FeatureOverrides = {}) {
+export function featureRows() {
   const current = {
     trend_mode: false,
     humanise: true,
-    carousel_render: o.carousel_render ?? true,
-    icons: o.icons ?? false,
-    theme: o.theme ?? "clean-light",
-    styling: o.styling ?? { corner: "rounded", card: "flat", padding: "medium" },
-    logo: { enabled: false, corner: "top-right", size: "small", opacity: 1, all_slides: false, ...(o.logo ?? {}) },
+    carousel_render: false,
+    icons: false,
+    theme: "clean-light",
+    styling: { corner: "rounded", card: "flat", padding: "medium" },
+    logo: { enabled: false, corner: "top-right", size: "small", opacity: 1, all_slides: false },
     variants: 2,
     length: "medium",
     performance_loop: { enabled: true, min_posts: 20, min_group: 3 },

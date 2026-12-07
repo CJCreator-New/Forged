@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { loadSwitches } from "../load-switches";
 import CarouselFlow from "./carousel-flow";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -8,7 +9,7 @@ function pickParam(value: string | string[] | undefined): string {
 }
 
 async function CarouselWithParams({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
+  const [params, features] = await Promise.all([searchParams, loadSwitches()]);
   const initialDate = pickParam(params.date);
   const initialTopic = pickParam(params.topic);
   const initialAngle = pickParam(params.angle);
@@ -21,6 +22,7 @@ async function CarouselWithParams({ searchParams }: { searchParams: SearchParams
       initialTopic={initialTopic}
       initialAngle={initialAngle}
       initialFormat={initialFormat}
+      initialFeatures={features}
     />
   );
 }

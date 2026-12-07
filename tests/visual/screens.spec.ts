@@ -6,7 +6,6 @@ import {
   baseTable,
   deckOk,
   draftsOk,
-  featureRows,
   ideasOk,
   voiceEmpty,
 } from "./mocks";
@@ -58,8 +57,9 @@ const STATES: State[] = [
   {
     name: "carousel-deck",
     path: `/carousel?date=${DATE}&topic=Operations&angle=${encodeURIComponent("Five handoffs that quietly cost a week")}&format=carousel`,
-    table: { "GET /api/features": featureRows({ carousel_render: true }), "POST /api/deck": deckOk },
+    table: { "POST /api/deck": deckOk },
     act: async (page) => {
+      await page.getByRole("checkbox", { name: "Carousel rendering on" }).check();
       await page.getByRole("button", { name: "Make the slides" }).click();
       await expect(page.getByText("Generated deck")).toBeVisible();
     },

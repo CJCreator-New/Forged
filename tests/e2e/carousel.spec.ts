@@ -1,21 +1,13 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { mockApi, type ApiTable } from "./helpers";
-import {
-  DATE,
-  DECK_OK,
-  EXPORT_JSON,
-  LOGO_MESSAGES,
-  NO_LOGO,
-  PNG_LOGO,
-  RENDER_OK,
-  featureRows,
-  type FeatureOverrides,
-} from "./mocks/carousel";
+import { holdHydration, mockApi, type ApiTable } from "./helpers";
+import { DATE, DECK_OK, EXPORT_JSON, LOGO_MESSAGES, NO_LOGO, PNG_LOGO, RENDER_OK, featureRows } from "./mocks/carousel";
 
 const URL_WITH_DATE = `/carousel?date=${DATE}`;
+const SAVED = "Saved. If a switch looks unchanged on the next step, reload the page.";
+const SAVE_OK = { ok: true, message: "Saved." };
 
-function baseTable(features: FeatureOverrides = {}, extra: ApiTable = {}): ApiTable {
-  return { "GET /api/features": featureRows(features), "GET /api/logo": NO_LOGO, ...extra };
+function baseTable(extra: ApiTable = {}): ApiTable {
+  return { "GET /api/features": featureRows(), "GET /api/logo": NO_LOGO, ...extra };
 }
 
 type Calls = Awaited<ReturnType<typeof mockApi>>;
@@ -49,60 +41,62 @@ async function fillDeckForm(page: Page) {
   await page.getByLabel("Angle title").fill("Ops teams automate the wrong step");
 }
 
-const NAV_KEYS = new Set(["GET /api/voice", "GET /api/week"]);
+async function saveSwitches(page: Page, checks: string[]) {
+  for (const name of checks) await page.getByRole("checkbox", { name }).check();
+  await page.getByRole("button", { name: "Save these choices" }).click();
+  await expect(page.getByText(SAVED)).toBeVisible();
+}
+
+async function expectDefaultSwitches(page: Page) {
+  await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Icons on" })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: "Logo on" })).not.toBeChecked();
+  await expect(page.getByRole("radio", { name: "Clean light" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Rounded", exact: true })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Flat" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Medium" })).toBeChecked();
+  await expect(page.getByText("Rendering is off. Turn it on to make slide images.")).toBeVisible();
+}
+
+const NAV_KEYS = new Set(["GET /api/voice", "GET /api/week", "GET /api/features"]);
 const keys = (calls: { key: string }[]) => calls.map((c) => c.key).filter((k) => !NAV_KEYS.has(k));
 const lastBody = (calls: { key: string; body: unknown }[], key: string) =>
   [...calls].reverse().find((c) => c.key === key)?.body;
 
 test.describe("load", () => {
-  test("reads switches and logo on load and reflects them in the controls", async ({ page }) => {
-    const calls = await open(
-      page,
-      baseTable({
-        carousel_render: true,
-        icons: true,
-        logo: { enabled: true },
-        theme: "dark-tech",
-        styling: { corner: "square", card: "shadow", padding: "large" },
-      }, { "GET /api/logo": PNG_LOGO }),
-    );
-    const load = keys(loadCalls.get(calls)!);
-    expect(new Set(load)).toEqual(new Set(["GET /api/features", "GET /api/logo"]));
-    expect(load.indexOf("GET /api/features")).toBeLessThan(load.indexOf("GET /api/logo"));
+  test("loads only the logo on mount; the switches come with the page", async ({ page }) => {
+    const calls = await open(page, baseTable({ "GET /api/logo": PNG_LOGO }));
+    const load = loadCalls.get(calls)!.map((c) => c.key);
+    const count = (key: string) => load.filter((k) => k === key).length;
+    expect(new Set(keys(load.map((key) => ({ key }))))).toEqual(new Set(["GET /api/logo"]));
+    expect(count("GET /api/features")).toBe(count("GET /api/voice"));
     expect(keys(calls)).toEqual([]);
-    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "Icons on" })).toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "Logo on" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Dark tech" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Square" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Shadow" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Large" })).toBeChecked();
-    await expect(page.getByText("Rendering is off. Turn it on to make slide images.")).toHaveCount(0);
+    await expectDefaultSwitches(page);
     await expect(page.getByText("A PNG logo is in place.")).toBeVisible();
     await expect(page.getByLabel("Date")).toHaveValue(DATE);
     await expect(page.getByText("Prefilled from your selected carousel angle.")).toHaveCount(0);
   });
 
-  test("defaults when switches are off, with the render-off warning", async ({ page }) => {
-    await open(page, baseTable({ carousel_render: false }));
-    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).not.toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "Icons on" })).not.toBeChecked();
-    await expect(page.getByRole("checkbox", { name: "Logo on" })).not.toBeChecked();
-    await expect(page.getByRole("radio", { name: "Clean light" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Rounded", exact: true })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Flat" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Medium" })).toBeChecked();
-    await expect(page.getByText("Rendering is off. Turn it on to make slide images.")).toBeVisible();
+  test("saved switches are in the server-rendered page before the scripts run", async ({ page }) => {
+    await mockApi(page, baseTable());
+    const release = await holdHydration(page);
+    await page.goto(URL_WITH_DATE, { waitUntil: "commit" });
+    await expectDefaultSwitches(page);
+    release();
+    await expect(page.getByRole("button", { name: "Save these choices" })).toBeEnabled({ timeout: 20_000 });
+    await page.waitForLoadState("networkidle");
+    await expectDefaultSwitches(page);
     await expect(page.getByText("No logo yet.")).toBeVisible();
   });
 
-  test("failed features load keeps defaults and still enables saving", async ({ page }) => {
-    await open(page, {
-      "GET /api/features": (route: Route) => route.fulfill({ status: 500, json: { error: "boom" } }),
-      "GET /api/logo": NO_LOGO,
-    });
-    await expect(page.getByRole("radio", { name: "Clean light" })).toBeChecked();
-    await expect(page.getByText("Rendering is off. Turn it on to make slide images.")).toBeVisible();
+  test("saved switch changes stay in the controls and clear the render-off warning", async ({ page }) => {
+    const calls = await open(page, baseTable({ "PATCH /api/features": SAVE_OK }));
+    await saveSwitches(page, ["Carousel rendering on", "Icons on", "Logo on"]);
+    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Icons on" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Logo on" })).toBeChecked();
+    await expect(page.getByText("Rendering is off. Turn it on to make slide images.")).toHaveCount(0);
+    expect(keys(calls)).toEqual(["PATCH /api/features"]);
   });
 
   test("prefills from query params and shows the prefill banner", async ({ page }) => {
@@ -117,13 +111,13 @@ test.describe("load", () => {
     await expect(page.getByLabel("Angle title")).toHaveValue("Ops teams automate");
   });
 
-  test("inputs and actions stay disabled until the saved switches load", async ({ page }) => {
+  test("inputs and actions stay disabled until the logo status loads", async ({ page }) => {
     const hold = deferred();
     const calls = await mockApi(page, {
       ...baseTable(),
-      "GET /api/features": async (route: Route) => {
+      "GET /api/logo": async (route: Route) => {
         await hold.gate;
-        await route.fulfill({ json: featureRows({ carousel_render: true }) });
+        await route.fulfill({ json: NO_LOGO });
       },
     });
     await page.goto(`/carousel?date=2026-12-01&topic=AI%20ops&angle=Ops%20teams%20automate&format=carousel`);
@@ -133,11 +127,13 @@ test.describe("load", () => {
     await expect(page.getByLabel("Date")).toBeDisabled();
     await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeDisabled();
     await expect(page.getByRole("radio", { name: "Dark tech" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Save these choices" })).toBeDisabled();
     hold.release();
     await expect(page.getByRole("button", { name: "Make the slides" })).toBeEnabled();
     await expect(page.getByRole("button", { name: "Render images" })).toBeEnabled();
     await expect(page.getByLabel("Date")).toHaveValue("2026-12-01");
-    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).toBeEnabled();
+    await expect(page.getByRole("checkbox", { name: "Carousel rendering on" })).not.toBeChecked();
     await expect(page.getByRole("radio", { name: "Dark tech" })).toBeEnabled();
     expect(calls.some((c) => c.key === "POST /api/deck")).toBe(false);
   });
@@ -155,7 +151,7 @@ test.describe("load", () => {
 
 test.describe("switches and look", () => {
   test("saves every switch and style choice with the exact PATCH body", async ({ page }) => {
-    const calls = await open(page, baseTable({ carousel_render: false }, { "PATCH /api/features": { ok: true, message: "Saved." } }));
+    const calls = await open(page, baseTable({ "PATCH /api/features": SAVE_OK }));
     await page.getByRole("checkbox", { name: "Carousel rendering on" }).check();
     await page.getByRole("checkbox", { name: "Icons on" }).check();
     await page.getByRole("checkbox", { name: "Logo on" }).check();
@@ -164,7 +160,7 @@ test.describe("switches and look", () => {
     await page.getByRole("radio", { name: "Outlined" }).check();
     await page.getByRole("radio", { name: "Small" }).check();
     await page.getByRole("button", { name: "Save these choices" }).click();
-    await expect(page.getByText("Saved. If a switch looks unchanged on the next step, reload the page.")).toBeVisible();
+    await expect(page.getByText(SAVED)).toBeVisible();
     expect(lastBody(calls, "PATCH /api/features")).toEqual({
       carousel_render: true,
       icons: true,
@@ -176,7 +172,7 @@ test.describe("switches and look", () => {
 
   test("shows Saving... while busy and disables other actions", async ({ page }) => {
     const { gate, release } = deferred();
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "PATCH /api/features": async () => {
         await gate;
         return { ok: true };
@@ -193,7 +189,7 @@ test.describe("switches and look", () => {
   });
 
   test("save failure shows the server error in the alert region", async ({ page }) => {
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "PATCH /api/features": (route: Route) => route.fulfill({ status: 400, json: { error: "Theme must be one of: x." } }),
     }));
     await page.getByRole("button", { name: "Save these choices" }).click();
@@ -202,7 +198,7 @@ test.describe("switches and look", () => {
 
   test("save failure shows the server error, then a generic error", async ({ page }) => {
     let n = 0;
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "PATCH /api/features": (route: Route) =>
         route.fulfill({ status: 500, json: n++ === 0 ? { error: "Disk full." } : {} }),
     }));
@@ -213,7 +209,7 @@ test.describe("switches and look", () => {
   });
 
   test("network failure shows the app-unreachable message", async ({ page }) => {
-    await open(page, baseTable({}, { "PATCH /api/features": (route: Route) => route.abort() }));
+    await open(page, baseTable({ "PATCH /api/features": (route: Route) => route.abort() }));
     await page.getByRole("button", { name: "Save these choices" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Could not reach the app. Is it still running?" })).toBeVisible();
   });
@@ -256,12 +252,14 @@ test.describe("make the slides", () => {
 
   test("posts the exact deck body, then lists the slides and the saved path", async ({ page }) => {
     const { gate, release } = deferred();
-    const calls = await open(page, baseTable({ icons: true, logo: { enabled: true } }, {
+    const calls = await open(page, baseTable({
+      "PATCH /api/features": SAVE_OK,
       "POST /api/deck": async () => {
         await gate;
         return DECK_OK;
       },
     }));
+    await saveSwitches(page, ["Icons on", "Logo on"]);
     await fillDeckForm(page);
     await page.getByRole("radio", { name: "Instagram" }).check();
     await page.getByRole("radio", { name: "Dark tech" }).check();
@@ -291,7 +289,7 @@ test.describe("make the slides", () => {
   });
 
   test("selecting a slide and prev/next move the preview", async ({ page }) => {
-    await open(page, baseTable({}, { "POST /api/deck": DECK_OK }));
+    await open(page, baseTable({ "POST /api/deck": DECK_OK }));
     await fillDeckForm(page);
     await page.getByRole("button", { name: "Make the slides" }).click();
     const preview = page.getByRole("complementary", { name: "Live 4:5 slide preview" });
@@ -311,7 +309,7 @@ test.describe("make the slides", () => {
   });
 
   test("skipped deck shows the rendering-off note and no slides", async ({ page }) => {
-    await open(page, baseTable({}, { "POST /api/deck": { skipped: true } }));
+    await open(page, baseTable({ "POST /api/deck": { skipped: true } }));
     await fillDeckForm(page);
     await page.getByRole("button", { name: "Make the slides" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Rendering is off. Turn it on to make slides." })).toBeVisible();
@@ -319,7 +317,7 @@ test.describe("make the slides", () => {
   });
 
   test("validation error with details is joined into the alert", async ({ page }) => {
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "POST /api/deck": { error: "The deck did not pass validation.", errors: ["Slide 2 title too long.", "Too many slides."] },
     }));
     await fillDeckForm(page);
@@ -331,7 +329,7 @@ test.describe("make the slides", () => {
 
   test("server error status shows its message and clears earlier slides", async ({ page }) => {
     let n = 0;
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "POST /api/deck": (route: Route) =>
         n++ === 0 ? route.fulfill({ json: DECK_OK }) : route.fulfill({ status: 400, json: { error: "Pick a date first." } }),
     }));
@@ -348,7 +346,7 @@ test.describe("make the slides", () => {
 test.describe("render images", () => {
   test("posts date and channel, then lists the saved files", async ({ page }) => {
     const { gate, release } = deferred();
-    const calls = await open(page, baseTable({}, {
+    const calls = await open(page, baseTable({
       "POST /api/render": async () => {
         await gate;
         return RENDER_OK;
@@ -363,7 +361,7 @@ test.describe("render images", () => {
   });
 
   test("skipped render shows the rendering-off note", async ({ page }) => {
-    await open(page, baseTable({ carousel_render: false }, { "POST /api/render": { skipped: true } }));
+    await open(page, baseTable({ "POST /api/render": { skipped: true } }));
     await page.getByRole("button", { name: "Render images" }).click();
     await expect(
       page.getByRole("status").filter({ hasText: "Rendering is off. Turn it on to make slide images." }),
@@ -371,7 +369,7 @@ test.describe("render images", () => {
   });
 
   test("render failure shows the error", async ({ page }) => {
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "POST /api/render": (route: Route) => route.fulfill({ status: 404, json: { error: "No deck saved for that date." } }),
     }));
     await page.getByRole("button", { name: "Render images" }).click();
@@ -379,7 +377,7 @@ test.describe("render images", () => {
   });
 
   test("making slides never calls render on its own", async ({ page }) => {
-    const calls = await open(page, baseTable({ carousel_render: false }, { "POST /api/deck": DECK_OK }));
+    const calls = await open(page, baseTable({ "POST /api/deck": DECK_OK }));
     await fillDeckForm(page);
     await page.getByRole("button", { name: "Make the slides" }).click();
     await expect(page.getByText("4 slides ready")).toBeVisible();
@@ -389,7 +387,7 @@ test.describe("render images", () => {
 
 test.describe("export deck", () => {
   test("ZIP export downloads a named file and confirms", async ({ page }) => {
-    const calls = await open(page, baseTable({}, {
+    const calls = await open(page, baseTable({
       "POST /api/export/deck": (route: Route) =>
         route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from("PK\u0003\u0004zip") }),
     }));
@@ -401,7 +399,7 @@ test.describe("export deck", () => {
   });
 
   test("JSON export shows the summary and omits format from the body", async ({ page }) => {
-    const calls = await open(page, baseTable({}, { "POST /api/export/deck": EXPORT_JSON }));
+    const calls = await open(page, baseTable({ "POST /api/export/deck": EXPORT_JSON }));
     await page.getByLabel("Export format").selectOption("json");
     await page.getByRole("button", { name: "Export Deck" }).click();
     await expect(page.getByText("Exported deck metadata (JSON).")).toBeVisible();
@@ -415,7 +413,7 @@ test.describe("export deck", () => {
   });
 
   test("JSON export with no PDF shows None", async ({ page }) => {
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "POST /api/export/deck": { ...EXPORT_JSON, pdf: null, altPath: "daily/x/alt.txt", altText: "" },
     }));
     await page.getByLabel("Export format").selectOption("json");
@@ -425,7 +423,7 @@ test.describe("export deck", () => {
   });
 
   test("export failure shows the error once, next to the Export button", async ({ page }) => {
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "POST /api/export/deck": (route: Route) => route.fulfill({ status: 404, json: { error: "No deck to export." } }),
     }));
     await page.getByRole("button", { name: "Export Deck" }).click();
@@ -433,7 +431,7 @@ test.describe("export deck", () => {
   });
 
   test("export network failure shows the app-unreachable message", async ({ page }) => {
-    await open(page, baseTable({}, { "POST /api/export/deck": (route: Route) => route.abort() }));
+    await open(page, baseTable({ "POST /api/export/deck": (route: Route) => route.abort() }));
     await page.getByRole("button", { name: "Export Deck" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Could not reach the app. Is it still running?" })).toHaveCount(1);
   });
@@ -447,7 +445,7 @@ test.describe("export deck", () => {
 
 test.describe("icon finder", () => {
   test("searches with the query, lists names, and picking one fills the search", async ({ page }) => {
-    const calls = await open(page, baseTable({}, { "GET /api/icons": { names: ["users", "user-check", "user-plus"] } }));
+    const calls = await open(page, baseTable({ "GET /api/icons": { names: ["users", "user-check", "user-plus"] } }));
     await page.getByLabel("Search icons").fill("user ops");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByRole("button", { name: "user-check" })).toBeVisible();
@@ -462,7 +460,7 @@ test.describe("icon finder", () => {
     page.on("request", (r) => {
       if (r.url().includes("/api/icons")) urls.push(new URL(r.url()).search);
     });
-    await open(page, baseTable({}, { "GET /api/icons": { names: [] } }));
+    await open(page, baseTable({ "GET /api/icons": { names: [] } }));
     await page.getByLabel("Search icons").fill("bar chart&x");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByText("No icons match that search.")).toBeVisible();
@@ -470,7 +468,7 @@ test.describe("icon finder", () => {
   });
 
   test("search error shows the message", async ({ page }) => {
-    await open(page, baseTable({}, {
+    await open(page, baseTable({
       "GET /api/icons": (route: Route) => route.fulfill({ status: 400, json: { error: "The search text is too long." } }),
     }));
     await page.getByRole("button", { name: "Search", exact: true }).click();
@@ -509,7 +507,7 @@ test.describe("logo", () => {
     ["save failure", 500, "Could not save the logo."],
   ] as const) {
     test(`rejected upload (${label}) shows its message and does not refresh status`, async ({ page }) => {
-      const calls = await open(page, baseTable({}, {
+      const calls = await open(page, baseTable({
         "POST /api/logo": (route: Route) => route.fulfill({ status, json: { error: message } }),
       }));
       await page.getByLabel("Choose a PNG or SVG file (up to 2 MB)").setInputFiles(png);
@@ -520,7 +518,7 @@ test.describe("logo", () => {
   }
 
   test("logo switch shows the logo badge in the preview", async ({ page }) => {
-    await open(page, baseTable({}, { "GET /api/logo": PNG_LOGO }));
+    await open(page, baseTable({ "GET /api/logo": PNG_LOGO }));
     const preview = page.getByRole("complementary", { name: "Live 4:5 slide preview" });
     await expect(preview.getByText("PNG Logo")).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Logo on" }).check();
