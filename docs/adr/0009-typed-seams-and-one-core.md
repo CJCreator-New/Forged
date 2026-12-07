@@ -93,7 +93,7 @@ Phase 0 is independent bug fixes, safe to ship today. Phases 1a, 1b and 1c run i
    - `render/html.ts` gets icon SVGs passed in, proven byte-identical by hash snapshots.
    - [x] (2026-12-06) Gateway and render part: provider transports live in `src/lib/gateway/providers/` (shared `transport.ts`, one file per provider), and routing, fallback, `callModel` and `callJson` stay in `src/lib/gateway/index.ts`. `render/render.ts` resolves icon SVGs and passes them into `render/html.ts`, so the `render/html → icons` allowlist entry is gone. `src/lib/render/html.golden.test.ts` pins slide and deck HTML byte for byte.
 3. [x] (2026-12-06, owner approved) Guardrails: `route-exports` catches type, interface, enum, default and list exports; `client-fetch` scans `src/lib/client`; new `route-wrapper` and `layers`. The layer allowlist is now empty. Model route types moved to `src/lib/schemas/models.ts`.
-4. [ ] Follow-ups: [x] (2026-12-07) ADR 0010: daily, settings and (after its split) carousel get flags from `page.tsx`, and `src/proxy.ts` runs the local guard on pages. Then the carousel and result-card split.
+4. [x] (2026-12-07) Follow-ups: ADR 0010: daily, settings and carousel get flags from `page.tsx`, and `src/proxy.ts` runs the local guard on pages. `carousel-flow.tsx` went from 592 to 86 lines and `result-card.tsx` from 561 to 118, split into hooks and section components beside them.
 
 ## Code
 
