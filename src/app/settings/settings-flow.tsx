@@ -152,16 +152,18 @@ function Table({ head, children }: { head: string[]; children: ReactNode }) {
   );
 }
 
-export default function SettingsFlow() {
+export default function SettingsFlow({ initialFeatures }: { initialFeatures: SwitchRow[] | null }) {
   const [loaded, setLoaded] = useState(false);
   const { busy, error, status, setError, setStatus, run } = useAction<"save">();
-  const off = !loaded || busy !== "";
+  const off = busy !== "";
 
-  const [defaults, setDefaults] = useState<FeatureState>(D);
-  const [saved, setSaved] = useState<FeatureState>(D);
-  const [form, setForm] = useState<FeatureState>(D);
-  const [minPostsInput, setMinPostsInput] = useState(String(D.performance_loop.min_posts));
-  const [minGroupInput, setMinGroupInput] = useState(String(D.performance_loop.min_group));
+  const [initialDefaults] = useState(() => (initialFeatures ? extractFeatureState(initialFeatures, "defaultValue") : D));
+  const [initialCurrent] = useState(() => (initialFeatures ? extractFeatureState(initialFeatures, "currentValue") : D));
+  const [defaults, setDefaults] = useState<FeatureState>(initialDefaults);
+  const [saved, setSaved] = useState<FeatureState>(initialCurrent);
+  const [form, setForm] = useState<FeatureState>(initialCurrent);
+  const [minPostsInput, setMinPostsInput] = useState(String(initialCurrent.performance_loop.min_posts));
+  const [minGroupInput, setMinGroupInput] = useState(String(initialCurrent.performance_loop.min_group));
   const [settings, setSettings] = useState(() => parseSettings({}));
 
   const set = (patch: Partial<FeatureState>) => setForm({ ...form, ...patch });
@@ -180,13 +182,11 @@ export default function SettingsFlow() {
   }
 
   useMountLoad(async (isCancelled) => {
-    const [feat, sets] = await Promise.all([apiJson("GET /api/features"), apiJson("GET /api/settings")]);
+    const sets = await apiJson("GET /api/settings");
     if (isCancelled()) return;
     setLoaded(true);
-    if (!feat.status || !sets.status) return setError(NETWORK_ERROR);
-    let msg = "";
-    if (!feat.ok || !Array.isArray(feat.data)) msg = errMessage(feat.data, "Could not load feature switches.");
-    else applyLoadedFeatures(feat.data);
+    if (!sets.status) return setError(NETWORK_ERROR);
+    let msg = initialFeatures ? "" : "Could not load feature switches.";
     if (!sets.ok || !isRecord(sets.data)) msg = msg || errMessage(sets.data, "Could not load settings details.");
     else setSettings(parseSettings(sets.data));
     if (msg) setError(msg);
