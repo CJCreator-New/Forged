@@ -1,15 +1,15 @@
 import { expect as baseExpect, test, type Page, type Route } from "@playwright/test";
-import { mockApi, type ApiTable } from "./helpers";
+import { holdHydration, mockApi, type ApiTable } from "./helpers";
 import { DEFAULTS, SETTINGS, patchBody, railTable, switchRows, type Features } from "./mocks/settings";
 
 const expect = baseExpect.configure({ timeout: 15_000 });
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
-async function openSettings(page: Page, opts: { current?: Features; extra?: ApiTable; patchStatus?: number } = {}) {
-  const state = { current: clone(opts.current ?? DEFAULTS) };
+async function openSettings(page: Page, opts: { extra?: ApiTable; patchStatus?: number } = {}) {
+  const state = { current: clone(DEFAULTS) };
   const calls = await mockApi(page, {
-    ...railTable({ features: state.current }),
+    ...railTable(),
     "GET /api/features": () => switchRows(state.current),
     "GET /api/settings": SETTINGS,
     "PATCH /api/features": async (route: Route, body: unknown) => {
@@ -45,38 +45,30 @@ const save = (page: Page) => page.getByRole("button", { name: "Save settings" })
 const saved = (page: Page) => expect(page.getByRole("status").filter({ hasText: "Saved settings to config/features.json." })).toBeVisible();
 
 test.describe("settings: load", () => {
-  test("shows loading state, then loaded form with current values", async ({ page }) => {
+  test("saved values are in the server-rendered form; only the key and model tables wait for /api/settings", async ({ page }) => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    await mockApi(page, {
+    const calls = await mockApi(page, {
       ...railTable(),
-      "GET /api/features": async () => {
+      "GET /api/settings": async () => {
         await gate;
-        return switchRows({ ...DEFAULTS, trend_mode: true, theme: "dark-tech" });
+        return SETTINGS;
       },
-      "GET /api/settings": SETTINGS,
     });
-    await page.goto("/settings");
+    const hydrate = await holdHydration(page);
+    await page.goto("/settings", { waitUntil: "commit" });
+    await expect(page.getByRole("checkbox", { name: "Trend mode" })).not.toBeChecked();
+    await expect(page.getByRole("checkbox", { name: "Humanise" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Clean light" })).toBeChecked();
+    await expect(page.getByRole("button", { name: "Save settings" })).toBeEnabled();
+    hydrate();
     await expect(page.getByRole("status").filter({ hasText: "Loading settings..." })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save settings" })).toBeDisabled();
-    await expect(page.getByRole("checkbox", { name: "Trend mode" })).toBeDisabled();
+    await expect(page.getByRole("checkbox", { name: "Trend mode" })).toBeEnabled();
     release();
     await expect(page.getByRole("status").filter({ hasText: "Loading settings..." })).toHaveCount(0);
-    await expect(page.getByRole("checkbox", { name: "Trend mode" })).toBeChecked();
-    await expect(page.getByRole("radio", { name: "Dark tech" })).toBeChecked();
+    await expect(page.getByRole("table").first().getByRole("row", { name: /OPENROUTER_API_KEY/ })).toContainText("Configured");
     await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  });
-
-  test("feature load failure shows the server error message", async ({ page }) => {
-    await mockApi(page, {
-      ...railTable(),
-      "GET /api/features": async (route: Route) => {
-        await route.fulfill({ status: 500, json: { error: "features.json is not valid JSON." } });
-      },
-      "GET /api/settings": SETTINGS,
-    });
-    await page.goto("/settings");
-    await expect(alert(page)).toHaveText("features.json is not valid JSON.");
+    expect(patches(calls)).toHaveLength(0);
   });
 
   test("settings load failure falls back to a default message", async ({ page }) => {
@@ -93,10 +85,9 @@ test.describe("settings: load", () => {
   test("network failure shows the app-unreachable message", async ({ page }) => {
     await mockApi(page, {
       ...railTable(),
-      "GET /api/features": async (route: Route) => {
+      "GET /api/settings": async (route: Route) => {
         await route.abort();
       },
-      "GET /api/settings": SETTINGS,
     });
     await page.goto("/settings");
     await expect(alert(page)).toHaveText("Could not reach the app. Is it still running?");
@@ -114,7 +105,11 @@ test.describe("settings: load", () => {
   });
 
   test("default and current values are shown for each switch", async ({ page }) => {
-    await openSettings(page, { current: { ...DEFAULTS, humanise: false } });
+    await openSettings(page);
+    await expect(switchCard(page, "Humanise")).toContainText("Default: On · Current: On");
+    await page.getByRole("checkbox", { name: "Humanise" }).uncheck();
+    await save(page);
+    await saved(page);
     await expect(switchCard(page, "Humanise")).toContainText("Default: On · Current: Off");
     await expect(switchCard(page, "Trend mode")).toContainText("Default: Off · Current: Off");
     await expect(page.getByText("Saved in config/features.json")).toBeVisible();
@@ -168,11 +163,16 @@ test.describe("settings: switches send the full feature state", () => {
 
   for (const v of [1, 2, 3] as const) {
     test(`variants ${v} is sent as a number`, async ({ page }) => {
-      const { calls } = await openSettings(page, { current: { ...DEFAULTS, variants: v === 2 ? 3 : 2 } });
+      const { calls } = await openSettings(page);
+      if (v === 2) {
+        await radioIn(page, "group", "Variants per post (variants)", "3").check();
+        await save(page);
+        await saved(page);
+      }
       await radioIn(page, "group", "Variants per post (variants)", v === 1 ? "1 (Off)" : String(v)).check();
       await save(page);
       await saved(page);
-      expect((patches(calls)[0].body as Features).variants).toBe(v);
+      expect((patches(calls).at(-1)!.body as Features).variants).toBe(v);
     });
   }
 
@@ -272,11 +272,19 @@ test.describe("settings: validation and failures", () => {
   });
 
   test("Reset to defaults PATCHes the default values", async ({ page }) => {
-    const current: Features = { ...DEFAULTS, trend_mode: true, variants: 3, theme: "dark-tech" };
-    const { calls } = await openSettings(page, { current });
+    const { calls } = await openSettings(page);
+    await page.getByRole("checkbox", { name: "Trend mode" }).check();
+    await radioIn(page, "group", "Variants per post (variants)", "3").check();
+    await radioIn(page, "group", "Theme (theme)", "Dark tech").check();
+    await save(page);
+    await saved(page);
+    await expect(page.getByRole("checkbox", { name: "Trend mode" })).toBeChecked();
     await page.getByRole("button", { name: "Reset to defaults" }).click();
     await expect(page.getByRole("status").filter({ hasText: "Reset all switches to default values." })).toBeVisible();
-    expect(patches(calls).map((c) => c.body)).toEqual([patchBody(DEFAULTS)]);
+    expect(patches(calls).map((c) => c.body)).toEqual([
+      patchBody({ ...DEFAULTS, trend_mode: true, variants: 3, theme: "dark-tech" }),
+      patchBody(DEFAULTS),
+    ]);
     await expect(page.getByRole("checkbox", { name: "Trend mode" })).not.toBeChecked();
     await expect(page.getByRole("radio", { name: "Clean light" })).toBeChecked();
   });

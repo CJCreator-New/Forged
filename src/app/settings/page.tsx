@@ -1,4 +1,10 @@
+import { Suspense } from "react";
+import { loadSwitches } from "../load-switches";
 import SettingsFlow from "./settings-flow";
+
+async function SettingsWithFeatures() {
+  return <SettingsFlow initialFeatures={await loadSwitches()} />;
+}
 
 export default function SettingsPage() {
   return (
@@ -11,7 +17,9 @@ export default function SettingsPage() {
           search usage.
         </p>
       </div>
-      <SettingsFlow />
+      <Suspense fallback={<p className="mt-6 text-sm text-muted">Loading settings...</p>}>
+        <SettingsWithFeatures />
+      </Suspense>
     </main>
   );
 }

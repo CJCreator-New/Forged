@@ -84,7 +84,7 @@ const STATES: State[] = [
   {
     name: "settings-error",
     path: "/settings",
-    table: { "GET /api/features": fail(500, "Could not read config/features.json.") },
+    table: { "GET /api/settings": fail(500, "Could not load workspace settings.") },
   },
   { name: "voice-filled", path: "/voice" },
 ];

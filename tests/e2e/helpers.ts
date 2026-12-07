@@ -27,3 +27,13 @@ export async function mockApi(page: Page, table: ApiTable) {
   });
   return calls;
 }
+
+export async function holdHydration(page: Page) {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  await page.route((url) => url.pathname.startsWith("/_next/static/chunks/") && url.pathname.endsWith(".js"), async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}

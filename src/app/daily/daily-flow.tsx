@@ -14,16 +14,24 @@ import {
   type PostLength,
 } from "./helpers";
 import { parsePerf, activeRanking, type PerfState } from "@/lib/client/parsers";
+import type { SwitchRow } from "@/lib/features/switches";
+import { dailyFeatures } from "./features";
 
 type Angle = ResponseOf<"POST /api/ideas">["angles"][number];
 type FeatureKey = "trend_mode" | "humanise" | "length";
 const H2 = "text-lg font-semibold text-foreground";
 
-export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string }) {
-  const [trendModeOn, setTrendModeOn] = useState<boolean | null>(null);
-  const [humaniseOn, setHumaniseOn] = useState<boolean | null>(null);
-  const [defaultLength, setDefaultLength] = useState<PostLength>("medium");
-  const [featuresLoaded, setFeaturesLoaded] = useState(false);
+export default function DailyFlow({
+  initialTopic = "",
+  initialFeatures,
+}: {
+  initialTopic?: string;
+  initialFeatures: SwitchRow[] | null;
+}) {
+  const [initial] = useState(() => dailyFeatures(initialFeatures));
+  const [trendModeOn, setTrendModeOn] = useState<boolean | null>(initial.trendMode);
+  const [humaniseOn, setHumaniseOn] = useState<boolean | null>(initial.humanise);
+  const [defaultLength, setDefaultLength] = useState<PostLength>(initial.length);
   const [perfInsights, setPerfInsights] = useState<PerfState | null>(null);
 
   const [topic, setTopic] = useState(initialTopic);
@@ -37,21 +45,8 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
   const [picked, setPicked] = useState("");
 
   useMountLoad(async (cancelled) => {
-    await Promise.all([
-      apiJson("GET /api/features").then(({ ok, data: rows }) => {
-        if (cancelled()) return;
-        setFeaturesLoaded(true);
-        if (!ok || !Array.isArray(rows)) return;
-        const get = (k: string) => rows.find((r) => r.key === k)?.currentValue;
-        setTrendModeOn(get("trend_mode") === true);
-        setHumaniseOn(get("humanise") === true);
-        const len = get("length");
-        if (len === "short" || len === "medium" || len === "long") setDefaultLength(len);
-      }),
-      apiJson("GET /api/perf").then(({ ok, data }) => {
-        if (ok && !cancelled()) setPerfInsights(activeRanking(parsePerf(data)));
-      }),
-    ]);
+    const { ok, data } = await apiJson("GET /api/perf");
+    if (ok && !cancelled()) setPerfInsights(activeRanking(parsePerf(data)));
   }, []);
 
   function saveFeature<T>(key: FeatureKey, prev: T, next: T, set: (v: T) => void) {
@@ -233,7 +228,7 @@ export default function DailyFlow({ initialTopic = "" }: { initialTopic?: string
                     look="select-xs"
                     id="ws-length"
                     value={defaultLength}
-                    disabled={savingFeature !== "" || !featuresLoaded}
+                    disabled={savingFeature !== ""}
                     onChange={(e) => saveFeature("length", defaultLength, e.target.value as PostLength, setDefaultLength)}
                   >
                     <option value="short">Short</option>

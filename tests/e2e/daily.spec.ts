@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { mockApi, type ApiTable } from "./helpers";
+import { holdHydration, mockApi, type ApiTable } from "./helpers";
 import {
   ANGLES,
   DATE,
@@ -11,7 +11,6 @@ import {
   TOPIC,
   VARIANTS_OK,
   baseTable,
-  featureRows,
 } from "./mocks/daily";
 
 function gate(json: unknown, status = 200) {
@@ -82,36 +81,23 @@ test.describe("daily: topic and workspace switches", () => {
     await expect(m.getByRole("button", { name: "Get angles" })).toBeEnabled();
   });
 
-  test("length default comes from features; topic prefilled from ?topic=", async ({ page }) => {
-    await mockApi(page, baseTable({ "GET /api/features": featureRows({ length: "long", trend_mode: true }) }));
-    await page.goto(`/daily?topic=${encodeURIComponent("Prefilled topic")}`);
+  test("saved switches and length are in the server-rendered page; topic prefilled from ?topic=", async ({ page }) => {
+    await mockApi(page, baseTable());
+    const release = await holdHydration(page);
+    await page.goto(`/daily?topic=${encodeURIComponent("Prefilled topic")}`, { waitUntil: "commit" });
     const m = main(page);
-    await expect(m.getByLabel("What do you want to post about?")).toHaveValue("Prefilled topic");
-    await expect(m.getByLabel("Length", { exact: true })).toHaveValue("long");
-    await expect(m.getByRole("switch", { name: "Trend mode" })).toHaveAttribute("aria-checked", "true");
-    await expect(m.getByText("Trend mode off — angles come from your topic only")).toHaveCount(0);
-  });
-
-  test("the length control stays disabled until the saved length loads", async ({ page }) => {
-    let release!: () => void;
-    const held = new Promise<void>((r) => (release = r));
-    const calls = await mockApi(
-      page,
-      baseTable({
-        "GET /api/features": async (route: Route) => {
-          await held;
-          await route.fulfill({ json: featureRows({ length: "long" }) });
-        },
-      }),
-    );
-    await page.goto("/daily");
-    const length = main(page).getByLabel("Length", { exact: true });
-    await expect(length).toBeVisible();
-    await expect(length).toBeDisabled();
+    const check = async () => {
+      await expect(m.getByLabel("What do you want to post about?")).toHaveValue("Prefilled topic");
+      await expect(m.getByLabel("Length", { exact: true })).toHaveValue("medium");
+      await expect(m.getByLabel("Length", { exact: true })).toBeEnabled();
+      await expect(m.getByRole("switch", { name: "Trend mode" })).toHaveAttribute("aria-checked", "false");
+      await expect(m.getByRole("switch", { name: "Trend mode" })).toBeEnabled();
+      await expect(m.getByRole("switch", { name: "Humanise" })).toHaveAttribute("aria-checked", "true");
+    };
+    await check();
     release();
-    await expect(length).toBeEnabled();
-    await expect(length).toHaveValue("long");
-    expect(calls.some((c) => c.key === "PATCH /api/features")).toBe(false);
+    await page.waitForLoadState("networkidle");
+    await check();
   });
 
   test("trend, humanise and length controls PATCH /api/features", async ({ page }) => {
@@ -148,13 +134,6 @@ test.describe("daily: topic and workspace switches", () => {
     await trend.click();
     await expect(alert(page)).toHaveText("Trend mode must be on or off.");
     await expect(trend).toHaveAttribute("aria-checked", "false");
-  });
-
-  test("switches stay disabled when features cannot load", async ({ page }) => {
-    await mockApi(page, baseTable({ "GET /api/features": fail(500, { error: "boom" }) }));
-    await page.goto("/daily");
-    await expect(main(page).getByRole("switch", { name: "Trend mode" })).toBeDisabled();
-    await expect(main(page).getByRole("switch", { name: "Humanise" })).toBeDisabled();
   });
 
   test("What's Working shows ranked topics once active; Use topic fills the box", async ({ page }) => {
