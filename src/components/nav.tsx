@@ -117,11 +117,11 @@ export default function Nav() {
             <span className="text-xs text-subtle">Local studio</span>
           </span>
         </Link>
-        <IconButton label="Jump to a screen or action" icon="search" tip="bottom" className="lg:hidden" onClick={() => setPaletteOpen(true)} />
+        <IconButton label="Jump to a screen or action" icon="search" tipSide="bottom" tipAlign="end" className="lg:hidden" onClick={() => setPaletteOpen(true)} />
         <IconButton
           label={`Switch to ${other} theme`}
           icon={other === "light" ? "sun" : "moon"}
-          tip="bottom"
+          tipSide="bottom" tipAlign="end"
           className="lg:hidden"
           onClick={() => applyTheme(other)}
         />

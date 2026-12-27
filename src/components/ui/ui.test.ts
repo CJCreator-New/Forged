@@ -125,9 +125,11 @@ describe("IconButton", () => {
     expect(out).toContain('aria-label="Copy draft"');
     expect(out).toContain('data-tip="Copy draft"');
   });
-  it("tooltip can be turned off or flipped below", () => {
+  it("tooltip can be turned off, flipped below and aligned to an edge", () => {
     expect(html(h(IconButton, { label: "x", icon: "x", tip: false }))).not.toContain("data-tip");
-    expect(html(h(IconButton, { label: "x", icon: "x", tip: "bottom" }))).toContain('data-tip-side="bottom"');
+    const placed = html(h(IconButton, { label: "x", icon: "x", tipSide: "bottom", tipAlign: "end" }));
+    expect(placed).toContain('data-tip-side="bottom"');
+    expect(placed).toContain('data-tip-align="end"');
   });
 });
 
