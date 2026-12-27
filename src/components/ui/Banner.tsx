@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { bannerClass, cx, STATUS_INK, TEXT_SIZE, type BannerPad, type BannerTone, type StatusInk } from "./tokens";
+import { Icon, type IconName } from "./Icon";
+import { bannerClass, cx, STATUS_INK, TEXT_SIZE, type BannerPad, type StatusInk, type Tone } from "./tokens";
 
-type BannerLook = { tone?: BannerTone; pad?: BannerPad; size?: "sm" | "xs"; radius?: "lg" | "md" };
+type BannerLook = { tone?: Tone; pad?: BannerPad; size?: "sm" | "xs"; radius?: "lg" | "md" };
 
 export type AlertProps = BannerLook & {
   mode: "live" | "bare";
@@ -11,23 +12,48 @@ export type AlertProps = BannerLook & {
   children?: ReactNode;
 };
 
+const TONE_ICON: Record<Tone, IconName> = {
+  danger: "circle-alert",
+  warning: "triangle-alert",
+  success: "circle-check",
+  accent: "info",
+  neutral: "info",
+};
+
 const empty = (c: ReactNode) => c === undefined || c === null || c === false || c === "";
 
-export function Alert({ mode, role = "alert", tone, pad = "p-3", size = "sm", radius = "lg", className, show = true, children }: AlertProps) {
-  const t: BannerTone = tone ?? (role === "alert" ? "danger" : "success");
-  const banner = bannerClass(t, pad, size, radius);
+function Body({ tone, size, children }: { tone: Tone; size: "sm" | "xs"; children: ReactNode }) {
+  return (
+    <>
+      <Icon name={TONE_ICON[tone]} size={16} className={size === "sm" ? "mt-0.5" : "mt-px"} />
+      <span className="min-w-0 flex-1">{children}</span>
+    </>
+  );
+}
+
+export function Alert({ mode, role = "alert", tone, size = "sm", className, show = true, children }: AlertProps) {
+  const t: Tone = tone ?? (role === "alert" ? "danger" : "success");
+  const banner = bannerClass(t, size);
   if (mode === "bare") {
     if (empty(children)) return null;
     return (
       <p role={role} className={cx(className, banner)}>
-        {children}
+        <Body tone={t} size={size}>
+          {children}
+        </Body>
       </p>
     );
   }
   const live = role === "alert" ? "assertive" : "polite";
   return (
     <div role={role} aria-live={live} className={className}>
-      {show && !empty(children) && <p className={banner}>{children}</p>}
+      {show && !empty(children) && (
+        <p className={banner}>
+          <Body tone={t} size={size}>
+            {children}
+          </Body>
+        </p>
+      )}
     </div>
   );
 }

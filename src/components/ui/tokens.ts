@@ -1,135 +1,190 @@
-export const focusRingOffset =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface";
-const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";
-const outline = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring";
-const fieldFocus = "focus:border-focus-ring focus:outline-none focus:ring-2 focus:ring-focus-ring/40";
+export function cx(...parts: (string | false | null | undefined)[]): string {
+  return parts.filter(Boolean).join(" ");
+}
+
+export const focusRingOffset = "";
 
 export const cls = {
-  focusRing: focusRingOffset,
-  ring,
-  outline,
-  card: "rounded-xl border border-border bg-surface",
+  focusRing: "",
+  ring: "",
+  outline: "",
+  card: "rounded-xl border border-border bg-surface shadow-1",
+  well: "rounded-lg border border-border bg-sunken",
+  overline: "text-overline uppercase",
+  meta: "text-meta text-subtle",
+  num: "tabular-nums",
+  path: "font-mono text-xs text-muted",
+  selected: "border-accent bg-accent-soft text-foreground forced-colors:outline forced-colors:outline-2",
 } as const;
 
-export const BUTTON = {
-  primary: `min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover ${ring} disabled:opacity-50`,
-  "primary-offset": `min-h-[40px] rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 ${focusRingOffset}`,
-  "primary-hero": `min-h-[42px] rounded-lg bg-accent px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-accent-hover ${outline}`,
-  "primary-38": `min-h-[38px] rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover ${ring} disabled:opacity-50`,
-  "primary-36": `min-h-[36px] rounded-lg bg-accent px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-accent-hover ${ring} disabled:opacity-50`,
-  "primary-36-xs": `min-h-[36px] rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover ${ring} disabled:opacity-50`,
-  "primary-36-xs-nofade": `min-h-[36px] rounded-lg bg-accent px-3.5 py-1.5 text-xs font-medium text-white transition-colors hover:bg-accent-hover ${ring}`,
-  "primary-34-xs": `min-h-[34px] rounded-md bg-accent px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-accent-hover ${ring} disabled:opacity-50`,
-  "success-38": `min-h-[38px] rounded-lg bg-emerald-700 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 ${ring} disabled:opacity-50`,
-  secondary: `min-h-[40px] rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "secondary-offset": `min-h-[40px] rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50 ${focusRingOffset}`,
-  "secondary-38-offset": `min-h-[38px] rounded-lg border border-border-strong bg-background px-3 py-2 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50 ${focusRingOffset}`,
-  "secondary-38": `min-h-[38px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "secondary-36": `min-h-[36px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "secondary-36-xs": `min-h-[36px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "secondary-36-xs-muted": `min-h-[36px] rounded-lg border border-border-strong bg-background px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-surface-elevated hover:text-foreground ${ring} disabled:opacity-50`,
-  "secondary-34-xs": `min-h-[34px] rounded-md border border-border-strong bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "secondary-34-xs-muted": `min-h-[34px] rounded-md border border-border-strong bg-background px-2.5 py-1 text-xs text-muted transition-colors hover:bg-surface-elevated hover:text-foreground ${ring} disabled:opacity-50`,
-  "secondary-32-xs": `min-h-[32px] rounded-md border border-border-strong bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "surface-36-xs": `min-h-[36px] rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated ${ring}`,
-  "surface-36-xs-tight": `min-h-[36px] rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-accent/60 hover:bg-surface-elevated ${ring} disabled:opacity-50`,
-  "surface-32-xs-outline": `inline-flex min-h-[32px] items-center rounded-md border border-border-strong bg-surface px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated ${outline}`,
-  "icon-36": `inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-lg border border-border-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-elevated ${outline} md:hidden`,
-  link: `inline-flex min-h-[32px] items-center rounded px-2 py-1 text-xs font-medium text-muted underline hover:text-foreground ${ring} disabled:opacity-50`,
-  "link-nofade": `inline-flex min-h-[32px] items-center rounded px-2 py-1 text-xs font-medium text-muted underline hover:text-foreground ${ring}`,
-  "link-accent": `inline-flex min-h-[32px] items-center self-start rounded px-2 py-1 text-xs font-medium text-accent-text underline hover:opacity-80 ${ring}`,
-} as const;
-export type ButtonVariant = keyof typeof BUTTON;
+const BTN =
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap border font-medium transition-[background-color,border-color,color,box-shadow,scale] active:scale-98 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
-export const INPUT = {
-  field: `min-h-[38px] rounded-lg border border-border-strong bg-background px-3 py-2 text-sm font-normal text-foreground placeholder:text-muted ${fieldFocus}`,
-  "field-tight": `min-h-[38px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground placeholder:text-muted ${fieldFocus}`,
-  "field-tight-w32": `min-h-[38px] w-32 rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground placeholder:text-muted ${fieldFocus}`,
-  "field-xs": `min-h-[34px] w-full rounded-md border border-border-strong bg-background px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted ${fieldFocus}`,
-  surface: `mt-1 min-h-[38px] w-full rounded-lg border border-border-strong bg-background px-3 py-1.5 text-sm text-foreground ${focusRingOffset}`,
-  offset: `min-h-[38px] w-full rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted ${focusRingOffset}`,
-  "offset-auto": `min-h-[38px] rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground ${focusRingOffset}`,
-  hero: `min-h-[42px] flex-1 rounded-lg border border-border-strong bg-background px-3.5 py-2 text-sm text-foreground placeholder:text-muted ${outline}`,
-  "select-xs": `min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-xs font-medium text-foreground ${ring} disabled:opacity-50`,
-  "select-sm": `min-h-[36px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm text-foreground ${ring}`,
-  "select-field": `min-h-[38px] rounded-lg border border-border-strong bg-background px-2.5 py-1.5 text-sm font-normal text-foreground ${fieldFocus}`,
-  "select-field-xs": `min-h-[34px] rounded-md border border-border-strong bg-background px-2 py-1 text-xs text-foreground ${fieldFocus}`,
-  "area-lg": `w-full rounded-lg border border-border-strong bg-background p-3 text-base text-foreground placeholder:text-muted ${ring}`,
-  area: `w-full rounded-lg border border-border-strong bg-background p-3 text-sm text-foreground placeholder:text-muted ${ring} disabled:opacity-50`,
-  "area-mono": `w-full rounded-lg border border-border-strong bg-background p-3.5 font-mono text-sm text-foreground ${ring}`,
+export const BUTTON_SIZE = {
+  md: "min-h-(--control) rounded-lg px-4 text-sm",
+  sm: "min-h-(--control-sm) rounded-md px-3 text-meta",
 } as const;
-export type InputLook = keyof typeof INPUT;
+export type ButtonSize = keyof typeof BUTTON_SIZE;
+
+export const BUTTON_VARIANT = {
+  primary: "border-transparent bg-accent font-semibold text-on-accent shadow-1 inset-shadow-highlight hover:bg-accent-hover",
+  secondary: "border-border-strong bg-surface text-foreground hover:bg-sunken",
+  ghost: "border-transparent bg-transparent text-muted hover:bg-sunken hover:text-foreground",
+  danger: "border-danger-border bg-surface text-danger-text hover:bg-danger-bg",
+  link: "border-transparent bg-transparent px-1 text-accent-text underline underline-offset-4 hover:text-accent-hover",
+  "link-muted": "border-transparent bg-transparent px-1 text-muted underline underline-offset-4 hover:text-foreground",
+} as const;
+export type ButtonKind = keyof typeof BUTTON_VARIANT;
+
+const LEGACY_BUTTON = {
+  "primary-offset": ["primary", "md"],
+  "primary-hero": ["primary", "md"],
+  "primary-38": ["primary", "md"],
+  "primary-36": ["primary", "md"],
+  "primary-36-xs": ["primary", "sm"],
+  "primary-36-xs-nofade": ["primary", "sm"],
+  "primary-34-xs": ["primary", "sm"],
+  "success-38": ["primary", "md"],
+  "secondary-offset": ["secondary", "md"],
+  "secondary-38-offset": ["secondary", "md"],
+  "secondary-38": ["secondary", "md"],
+  "secondary-36": ["secondary", "md"],
+  "secondary-36-xs": ["secondary", "sm"],
+  "secondary-36-xs-muted": ["secondary", "sm"],
+  "secondary-34-xs": ["secondary", "sm"],
+  "secondary-34-xs-muted": ["secondary", "sm"],
+  "secondary-32-xs": ["secondary", "sm"],
+  "surface-36-xs": ["secondary", "sm"],
+  "surface-36-xs-tight": ["secondary", "sm"],
+  "surface-32-xs-outline": ["secondary", "sm"],
+  "icon-36": ["secondary", "sm"],
+  "link-nofade": ["link-muted", "sm"],
+  "link-accent": ["link", "sm"],
+} as const satisfies Record<string, readonly [ButtonKind, ButtonSize]>;
+export type LegacyButtonVariant = keyof typeof LEGACY_BUTTON;
+export type ButtonVariant = ButtonKind | LegacyButtonVariant;
+
+export function buttonClass(variant: ButtonVariant = "secondary", size?: ButtonSize): string {
+  const legacy = variant in LEGACY_BUTTON ? LEGACY_BUTTON[variant as LegacyButtonVariant] : null;
+  const kind: ButtonKind = legacy ? legacy[0] : (variant as ButtonKind);
+  const resolved: ButtonSize = size ?? (legacy ? legacy[1] : variant === "link" || variant === "link-muted" ? "sm" : "md");
+  return cx(BTN, BUTTON_SIZE[resolved], BUTTON_VARIANT[kind]);
+}
+
+export const ICON_BUTTON_SIZE = {
+  md: "size-(--control) rounded-lg",
+  sm: "size-(--control-sm) rounded-md",
+} as const;
+
+export function iconButtonClass(variant: ButtonKind = "ghost", size: ButtonSize = "md"): string {
+  return cx(BTN, ICON_BUTTON_SIZE[size], BUTTON_VARIANT[variant], "px-0");
+}
+
+const CONTROL =
+  "border border-border-strong bg-surface text-foreground transition-[border-color,box-shadow] placeholder:text-subtle aria-invalid:border-danger-text disabled:bg-sunken disabled:opacity-60";
+
+export const CONTROL_SIZE = {
+  md: "min-h-(--control) rounded-lg px-3 text-base",
+  sm: "min-h-(--control-sm) rounded-md px-2.5 text-sm",
+} as const;
+export type ControlSize = keyof typeof CONTROL_SIZE;
+
+export function controlClass(size: ControlSize = "md"): string {
+  return cx(CONTROL, CONTROL_SIZE[size]);
+}
+
+export const TEXTAREA = cx(CONTROL, "block w-full rounded-lg p-3 text-base");
+
+const LEGACY_INPUT = {
+  field: controlClass("md"),
+  "field-tight": controlClass("md"),
+  "field-tight-w32": cx(controlClass("md"), "w-32"),
+  "field-xs": cx(controlClass("sm"), "w-full"),
+  surface: cx(controlClass("md"), "mt-1 w-full"),
+  offset: cx(controlClass("md"), "w-full"),
+  "offset-auto": controlClass("md"),
+  hero: cx(controlClass("md"), "flex-1"),
+  "select-xs": controlClass("sm"),
+  "select-sm": controlClass("sm"),
+  "select-field": controlClass("md"),
+  "select-field-xs": controlClass("sm"),
+  "area-lg": TEXTAREA,
+  area: TEXTAREA,
+  "area-mono": cx(TEXTAREA, "font-mono text-sm"),
+} as const;
+export const INPUT = LEGACY_INPUT;
+export type InputLook = keyof typeof LEGACY_INPUT;
 
 export const LABEL = {
-  block: "block text-xs font-medium text-muted",
-  "block-mb": "mb-1 block text-xs font-medium text-muted",
-  "block-mb-plain": "mb-1 block text-xs text-muted",
+  field: "block text-sm font-medium text-foreground",
+  block: "block text-meta font-medium text-foreground",
+  "block-mb": "mb-1.5 block text-meta font-medium text-foreground",
+  "block-mb-plain": "mb-1.5 block text-meta text-muted",
   inline: "text-sm font-medium text-foreground",
   "block-sm": "block text-sm font-medium text-foreground",
-  "inline-xs": "text-xs font-medium text-muted",
-  switch: "cursor-pointer py-1 text-xs font-medium text-foreground",
+  "inline-xs": "text-meta font-medium text-muted",
+  switch: "py-1 text-sm font-medium text-foreground",
   "sr-only": "sr-only",
   inherit: "",
 } as const;
 export type LabelLook = keyof typeof LABEL;
 
+const CHECK_INPUT = "size-4.5 shrink-0 accent-accent";
+
 export const CHECKBOX = {
   label: {
-    row: "flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-foreground",
-    "row-strong": "flex min-h-[36px] cursor-pointer items-center gap-2.5 text-sm font-medium text-foreground",
-    card: "flex min-h-[40px] cursor-pointer items-center gap-2.5 rounded-lg border border-border-strong bg-background px-3 py-2 text-sm text-foreground hover:border-accent/60",
-    "inline-muted": "inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-sm text-muted",
-    compact: "inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 text-muted",
+    row: "flex min-h-(--control) items-center gap-2.5 text-sm text-foreground",
+    "row-strong": "flex min-h-(--control) items-center gap-2.5 text-sm font-medium text-foreground",
+    card: "flex min-h-(--control) items-center gap-2.5 rounded-lg border border-border-strong bg-surface px-3 text-sm text-foreground hover:bg-sunken",
+    "inline-muted": "inline-flex min-h-(--control) items-center gap-2.5 text-sm text-muted",
+    compact: "inline-flex min-h-(--control-sm) items-center gap-2 text-muted",
   },
   input: {
-    plain: `h-4 w-4 accent-accent ${ring}`,
-    boxed: `h-4 w-4 rounded border-border-strong bg-background accent-accent ${ring}`,
-    "boxed-focus": "h-4 w-4 rounded border-border-strong bg-background accent-accent focus:ring-2 focus:ring-focus-ring",
+    plain: CHECK_INPUT,
+    boxed: CHECK_INPUT,
+    "boxed-focus": CHECK_INPUT,
   },
 } as const;
 
 export const RADIO = {
-  input: `accent-accent ${ring}`,
+  input: "accent-accent",
   label: {
-    card: "flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors",
-    "card-tall": "flex min-h-[38px] cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
-    "card-sm": "flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm transition-colors",
-    plain: "flex min-h-[32px] cursor-pointer items-center gap-2 text-sm text-foreground",
+    card: "flex min-h-(--control) items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
+    "card-tall": "flex min-h-(--control) items-center gap-2 rounded-lg border px-3 py-2 text-sm transition-colors",
+    "card-sm": "flex min-h-(--control) items-center gap-2 rounded-lg border px-3 text-sm transition-colors",
+    plain: "flex min-h-(--control-sm) items-center gap-2 text-sm text-foreground",
   },
-  active: "border-accent bg-accent-soft text-foreground",
-  idle: "border-border-strong bg-background text-muted hover:border-accent/60 hover:text-foreground",
-  swatchWrap: "flex overflow-hidden rounded border border-border-strong",
-  swatch: "inline-block h-3.5 w-3.5",
+  active: cls.selected,
+  idle: "border-border-strong bg-surface text-muted hover:bg-sunken hover:text-foreground",
+  swatchWrap: "flex overflow-hidden rounded-xs border border-border-strong",
+  swatch: "inline-block size-3.5",
 } as const;
 export type RadioLook = keyof typeof RADIO.label;
 
-const BANNER_TONE = {
-  danger: "border-danger-border bg-danger-bg",
-  success: "border-success-border bg-success-bg",
-  warning: "border-warning-border bg-warning-bg",
-  neutral: "border-border bg-background",
-  accent: "border-accent/30 bg-accent-soft",
+export const TONE = {
+  neutral: { box: "border-border bg-sunken", ink: "text-muted" },
+  accent: { box: "border-accent-line bg-accent-soft", ink: "text-accent-text" },
+  success: { box: "border-success-border bg-success-bg", ink: "text-success-text" },
+  warning: { box: "border-warning-border bg-warning-bg", ink: "text-warning-text" },
+  danger: { box: "border-danger-border bg-danger-bg", ink: "text-danger-text" },
 } as const;
-const BANNER_INK = {
-  danger: "text-danger-text",
-  success: "text-success-text",
-  warning: "text-warning-text",
-  neutral: "text-muted",
-  accent: "text-foreground",
-} as const;
-export type BannerTone = keyof typeof BANNER_TONE;
+export type Tone = keyof typeof TONE;
+export type BannerTone = Tone;
 export type BannerPad = "p-2" | "p-2.5" | "p-3" | "px-3 py-2" | "px-3 py-2.5" | "px-4 py-3";
 
-const RADIUS = { lg: "rounded-lg", md: "rounded-md" } as const;
-export const TEXT_SIZE = { sm: "text-sm", xs: "text-xs" } as const;
+export const TEXT_SIZE = { sm: "text-sm", xs: "text-meta" } as const;
 
-export function bannerClass(tone: BannerTone, pad: BannerPad, size: keyof typeof TEXT_SIZE, radius: keyof typeof RADIUS = "lg"): string {
-  return `${RADIUS[radius]} border ${BANNER_TONE[tone]} ${pad} ${TEXT_SIZE[size]} ${BANNER_INK[tone]}`;
+export function bannerClass(tone: Tone, size: keyof typeof TEXT_SIZE = "sm"): string {
+  return cx("flex items-start gap-2.5 rounded-lg border px-3 py-2.5", TONE[tone].box, TONE[tone].ink, TEXT_SIZE[size]);
 }
 
 export const STATUS_INK = { muted: "text-muted", success: "text-success-text", foreground: "text-foreground" } as const;
 export type StatusInk = keyof typeof STATUS_INK;
 
-export function cx(...parts: (string | false | null | undefined)[]): string {
-  return parts.filter(Boolean).join(" ");
-}
+export const TABLE = {
+  wrap: "overflow-x-auto rounded-xl border border-border bg-surface shadow-1",
+  table: "w-full border-collapse text-left text-sm [&_tbody_tr:last-child_td]:border-b-0",
+  th: "border-b border-border bg-sunken px-4 py-2.5 text-overline font-semibold uppercase text-subtle",
+  td: "border-b border-border px-4 py-3 align-top",
+  num: "text-right tabular-nums",
+} as const;

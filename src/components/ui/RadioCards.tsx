@@ -8,12 +8,12 @@ export type RadioCardsProps<V extends string | number> = {
   value: V;
   options: readonly RadioOption<V>[];
   onChange: (value: V) => void;
-  look: RadioLook;
-  className: string;
+  look?: RadioLook;
+  className?: string;
   disabled?: boolean;
 };
 
-export function RadioCards<V extends string | number>({ name, value, options, onChange, look, className, disabled }: RadioCardsProps<V>) {
+export function RadioCards<V extends string | number>({ name, value, options, onChange, look = "card", className = "flex flex-wrap gap-2", disabled }: RadioCardsProps<V>) {
   return (
     <div className={className}>
       {options.map((opt) => {

@@ -10,9 +10,9 @@ export type DefaultCurrentProps = {
 
 export function DefaultCurrent({ def, current, tone = "accent" }: DefaultCurrentProps) {
   return (
-    <span className="text-xs text-muted">
-      Default: <span className="font-mono text-foreground">{def}</span> · Current:{" "}
-      <span className={`font-mono ${TONE[tone]}`}>{current}</span>
+    <span className="text-meta text-subtle">
+      Default: <span className="font-mono text-xs text-foreground">{def}</span> · Current:{" "}
+      <span className={`font-mono text-xs ${TONE[tone]}`}>{current}</span>
     </span>
   );
 }

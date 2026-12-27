@@ -1,7 +1,7 @@
 import type { HTMLAttributes } from "react";
 import { cls, cx } from "./tokens";
 
-type CardTag = "div" | "section" | "article" | "fieldset" | "aside" | "li";
+type CardTag = "div" | "section" | "article" | "fieldset" | "aside" | "li" | "form";
 
 export type CardProps = HTMLAttributes<HTMLElement> & {
   as?: CardTag;

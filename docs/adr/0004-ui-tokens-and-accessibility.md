@@ -1,6 +1,6 @@
 # 0004. UI class tokens and accessibility invariants
 
-Status: Accepted
+Status: Accepted. Rule 1 superseded by [0011](0011-design-system.md) (2026-12-27).
 
 ## Context
 
@@ -8,10 +8,8 @@ Screens were migrated onto shared UI components with a hard rule: no pixel and n
 
 ## Decision
 
-1. **Verbatim class strings.**
-   - Tokens in `src/components/ui/tokens.ts` reproduce the screens' original class strings exactly.
-   - Near-duplicate strings stay as separate keys. Do not merge or normalise them without a visual check.
-2. **Order-preserving join.** Classes are joined with a plain order-preserving `cx`, not clsx or tailwind-merge, so word order and rendered HTML stay byte-identical.
+1. **Verbatim class strings (superseded).** Tokens once reproduced each screen's original class strings exactly, so the migration onto shared components could not move a pixel. ADR 0011 replaces those strings with a designed token system.
+2. **Order-preserving join.** Classes are joined with a plain order-preserving `cx`, not clsx or tailwind-merge, so word order in the rendered HTML is predictable and no dependency is needed.
 3. **Literal class names.** Always write class names as complete literal strings, never assembled from fragments, so Tailwind's scanner generates every class.
 4. **Typed buttons.** `Button` requires an explicit `type`, because an untyped button inside a form defaults to submit.
 5. **Group names.** FeatureCard titles are a span referenced by `aria-labelledby`, not a `<legend>`. A legend must be the fieldset's first child, and wrapping it in the flex row would stop it naming the group.
@@ -22,7 +20,7 @@ Screens were migrated onto shared UI components with a hard rule: no pixel and n
 
 ## Consequences
 
-`src/components/ui/ui.test.ts` compares components against a rendered reference element, not literal HTML, because React's server renderer emits some `<input>` attributes in its own order.
+`src/components/ui/ui.test.ts` tests each component's contract (roles, names, state attributes) with patterns, not whole literal HTML, because React's server renderer emits some `<input>` attributes in its own order.
 
 ## Code
 

@@ -1,93 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
-import { mockApi, type ApiTable } from "../e2e/helpers";
-import {
-  DATE,
-  FIXED_NOW,
-  baseTable,
-  deckOk,
-  draftsOk,
-  ideasOk,
-  voiceEmpty,
-} from "./mocks";
+import { expect, test } from "@playwright/test";
+import { mockApi } from "../e2e/helpers";
+import { FIXED_NOW, baseTable } from "./mocks";
+import { STATES } from "./states";
 
 const THEMES = ["light", "dark"] as const;
 const WIDTHS = [360, 768, 1280] as const;
-const fail = (status: number, error: string) => async (route: import("@playwright/test").Route) => {
-  await route.fulfill({ status, json: { error } });
-};
-
-type State = { name: string; path: string; table?: ApiTable; act?: (page: Page) => Promise<void> };
-
-const STATES: State[] = [
-  { name: "home-filled", path: "/" },
-  { name: "home-empty", path: "/", table: { ...baseTable({ voice: voiceEmpty, weeks: [] }) } },
-  { name: "daily-empty", path: "/daily" },
-  {
-    name: "daily-angles",
-    path: "/daily",
-    table: { "POST /api/ideas": ideasOk },
-    act: async (page) => {
-      await page.locator("#topic").fill("Ops automation");
-      await page.getByRole("button", { name: "Get angles" }).click();
-      await expect(page.getByText(ideasOk.angles[0].title).first()).toBeVisible();
-    },
-  },
-  {
-    name: "daily-drafts",
-    path: "/daily",
-    table: { "POST /api/ideas": ideasOk, "POST /api/pick": draftsOk },
-    act: async (page) => {
-      await page.locator("#topic").fill("Ops automation");
-      await page.getByRole("button", { name: "Get angles" }).click();
-      await page.getByRole("button", { name: "Draft this angle" }).first().click();
-      await expect(page.getByText("Step 3. Your drafts")).toBeVisible();
-    },
-  },
-  {
-    name: "daily-error",
-    path: "/daily",
-    table: { "POST /api/ideas": fail(500, "Could not get angles. Check Settings and try again.") },
-    act: async (page) => {
-      await page.locator("#topic").fill("Ops automation");
-      await page.getByRole("button", { name: "Get angles" }).click();
-      await expect(page.getByText("Could not get angles. Check Settings and try again.")).toBeVisible();
-    },
-  },
-  { name: "carousel-empty", path: "/carousel" },
-  {
-    name: "carousel-deck",
-    path: `/carousel?date=${DATE}&topic=Operations&angle=${encodeURIComponent("Five handoffs that quietly cost a week")}&format=carousel`,
-    table: { "POST /api/deck": deckOk },
-    act: async (page) => {
-      await page.getByRole("checkbox", { name: "Carousel rendering on" }).check();
-      await page.getByRole("button", { name: "Make the slides" }).click();
-      await expect(page.getByText("Generated deck")).toBeVisible();
-    },
-  },
-  {
-    name: "week-schedule",
-    path: "/week",
-    act: async (page) => {
-      await page.getByRole("tab", { name: /Schedule/ }).click();
-      await expect(page.getByRole("tab", { name: /Schedule/ })).toHaveAttribute("aria-selected", "true");
-    },
-  },
-  {
-    name: "week-perf",
-    path: "/week",
-    act: async (page) => {
-      await page.getByRole("tab", { name: "Performance" }).click();
-      await expect(page.getByText("Your last 4 AI carousels averaged 1,200 reach.").first()).toBeVisible();
-    },
-  },
-  { name: "settings-filled", path: "/settings" },
-  {
-    name: "settings-error",
-    path: "/settings",
-    table: { "GET /api/settings": fail(500, "Could not load workspace settings.") },
-  },
-  { name: "voice-filled", path: "/voice" },
-];
 
 for (const state of STATES) {
   for (const theme of THEMES) {
