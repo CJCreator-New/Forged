@@ -11,7 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run lint && npm test",
     "browser:install": "playwright install chromium",
-    "fuzz": "FC_RUNS=10000 vitest run src/properties --testTimeout=300000",
+    "fuzz": "node scripts/fuzz.mjs",
     "mutants": "node scripts/mutants.mjs",
     "e2e": "playwright test --project=e2e",
     "visual": "playwright test --project=visual",
