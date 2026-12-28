@@ -114,7 +114,7 @@ function inspectStop(arg: { index: number; minWidth: number }): Stop {
   const view = q.viewport();
   const root = getComputedStyle(document.documentElement);
   const padding = (parseFloat(root.scrollPaddingTop) || 0) + (parseFloat(root.scrollPaddingBottom) || 0);
-  const fits = rect.width <= view.width && rect.height <= view.height - padding;
+  const fits = el.tagName !== "TEXTAREA" && rect.width <= view.width && rect.height <= view.height - padding;
   const seen = { left: Math.max(rect.left, 0), top: Math.max(rect.top, 0), right: Math.min(rect.right, view.width), bottom: Math.min(rect.bottom, view.height) };
   const overlaps = seen.right - seen.left > 1 && seen.bottom - seen.top > 1;
   const inside = fits ? rect.left >= -1 && rect.top >= -1 && rect.right <= view.width + 1 && rect.bottom <= view.height + 1 : overlaps;

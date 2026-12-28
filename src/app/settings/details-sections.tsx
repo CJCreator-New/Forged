@@ -204,7 +204,7 @@ export function UsageSection({ state }: { state: DetailsState }) {
   return (
     <Section id="usage" title="Search usage" busy={waiting} description="Trend mode lookups since the app last started. Stays at 0 while Trend mode is off.">
       <Card>
-        <dl className="grid grid-cols-3 divide-x divide-border">
+        <dl className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,5.5rem),1fr))] divide-x divide-border">
           {tiles.map(([name, n]) => (
             <div key={name} className="flex min-w-0 flex-col-reverse justify-end gap-1 p-4 sm:px-6">
               <dt className="text-meta text-subtle">{name}</dt>

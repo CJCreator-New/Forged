@@ -255,7 +255,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
             </Button>
           )}
         </div>
-        <StatusText size="xs" className="mt-2 min-h-5">
+        <StatusText size="xs" className={error ? "" : "mt-2 min-h-5"}>
           {error ? "" : note}
         </StatusText>
       </div>

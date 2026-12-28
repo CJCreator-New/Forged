@@ -62,6 +62,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
   const model = useWeek(initialWeek, (action: GenerateAction) => goTo(action === "pillar" ? "pillar" : "schedule"));
   const actions = usePostActions({ onPostUpdated: model.updatePost, onRefreshWeek: model.reloadWeek, onRatingSaved: model.bumpPerf });
   const { week, weekState, counts, loadingWeek } = model;
+  const unreadable = weekState === null && model.problem?.scope === "week" && model.problem.again === "load";
 
   useEffect(() => {
     revealInline(document.getElementById(`week-tab-${tab}`));
@@ -91,22 +92,26 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
         actions={<WeekActions model={model} exportPrimary={tab === "schedule" && counts.total > 0 && !loadingWeek} />}
       />
       <WeekProblem model={model} />
-      <div className="mt-8">
-        <Tabs idBase="week" label="Week sections" tabs={tabs} value={tab} onChange={setTab} className="max-sm:grid max-sm:w-full max-sm:auto-cols-auto max-sm:*:px-2" />
-      </div>
-      <div className="mt-6">
-        {tab === "brief" && <BriefPanel key={week} model={model} />}
-        {tab === "pillar" && (
-          <PillarPanel
-            model={model}
-            draft={pillarDraft?.week === week ? pillarDraft.text : null}
-            onDraft={(text) => setPillarDraft(text === null ? null : { week, text })}
-            onGoToBrief={() => goTo("brief")}
-          />
-        )}
-        {tab === "schedule" && <SchedulePanel model={model} actions={actions} day={day} today={today} onDay={setDay} onGoToBrief={() => goTo("brief")} />}
-        {tab === "performance" && <PerfPanel week={week} posts={model.perfPosts} syncTrigger={model.perfSync} />}
-      </div>
+      {!unreadable && (
+        <>
+          <div className="mt-8">
+            <Tabs idBase="week" label="Week sections" tabs={tabs} value={tab} onChange={setTab} className="max-sm:grid max-sm:w-full max-sm:auto-cols-auto max-sm:*:px-2" />
+          </div>
+          <div className="mt-6">
+            {tab === "brief" && <BriefPanel key={week} model={model} />}
+            {tab === "pillar" && (
+              <PillarPanel
+                model={model}
+                draft={pillarDraft?.week === week ? pillarDraft.text : null}
+                onDraft={(text) => setPillarDraft(text === null ? null : { week, text })}
+                onGoToBrief={() => goTo("brief")}
+              />
+            )}
+            {tab === "schedule" && <SchedulePanel model={model} actions={actions} day={day} today={today} onDay={setDay} onGoToBrief={() => goTo("brief")} />}
+            {tab === "performance" && <PerfPanel week={week} posts={model.perfPosts} syncTrigger={model.perfSync} />}
+          </div>
+        </>
+      )}
     </>
   );
 }

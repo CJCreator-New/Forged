@@ -34,7 +34,7 @@ ADR 0004 froze every screen's original class strings so a refactor could not mov
 
 ### How it is checked
 
-`npm run test:quality` drives every state in `tests/visual/states/` through a browser: layout shift while data arrives, a full Tab walk in light, dark and forced colours, reflow at 320 px and at enlarged text, the five states, lead words of headings and controls, one primary action per view, and token contrast. `tests/quality/selftest.spec.ts` plants a defect of each kind and expects the detector to report it. Judgements that need people (five-second tests, first-click tests, a real screen reader) are not automated.
+`npm run test:quality` drives every state in `tests/visual/states/` through a browser: layout shift on a slowed CPU and network (0.05 while a page loads, 0.1 including what a user action brings in), a full Tab walk in light, dark and forced colours, reflow at 320 px and at enlarged text, the five states, lead words of headings and controls, one primary action per view, and token contrast. `tests/quality/selftest.spec.ts` plants a defect of each kind and expects the detector to report it. Judgements that need people (five-second tests, first-click tests, a real screen reader) are not automated.
 
 ### Deliberate trade-offs
 

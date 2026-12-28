@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { STATES } from "../visual/states";
 import { openState } from "./lib/load";
 import { record } from "./lib/report";
-import { ACT_DELAY_MS, API_DELAY_MS, CLS_BUDGET, markShifts, observeShifts, readShifts, slowDown } from "./lib/shifts";
+import { ACT_DELAY_MS, API_DELAY_MS, CLS_BUDGET, CLS_LOAD_BUDGET, markShifts, observeShifts, readShifts, slowDown } from "./lib/shifts";
 
 const WIDTHS = [360, 1280] as const;
 
@@ -16,6 +16,8 @@ for (const state of STATES) {
       await opened.again();
       const cached = await readShifts(page);
       const failures: string[] = [];
+      if (cold.load > CLS_LOAD_BUDGET) failures.push(`cold page load CLS ${cold.load.toFixed(4)} exceeds ${CLS_LOAD_BUDGET}`, ...cold.top.map((t) => `cold ${t}`));
+      if (cached.load > CLS_LOAD_BUDGET) failures.push(`cached page load CLS ${cached.load.toFixed(4)} exceeds ${CLS_LOAD_BUDGET}`, ...cached.top.map((t) => `cached ${t}`));
       if (cold.total > CLS_BUDGET) failures.push(`cold load CLS ${cold.total.toFixed(4)} exceeds ${CLS_BUDGET}`, ...cold.top.map((t) => `cold ${t}`));
       if (cached.total > CLS_BUDGET) failures.push(`cached load CLS ${cached.total.toFixed(4)} exceeds ${CLS_BUDGET}`, ...cached.top.map((t) => `cached ${t}`));
       const shown = record(test.info(), {

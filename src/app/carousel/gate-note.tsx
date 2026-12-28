@@ -12,7 +12,7 @@ export function GateNote({ gate, makes, disabled, onTurnOn, onSave }: GateNotePr
   if (asked === "on") return null;
   const off = asked === "off";
   const request = (
-    <Alert mode="bare" role="note" tone="warning" className="col-start-1 row-start-1">
+    <Alert mode="bare" role="note" tone="warning">
       <span className="flex flex-col items-start gap-2">
         <span className="min-w-0">
           {off ? `Rendering is off. Turn it on to make ${makes}.` : `Rendering is on but not saved yet. Save it to make ${makes}.`}
