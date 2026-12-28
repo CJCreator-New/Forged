@@ -198,7 +198,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
             aria-label={`${busy === "regen" ? "Regenerating" : "Regenerate"} ${label}`}
             onClick={() => void handleRegenerate()}
           >
-            {busy === "regen" ? "Regenerating…" : "Regenerate"}
+            Regenerate
           </Button>
           <Button
             type="button"

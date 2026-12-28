@@ -26,7 +26,7 @@ function Body({ tone, size, children }: { tone: Tone; size: "sm" | "xs"; childre
   return (
     <>
       <Icon name={TONE_ICON[tone]} size={16} className={size === "sm" ? "mt-0.5" : "mt-px"} />
-      <span className="min-w-0 flex-1">{children}</span>
+      <span className="min-w-0 flex-1 wrap-anywhere">{children}</span>
     </>
   );
 }
@@ -67,7 +67,7 @@ export type StatusTextProps = {
 
 export function StatusText({ ink = "muted", size = "sm", className, children }: StatusTextProps) {
   return (
-    <p role="status" className={cx(className, TEXT_SIZE[size], STATUS_INK[ink])}>
+    <p role="status" className={cx("wrap-anywhere", className, TEXT_SIZE[size], STATUS_INK[ink])}>
       {children}
     </p>
   );
