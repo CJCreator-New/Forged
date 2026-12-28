@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Icon, Kbd, cx, type IconName } from "./ui";
+import { shouldCloseOnBackdropClick } from "./ui/Dialog";
 
 export type Command = {
   id: string;
@@ -26,8 +27,15 @@ export function filterCommands(commands: readonly Command[], query: string): Com
   return commands.filter((c) => `${c.label} ${c.group} ${c.keywords ?? ""}`.toLowerCase().includes(q));
 }
 
+export function scrollOptionIntoView(el: { scrollIntoView?: (options?: ScrollIntoViewOptions) => void } | null | undefined) {
+  el?.scrollIntoView?.({ block: "nearest" });
+}
+
 export function CommandPalette({ open, onClose, commands, fallback }: CommandPaletteProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const activeItemRef = useRef<HTMLLIElement>(null);
+  const pressedOnBackdrop = useRef(false);
+  const scrollOnActiveChange = useRef(false);
   const listId = useId();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
@@ -46,6 +54,12 @@ export function CommandPalette({ open, onClose, commands, fallback }: CommandPal
   }, [commands, query, fallback]);
   const current = Math.min(active, Math.max(results.length - 1, 0));
 
+  useEffect(() => {
+    if (!open || !scrollOnActiveChange.current) return;
+    scrollOnActiveChange.current = false;
+    scrollOptionIntoView(activeItemRef.current);
+  }, [open, current, query]);
+
   function close() {
     setQuery("");
     setActive(0);
@@ -61,9 +75,11 @@ export function CommandPalette({ open, onClose, commands, fallback }: CommandPal
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      scrollOnActiveChange.current = true;
       setActive(results.length ? (current + 1) % results.length : 0);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      scrollOnActiveChange.current = true;
       setActive(results.length ? (current - 1 + results.length) % results.length : 0);
     } else if (e.key === "Enter") {
       e.preventDefault();
@@ -76,8 +92,13 @@ export function CommandPalette({ open, onClose, commands, fallback }: CommandPal
       ref={ref}
       aria-label="Jump to"
       onClose={close}
+      onPointerDown={(e) => {
+        pressedOnBackdrop.current = e.target === ref.current;
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) close();
+        const shouldClose = shouldCloseOnBackdropClick(pressedOnBackdrop.current, e.target, ref.current);
+        pressedOnBackdrop.current = false;
+        if (shouldClose) close();
       }}
       className="pop z-(--z-dialog) mx-auto mt-[12vh] mb-auto w-[calc(100vw-2rem)] max-w-xl overflow-hidden rounded-2xl border border-border bg-raised p-0 text-foreground shadow-3"
     >
@@ -95,6 +116,7 @@ export function CommandPalette({ open, onClose, commands, fallback }: CommandPal
               aria-autocomplete="list"
               value={query}
               onChange={(e) => {
+                scrollOnActiveChange.current = true;
                 setQuery(e.target.value);
                 setActive(0);
               }}
@@ -109,6 +131,7 @@ export function CommandPalette({ open, onClose, commands, fallback }: CommandPal
             {results.map((cmd, i) => (
               <li
                 key={cmd.id}
+                ref={i === current ? activeItemRef : null}
                 id={`${listId}-${cmd.id}`}
                 role="option"
                 aria-selected={i === current}

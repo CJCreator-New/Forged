@@ -34,7 +34,7 @@ export const viewport: Viewport = {
   ],
 };
 
-const THEME_BOOT = `(function(){try{var t=localStorage.getItem("postline-theme");if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
+const THEME_BOOT = `(function(){var t;try{t=localStorage.getItem("postline-theme")}catch(e){}try{if(t!=="light"&&t!=="dark")t=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.setAttribute("data-theme",t)}catch(e){}})()`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
