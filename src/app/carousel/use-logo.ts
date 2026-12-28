@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useToast } from "@/components/ui";
 import { apiJson, type ResponseOf } from "@/lib/client/api";
 import { str } from "./options";
 import { errText, type FlowAction } from "./use-carousel-settings";
@@ -9,7 +10,8 @@ export type LogoInfo = Pick<ResponseOf<"GET /api/logo">, "present" | "kind">;
 
 export function useLogo({ run }: FlowAction) {
   const [logo, setLogo] = useState<LogoInfo>({ present: false, kind: null });
-  const [logoMsg, setLogoMsg] = useState("");
+  const [logoError, setLogoError] = useState("");
+  const toast = useToast();
 
   async function loadLogo() {
     const l = await apiJson("GET /api/logo");
@@ -25,15 +27,19 @@ export function useLogo({ run }: FlowAction) {
     const r = await run(
       "logo",
       async () => {
-        setLogoMsg("");
+        setLogoError("");
         const res = await apiJson("POST /api/logo", { body: form });
-        setLogoMsg(res.ok ? (str(res.data.message) ?? "") : errText(res.data));
+        if (!res.ok) setLogoError(errText(res.data));
         return res;
       },
       { clear: false },
     );
-    if (r?.ok) await loadLogo();
+    if (!r?.ok) return;
+    toast({ message: str(r.data.message) ?? "Logo saved." });
+    await loadLogo();
   }
 
-  return { logo, logoMsg, loadLogo, uploadLogo };
+  return { logo, logoError, loadLogo, uploadLogo };
 }
+
+export type LogoState = ReturnType<typeof useLogo>;

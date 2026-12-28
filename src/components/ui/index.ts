@@ -19,4 +19,4 @@ export { Switch } from "./Switch";
 export { Table, Td, Th, Tr } from "./Table";
 export { Tabs, tabPanelProps, type TabItem } from "./Tabs";
 export { ToastProvider, useToast, type ToastInput } from "./Toast";
-export { buttonClass, cls, cx, focusRingOffset, iconButtonClass, type ButtonKind, type ButtonSize, type ButtonVariant, type InputLook, type Tone } from "./tokens";
+export { buttonClass, cls, cx, focusRingOffset, iconButtonClass, linkClass, type ButtonKind, type ButtonSize, type ButtonVariant, type InputLook, type Tone } from "./tokens";

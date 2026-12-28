@@ -15,7 +15,7 @@ export function useVariants(r: DraftResult, date: string, core: CardCore, ctx: V
   const [variants, setVariants] = useState<VariantItem[]>(initial.list);
   const [selectedVariantIndex, setSelectedVariantIndex] = useState<number | null>(initial.selected);
   const [variantNote, setVariantNote] = useState(initial.note);
-  const { act, applyLint, setStatus } = core;
+  const { name, act, applyLint, done } = core;
 
   useMountLoad(
     async (cancelled) => {
@@ -49,7 +49,7 @@ export function useVariants(r: DraftResult, date: string, core: CardCore, ctx: V
     setSelectedVariantIndex(v.variant_index);
     ctx.body.replaceBody(str(data.body, v.body));
     applyLint(("lint" in data ? data.lint : undefined) ?? data.data?.lint ?? v.lint);
-    setStatus(`Selected variant ${v.variant_index}.`);
+    done(`${name} draft switched to variant ${v.variant_index}.`);
   }
 
   return { variants, selectedVariantIndex, variantNote, generate, select };

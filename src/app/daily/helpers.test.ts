@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCarouselHref,
+  checksSummary,
+  clip,
   computeLineDiff,
+  countLabel,
   extractIdeaSlug,
   normalizeDraftResults,
+  noteText,
+  sourceLinks,
   type DraftResult,
 } from "./helpers";
 
@@ -44,5 +49,45 @@ describe("daily UI helpers", () => {
       { type: "added", text: "New line" },
       { type: "same", text: "Line three" },
     ]);
+  });
+
+  it("turns source urls into safe, de-duplicated links", () => {
+    expect(
+      sourceLinks([
+        "https://www.example.com/a?b=1",
+        "https://www.example.com/a?b=1",
+        "http://news.example.org/x",
+        "javascript:alert(1)",
+        "not a url",
+        "ftp://files.example.com/x",
+      ]),
+    ).toEqual([
+      { href: "https://www.example.com/a?b=1", label: "example.com" },
+      { href: "http://news.example.org/x", label: "news.example.org" },
+    ]);
+    expect(sourceLinks([])).toEqual([]);
+    expect(sourceLinks(undefined)).toEqual([]);
+  });
+
+  it("counts with the right singular and plural", () => {
+    expect(countLabel(1, "angle", "angles")).toBe("1 angle");
+    expect(countLabel(0, "angle", "angles")).toBe("0 angles");
+    expect(checksSummary(0, 1)).toBe("0 blocking issues · 1 warning");
+    expect(checksSummary(1, 2)).toBe("1 blocking issue · 2 warnings");
+  });
+
+  it("clips long text to one short line", () => {
+    expect(clip("Ops automation", 90)).toBe("Ops automation");
+    expect(clip("  spaced\n\nout   topic ", 90)).toBe("spaced out topic");
+    expect(clip("abcdefghij", 10)).toBe("abcdefghij");
+    expect(clip("abcdefghijk", 10)).toBe("abcdefghi…");
+    expect(clip("abcd efgh ijkl", 6)).toBe("abcd…");
+    expect(clip("", 10)).toBe("");
+  });
+
+  it("explains draft notes in plain words", () => {
+    expect(noteText("error: model failed")).toBe("This channel failed. Nothing was saved for it.");
+    expect(noteText("length_miss")).toBe("The draft is outside the target length.");
+    expect(noteText("something_else")).toBe("something_else");
   });
 });

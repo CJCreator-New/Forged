@@ -26,19 +26,22 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "typ
   icon: IconName;
   variant?: ButtonKind;
   size?: ButtonSize;
-  tip?: boolean | "bottom";
+  tip?: boolean;
+  tipSide?: "top" | "bottom";
+  tipAlign?: "center" | "start" | "end";
   className?: string;
   children?: ReactNode;
 };
 
-export function IconButton({ label, icon, variant = "ghost", size = "md", tip = true, className, children, ...rest }: IconButtonProps) {
+export function IconButton({ label, icon, variant = "ghost", size = "md", tip = true, tipSide, tipAlign, className, children, ...rest }: IconButtonProps) {
   return (
     <button
       type="button"
       {...rest}
       aria-label={label}
       data-tip={tip ? label : undefined}
-      data-tip-side={tip === "bottom" ? "bottom" : undefined}
+      data-tip-side={tip && tipSide === "bottom" ? "bottom" : undefined}
+      data-tip-align={tip && tipAlign && tipAlign !== "center" ? tipAlign : undefined}
       className={cx(className, iconButtonClass(variant, size))}
     >
       <Icon name={icon} size={size === "sm" ? 16 : 18} />

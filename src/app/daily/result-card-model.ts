@@ -2,27 +2,31 @@ import { errorText, type ApiError } from "../../lib/client/api";
 import type { DiffLine, DraftResult, PostLength, VariantItem } from "./helpers";
 
 export type Busy = "variants" | "select-variant" | "length" | "humanise" | "lint" | "pick" | "export";
+export type Area = "draft" | "checks" | "review" | "file";
 export type BodyDiff = { before: string; after: string; changes: string[] };
 
 export const LENGTH_OPTIONS: Array<{ value: PostLength; label: string }> = [
   { value: "short", label: "Short" },
-  { value: "medium", label: "Standard (Medium)" },
+  { value: "medium", label: "Medium" },
   { value: "long", label: "Long" },
 ];
-export const RATING_OPTIONS = ["Heavy rewrite", "Major edits", "Light edits", "Minor tweak", "Ready as-is"].map((t, i) => ({
+export const RATING_OPTIONS = ["Heavy rewrite", "Major edits", "Light edits", "Minor tweak", "Ready as-is"].map((label, i) => ({
   value: i + 1,
-  label: `${i + 1} — ${t}`,
+  label,
 }));
-export const TONE = {
-  ok: "border-success-border bg-success-bg text-success-text",
-  warn: "border-warning-border bg-warning-bg text-warning-text",
-  bad: "border-danger-border bg-danger-bg text-danger-text",
-};
-export const CAP = "text-xs font-medium uppercase text-muted";
-export const MUTED_PILL = "rounded-full border border-border bg-background px-2.5 py-0.5 text-xs";
 
 export const str = (v: unknown, fallback: string) => (typeof v === "string" ? v : fallback);
 export const errMsg = (data: ApiError) => errorText(data, "Something went wrong.");
+
+export function lengthLabel(length: PostLength): string {
+  return LENGTH_OPTIONS.find((o) => o.value === length)?.label ?? length;
+}
+
+export function draftMeta(length: PostLength, chars: number, variant: number | null): string {
+  const parts = [`${lengthLabel(length)} length`, `${chars} ${chars === 1 ? "character" : "characters"}`];
+  if (variant !== null) parts.push(`Variant ${variant}`);
+  return parts.join(" · ");
+}
 
 export type InitialVariants = { list: VariantItem[]; count: number; selected: number | null; note: string };
 
@@ -31,18 +35,13 @@ export function initialVariants(r: Pick<DraftResult, "variants" | "selected_vari
   const count = typeof r.variants === "number" ? r.variants : list.length;
   const note =
     list.length === 0 && count > 0
-      ? `${count} variant(s) were saved with this draft. Click "Generate variants" to view and compare options side by side.`
+      ? `${count} variant(s) were saved with this draft. Select "Variants" to make a fresh set to compare.`
       : "";
   return { list, count, selected: r.selected_variant_index ?? list[0]?.variant_index ?? null, note };
 }
 
 export function shouldLoadSavedVariants(listLength: number, count: number, date: string, path: string): boolean {
   return !(listLength > 0 || count === 0 || !date || path === "");
-}
-
-export function parseRating(value: string): number | null {
-  const val = Number(value);
-  return Number.isInteger(val) && val >= 1 && val <= 5 ? val : null;
 }
 
 export function exportedPath(path: unknown): string {
@@ -59,4 +58,10 @@ export function diffLineMark(type: DiffLine["type"]): string {
   if (type === "removed") return "-";
   if (type === "added") return "+";
   return " ";
+}
+
+export function diffLineWord(type: DiffLine["type"]): string {
+  if (type === "removed") return "Removed: ";
+  if (type === "added") return "Added: ";
+  return "";
 }

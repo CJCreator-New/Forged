@@ -10,7 +10,7 @@ export function useDraftBody(r: DraftResult, core: CardCore, onSaved: () => void
   const [editing, setEditing] = useState(false);
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const { patchPick, applyLint, setError, setStatus } = core;
+  const { name, patchPick, applyLint, setError, done } = core;
 
   useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
@@ -31,8 +31,18 @@ export function useDraftBody(r: DraftResult, core: CardCore, onSaved: () => void
       setCopied(true);
       clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopied(false), 2000);
+      done(`${name} draft copied.`);
     } catch {
-      setError("Could not copy to clipboard.");
+      setError("Could not copy the draft. Select the text and copy it by hand.");
+    }
+  }
+
+  async function copyPath() {
+    try {
+      await navigator.clipboard.writeText(`content/${r.path}`);
+      done(`${name} file path copied.`);
+    } catch {
+      setError("Could not copy the file path. Select it and copy it by hand.");
     }
   }
 
@@ -46,7 +56,7 @@ export function useDraftBody(r: DraftResult, core: CardCore, onSaved: () => void
     if (!data) return false;
     markSaved(currentBody);
     applyLint(data.data?.lint);
-    setStatus("Saved your edits. Review again before exporting.");
+    done(`${name} edits saved. Review again before exporting.`);
     return true;
   }
 
@@ -55,7 +65,7 @@ export function useDraftBody(r: DraftResult, core: CardCore, onSaved: () => void
     if (await saveEdits()) setEditing(false);
   }
 
-  return { currentBody, setCurrentBody, editing, copied, copy, saveEdits, toggleEditing, replaceBody };
+  return { currentBody, setCurrentBody, dirty: currentBody !== savedBody, editing, copied, copy, copyPath, saveEdits, toggleEditing, replaceBody };
 }
 
 export type DraftBody = ReturnType<typeof useDraftBody>;

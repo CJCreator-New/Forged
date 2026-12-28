@@ -37,6 +37,7 @@ import {
   buttonClass,
   cx,
   iconButtonClass,
+  linkClass,
   tabPanelProps,
 } from "./index";
 import { ICON_NODES } from "./icon-nodes";
@@ -82,10 +83,15 @@ describe("buttonClass", () => {
     expect(out).toContain(BUTTON_VARIANT[kind]);
     expect(out).toMatch(/min-h-\(--control(-sm)?\)/);
   });
+  it("labels may wrap inside a narrow container instead of overflowing it", () => {
+    expect(buttonClass("primary")).toContain("max-w-full");
+    expect(buttonClass("primary")).not.toContain("whitespace-nowrap");
+  });
   it("sizes map to the control height tokens", () => {
     expect(buttonClass("primary", "md")).toContain(BUTTON_SIZE.md);
     expect(buttonClass("primary", "sm")).toContain(BUTTON_SIZE.sm);
-    expect(buttonClass("link")).toContain(BUTTON_SIZE.sm);
+    expect(buttonClass("link")).toContain("min-h-(--control-sm)");
+    expect(buttonClass("link")).not.toContain("px-3");
   });
   it("legacy names resolve to a current variant", () => {
     expect(buttonClass("primary-hero")).toBe(buttonClass("primary", "md"));
@@ -95,6 +101,15 @@ describe("buttonClass", () => {
   it("icon buttons are square at the control size", () => {
     expect(iconButtonClass()).toContain("size-(--control)");
     expect(iconButtonClass("secondary", "sm")).toContain("size-(--control-sm)");
+  });
+});
+
+describe("linkClass", () => {
+  it("is an underlined inline link that can wrap", () => {
+    expect(linkClass()).toContain("underline");
+    expect(linkClass()).toContain("text-accent-text");
+    expect(linkClass("muted")).toContain("text-muted");
+    expect(linkClass()).not.toContain("inline-flex");
   });
 });
 
@@ -125,9 +140,11 @@ describe("IconButton", () => {
     expect(out).toContain('aria-label="Copy draft"');
     expect(out).toContain('data-tip="Copy draft"');
   });
-  it("tooltip can be turned off or flipped below", () => {
+  it("tooltip can be turned off, flipped below and aligned to an edge", () => {
     expect(html(h(IconButton, { label: "x", icon: "x", tip: false }))).not.toContain("data-tip");
-    expect(html(h(IconButton, { label: "x", icon: "x", tip: "bottom" }))).toContain('data-tip-side="bottom"');
+    const placed = html(h(IconButton, { label: "x", icon: "x", tipSide: "bottom", tipAlign: "end" }));
+    expect(placed).toContain('data-tip-side="bottom"');
+    expect(placed).toContain('data-tip-align="end"');
   });
 });
 
@@ -141,8 +158,10 @@ describe("Icon", () => {
       expect(out).toContain('aria-hidden="true"');
     }
   });
-  it("size sets width and height", () => {
-    expect(html(h(Icon, { name: "check", size: 14 }))).toContain('width="14" height="14"');
+  it("size sets width and height, in rem so icons follow text zoom", () => {
+    const out = html(h(Icon, { name: "check", size: 14 }));
+    expect(out).toContain('width="14" height="14"');
+    expect(out).toContain("width:0.875rem;height:0.875rem");
   });
 });
 
@@ -151,6 +170,7 @@ describe("inputs", () => {
     expect(html(h(TextInput, { id: "a" }))).toBe(`<input id="a" class="${controlClass()} w-full"/>`);
     expect(controlClass()).toContain(CONTROL_SIZE.md);
     expect(controlClass("sm")).toContain(CONTROL_SIZE.sm);
+    expect(html(h(TextInput, { size: "lg" }))).toContain("min-h-14");
   });
   it("invalid state is styled from aria-invalid", () => {
     expect(controlClass()).toContain("aria-invalid:border-danger-text");
