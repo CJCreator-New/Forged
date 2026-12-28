@@ -161,7 +161,7 @@ describe("/api/week", () => {
     expect(updateWeekPost).toHaveBeenCalledWith("2026-W48", "2026-11-23", "linkedin", {
       status: "reviewed",
       review_required: true,
-      edit_rating: "as-is",
+      edit_rating: 5,
     });
 
     expect((await PATCH(patchReq({ week: "2026-W48", pillar: "   " }))).status).toBe(400);

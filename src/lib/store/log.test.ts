@@ -95,7 +95,7 @@ describe("log store", () => {
       length: "long",
       variant: 2,
       minutes: 15,
-      edit_rating: "as-is",
+      edit_rating: 4,
       reach: 1200,
       followers: 42,
     });
@@ -114,7 +114,7 @@ describe("log store", () => {
         length: "long",
         variant: 2,
         minutes: 15,
-        edit_rating: "as-is",
+        edit_rating: 4,
         reach: 1200,
         followers: 42,
       },
@@ -150,7 +150,7 @@ describe("log store", () => {
     const meta = await collectPostMetadata();
     const ids = meta.map((m) => m.post_id);
     expect(ids).toContain(`${DAILY_DATE}-linkedin`);
-    expect(ids).toContain(`${WEEK_DATE}-instagram`);
+    expect(ids).toContain(`${WEEK}-${WEEK_DATE}-instagram`);
 
     await upsertLogEntry({
       post_id: `${DAILY_DATE}-linkedin`,
@@ -160,7 +160,7 @@ describe("log store", () => {
 
     const synced = await mergedLog();
     const dailyRow = synced.find((e) => e.post_id === `${DAILY_DATE}-linkedin`);
-    const weekRow = synced.find((e) => e.post_id === `${WEEK_DATE}-instagram`);
+    const weekRow = synced.find((e) => e.post_id === `${WEEK}-${WEEK_DATE}-instagram`);
 
     expect(dailyRow).toMatchObject({
       date: DAILY_DATE,
@@ -176,7 +176,7 @@ describe("log store", () => {
       topic: "Product",
       format: "carousel",
       length: "medium",
-      edit_rating: "light",
+      edit_rating: 3,
       reach: null,
       followers: null,
     });
@@ -361,5 +361,78 @@ describe("log store", () => {
     } finally {
       warnSpy.mockRestore();
     }
+  });
+
+  it("reads old logs with legacy named ratings and old week row IDs without losing rows", async () => {
+    const legacyLog = [
+      "# Performance Log",
+      "",
+      `| ${LOG_COLUMNS.join(" | ")} |`,
+      `| ${LOG_COLUMNS.map(() => "---").join(" | ")} |`,
+      `| ${WEEK_DATE} | ${WEEK_DATE}-instagram | instagram | Product | carousel | medium | 1 | 8 | light | 640 | 11 |`,
+      `| ${DAILY_DATE} | ${DAILY_DATE}-linkedin | linkedin | AI | text | short | 1 | 5 | as-is | 300 | 4 |`,
+      `| 2099-07-10 | 2099-07-10-facebook | facebook | Ops | text | short | 1 | 12 | rewrite | 150 | 2 |`,
+      "",
+    ].join("\n");
+    await fs.writeFile(LOG_ABS, legacyLog, "utf8");
+
+    const parsed = await readLog();
+    expect(parsed).toHaveLength(3);
+    expect(parsed.find((e) => e.post_id === `${WEEK_DATE}-instagram`)?.edit_rating).toBe(3);
+    expect(parsed.find((e) => e.post_id === `${DAILY_DATE}-linkedin`)?.edit_rating).toBe(5);
+    expect(parsed.find((e) => e.post_id === "2099-07-10-facebook")?.edit_rating).toBe(1);
+
+    await saveWeekPost({
+      week: WEEK,
+      date: WEEK_DATE,
+      platform: "instagram",
+      topic: "Product",
+      angle: "Angle 2",
+      format: "carousel",
+      model: "test/model",
+      body: "Week post body",
+      length: "medium",
+      humanised: true,
+      editRating: 4,
+    });
+
+    const synced = await mergedLog();
+    expect(synced).toHaveLength(3);
+    const weekRow = synced.find((e) => e.post_id === `${WEEK}-${WEEK_DATE}-instagram`);
+    expect(weekRow).toMatchObject({
+      date: WEEK_DATE,
+      platform: "instagram",
+      edit_rating: 4,
+      reach: 640,
+      followers: 11,
+      minutes: 8,
+    });
+  });
+
+  it("prefers the post file's own edit_rating over a stale log rating when merging", async () => {
+    await saveWeekPost({
+      week: WEEK,
+      date: WEEK_DATE,
+      platform: "linkedin",
+      topic: "Strategy",
+      angle: "Angle",
+      model: "test/model",
+      body: "Post body",
+      length: "short",
+      humanised: false,
+      editRating: 4,
+    });
+
+    await upsertLogEntry({
+      post_id: `${WEEK}-${WEEK_DATE}-linkedin`,
+      platform: "linkedin",
+      edit_rating: 1,
+      reach: 500,
+    });
+
+    const synced = await mergedLog();
+    const row = synced.find((e) => e.post_id === `${WEEK}-${WEEK_DATE}-linkedin`);
+    expect(row?.edit_rating).toBe(4);
+    expect(row?.reach).toBe(500);
   });
 });

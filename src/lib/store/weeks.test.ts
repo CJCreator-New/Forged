@@ -147,7 +147,10 @@ describe("weeks store", () => {
     });
     expect(updated.data.status).toBe("reviewed");
     expect(updated.data.review_required).toBe(true);
-    expect(updated.data.edit_rating).toBe("light");
+    expect(updated.data.edit_rating).toBe(3);
+
+    const updatedNum = await updateWeekPost(WEEK, day0, "linkedin", { edit_rating: 4 });
+    expect(updatedNum.data.edit_rating).toBe(4);
 
     await expect(
       updateWeekPost(WEEK, day0, "linkedin", { status: "published" as never }),

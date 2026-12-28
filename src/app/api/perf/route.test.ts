@@ -165,7 +165,7 @@ describe("/api/perf", () => {
         platform: "linkedin",
         topic: "AI",
         format: "carousel",
-        edit_rating: "as-is",
+        edit_rating: 4,
         reach: 1500,
         followers: 30,
       }),
@@ -179,7 +179,7 @@ describe("/api/perf", () => {
       platform: "linkedin",
       topic: "AI",
       format: "carousel",
-      edit_rating: "as-is",
+      edit_rating: 4,
       reach: 1500,
       followers: 30,
     });
@@ -294,7 +294,7 @@ describe("/api/perf", () => {
     const json = await res.json();
     const ids = (json.entries as Array<{ post_id: string }>).map((e) => e.post_id);
     expect(ids).toContain(`${DAILY_DATE}-linkedin`);
-    expect(ids).toContain(`${WEEK_DATE}-instagram`);
+    expect(ids).toContain(`${WEEK}-${WEEK_DATE}-instagram`);
     expect(json.loggedCount).toBe(0);
     expect(json.active).toBe(false);
   });

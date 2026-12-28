@@ -1,6 +1,6 @@
 import { FEATURE_DEFAULTS } from "../features/defaults";
 import type { LogEntry } from "../store/log";
-import type { EditRating } from "../store/weeks";
+import { normalizeEditRating } from "../schemas/enums";
 
 export interface PerfConfig {
   min_posts?: number;
@@ -24,15 +24,8 @@ export interface RankResult {
   ranked: RankedGroup[];
 }
 
-const EDIT_RATING_SCORE: Record<EditRating, number> = {
-  "as-is": 3,
-  light: 2,
-  rewrite: 1,
-};
-
-function scoreEditRating(rating: EditRating | null | undefined): number {
-  if (!rating) return 0;
-  return EDIT_RATING_SCORE[rating] ?? 0;
+function scoreEditRating(rating: number | string | null | undefined): number {
+  return normalizeEditRating(rating) ?? 0;
 }
 
 function formatReach(avgReach: number): string {
@@ -42,7 +35,7 @@ function formatReach(avgReach: number): string {
 function buildReason(topic: string, format: string, count: number, avgReach: number, avgEditRating: number): string {
   const reachStr = formatReach(avgReach);
   const ratingSuffix =
-    avgEditRating > 0 ? ` (avg edit rating ${avgEditRating.toFixed(1)}/3)` : "";
+    avgEditRating > 0 ? ` (avg edit rating ${avgEditRating.toFixed(1)}/5)` : "";
   return `Your last ${count} ${topic} ${format} posts averaged ${reachStr} reach${ratingSuffix}.`;
 }
 

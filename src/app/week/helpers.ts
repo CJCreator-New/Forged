@@ -2,7 +2,7 @@ import { todayLocal } from "../../lib/client/api";
 import { parseIssues, type PerfEntry } from "../../lib/client/parsers";
 import type { BodyOf } from "../../lib/schemas/api";
 import { assertWeek, getWeekDates as calendarWeekDates, isoWeekMonday } from "../../lib/schemas/calendar";
-import { PLATFORMS, type Channel, type EditRating, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
+import { normalizeEditRating, PLATFORMS, type Channel, type EditRatingNumber, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
 import type { WeekDayPostEntry } from "../../lib/schemas/week";
 
 const WEEK_RE = /^(\d{4})-W(\d{2})$/;
@@ -173,18 +173,13 @@ export function groupByDate<T extends { date: string }>(rows: readonly T[]): { d
   return [...groups].map(([date, list]) => ({ date, rows: list }));
 }
 
-export function ratingToEditRating(rating: number): EditRating {
-  if (rating >= 4) return "as-is";
-  if (rating === 3) return "light";
-  return "rewrite";
+export function ratingToEditRating(rating: number): EditRatingNumber {
+  if (Number.isInteger(rating) && rating >= 1 && rating <= 5) return rating as EditRatingNumber;
+  return Math.min(5, Math.max(1, Math.round(rating))) as EditRatingNumber;
 }
 
 export function editRatingToNumber(value: unknown): number | "" {
-  if (typeof value === "number" && value >= 1 && value <= 5) return Math.round(value);
-  if (value === "as-is") return 5;
-  if (value === "light") return 3;
-  if (value === "rewrite") return 1;
-  return "";
+  return normalizeEditRating(value) ?? "";
 }
 
 export interface BuildPerfPayloadInput {

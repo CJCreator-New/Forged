@@ -4,7 +4,7 @@ import { CARDS, CORNERS, PADDINGS } from "../deck/styling";
 import { HEX_RE, THEME_NAMES, type Colors } from "../deck/themes";
 import type { WeekBriefInput, WeekPostPatch } from "../store/weeks";
 import { assertDate, assertDateInWeek, assertWeek } from "./calendar";
-import { EDIT_RATINGS, PLATFORMS, POST_STATUSES, assertPlatform } from "./enums";
+import { convertLegacyEditRating, PLATFORMS, POST_STATUSES, assertPlatform, type EditRatingNumber } from "./enums";
 
 const typed = (message: string) => ({ invalid_type_error: message, required_error: message });
 const choice = (message: string) => ({ errorMap: () => ({ message }) });
@@ -303,7 +303,15 @@ export const WeekPatchBody = z
       review_required: z.boolean(typed("review_required must be a boolean.")).optional(),
       health_claim_override: z.boolean(typed("health_claim_override must be a boolean.")).optional(),
       edit_rating: z
-        .enum(EDIT_RATINGS, choice(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`))
+        .preprocess(
+          convertLegacyEditRating,
+          z
+            .number(typed("edit_rating must be an integer from 1 to 5, or null."))
+            .int("edit_rating must be an integer from 1 to 5, or null.")
+            .min(1, "edit_rating must be an integer from 1 to 5, or null.")
+            .max(5, "edit_rating must be an integer from 1 to 5, or null.")
+            .transform((n) => n as EditRatingNumber),
+        )
         .nullable()
         .optional(),
       rendered: z.boolean(typed("rendered must be a boolean.")).optional(),
@@ -341,7 +349,18 @@ export const PerfUpsertBody = z
     length: Length.optional(),
     variant: z.number().int().min(1).max(9).optional(),
     minutes: z.number().finite().min(0).nullable().optional(),
-    edit_rating: z.enum(EDIT_RATINGS).nullable().optional(),
+    edit_rating: z
+      .preprocess(
+        convertLegacyEditRating,
+        z
+          .number(typed("edit_rating must be an integer from 1 to 5, or null."))
+          .int("edit_rating must be an integer from 1 to 5, or null.")
+          .min(1, "edit_rating must be an integer from 1 to 5, or null.")
+          .max(5, "edit_rating must be an integer from 1 to 5, or null.")
+          .transform((n) => n as EditRatingNumber),
+      )
+      .nullable()
+      .optional(),
     reach: z.number().finite().min(0).nullable().optional(),
     followers: z.number().finite().min(0).nullable().optional(),
   })

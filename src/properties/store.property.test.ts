@@ -9,7 +9,7 @@ import { assertSlug, slugify } from "../lib/store/daily";
 import { LOG_COLUMNS, formatLogMarkdown, parseLogMarkdown, type LogEntry } from "../lib/store/log";
 import { readMarkdown, writeMarkdown } from "../lib/store/markdown";
 import { CONTENT_ROOT, resolveContentPath } from "../lib/store/paths";
-import { EDIT_RATINGS } from "../lib/store/weeks";
+import { EDIT_RATING_SCALE } from "../lib/schemas/enums";
 import { check, fc } from "./fc";
 
 const inside = (p: string) => {
@@ -99,7 +99,7 @@ const entryArb: fc.Arbitrary<LogEntry> = fc.record({
   length: fc.constantFrom("short", "medium", "long"),
   variant: fc.integer({ min: 1, max: 3 }),
   minutes: nullableNum,
-  edit_rating: fc.option(fc.constantFrom(...EDIT_RATINGS), { nil: null }),
+  edit_rating: fc.option(fc.constantFrom(...EDIT_RATING_SCALE), { nil: null }),
   reach: nullableNum,
   followers: nullableNum,
 });
@@ -227,7 +227,7 @@ const perfEntry: fc.Arbitrary<LogEntry> = fc.record({
   length: fc.constant("medium"),
   variant: fc.constant(1),
   minutes: fc.constant(null),
-  edit_rating: fc.option(fc.constantFrom(...EDIT_RATINGS), { nil: null }),
+  edit_rating: fc.option(fc.constantFrom(...EDIT_RATING_SCALE), { nil: null }),
   reach: fc.option(fc.oneof(fc.integer({ min: 0, max: 1e6 }), fc.double({ noNaN: false })), { nil: null }),
   followers: fc.constant(null),
 });

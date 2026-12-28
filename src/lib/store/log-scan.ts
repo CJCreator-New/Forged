@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import { isEnoent } from "./fs-utils";
-import { EDIT_RATINGS, POST_LENGTHS, type EditRating, type PostLength } from "../schemas/enums";
+import { normalizeEditRating, POST_LENGTHS, type EditRatingNumber, type PostLength } from "../schemas/enums";
 import { PLATFORMS, assertDate, dailyDir, type Platform } from "./daily";
 import { readMarkdown } from "./markdown";
 import { resolveContentPath } from "./paths";
@@ -9,12 +9,14 @@ import { assertWeek, listWeekDays, listWeeks, weekPostPath } from "./weeks";
 export interface PostMetadata {
   date: string;
   post_id: string;
+  legacy_post_id?: string;
+  week?: string;
   platform: Platform;
   topic: string;
   format: "text" | "carousel";
   length: PostLength;
   variant: number;
-  edit_rating: EditRating | null;
+  edit_rating: EditRatingNumber | null;
 }
 
 const LENGTHS: readonly string[] = POST_LENGTHS;
@@ -23,8 +25,12 @@ function extractMetadataFromDoc(
   date: string,
   platform: Platform,
   data: Record<string, unknown>,
+  week?: string,
 ): PostMetadata {
-  const post_id = typeof data.id === "string" && data.id.trim() ? data.id.trim() : `${date}-${platform}`;
+  const rawId = typeof data.id === "string" && data.id.trim() ? data.id.trim() : `${date}-${platform}`;
+  const hasWeekPrefix = week ? rawId.startsWith(`${week}-`) : false;
+  const post_id = week ? (hasWeekPrefix ? rawId : `${week}-${rawId}`) : rawId;
+  const legacy_post_id = week ? (hasWeekPrefix ? rawId.slice(week.length + 1) : rawId) : undefined;
   const topic = typeof data.topic === "string" ? data.topic : "";
   const format = data.format === "carousel" ? "carousel" : "text";
   const length =
@@ -35,14 +41,13 @@ function extractMetadataFromDoc(
     typeof data.variant_index === "number" && Number.isInteger(data.variant_index) && data.variant_index >= 1
       ? data.variant_index
       : 1;
-  const edit_rating =
-    typeof data.edit_rating === "string" && (EDIT_RATINGS as readonly string[]).includes(data.edit_rating)
-      ? (data.edit_rating as EditRating)
-      : null;
+  const edit_rating = normalizeEditRating(data.edit_rating);
 
   return {
     date,
     post_id,
+    ...(legacy_post_id && legacy_post_id !== post_id ? { legacy_post_id } : {}),
+    ...(week ? { week } : {}),
     platform,
     topic,
     format,
@@ -77,10 +82,11 @@ async function readPostMetadata(
   date: string,
   platform: Platform,
   unreadable?: UnreadablePostFile[],
+  week?: string,
 ): Promise<PostMetadata | null> {
   try {
     const doc = await readMarkdown(rel);
-    return extractMetadataFromDoc(date, platform, doc.data);
+    return extractMetadataFromDoc(date, platform, doc.data, week);
   } catch (err) {
     if (!isEnoent(err)) reportUnreadable(rel, err, unreadable);
     return null;
@@ -94,7 +100,7 @@ export async function findPostMetadata(
   const dateHint = hint?.date;
   if (!dateHint) {
     const { posts } = await scanPostMetadata();
-    return posts.find((p) => p.post_id === postId);
+    return posts.find((p) => p.post_id === postId) ?? posts.find((p) => p.legacy_post_id === postId);
   }
 
   let date: string;
@@ -119,15 +125,18 @@ export async function findPostMetadata(
   }
 
   const weeks = await listWeeks();
+  let legacyMatch: PostMetadata | undefined;
   for (const week of weeks) {
     const w = assertWeek(week);
     for (const platform of orderedPlatforms) {
-      const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform);
-      if (meta && meta.post_id === postId) return meta;
+      const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform, undefined, w);
+      if (!meta) continue;
+      if (meta.post_id === postId) return meta;
+      if (!legacyMatch && meta.legacy_post_id === postId) legacyMatch = meta;
     }
   }
 
-  return undefined;
+  return legacyMatch;
 }
 
 export async function scanPostMetadata(): Promise<PostMetadataScanResult> {
@@ -162,7 +171,7 @@ export async function scanPostMetadata(): Promise<PostMetadataScanResult> {
     const days = await listWeekDays(w);
     for (const date of days) {
       for (const platform of PLATFORMS) {
-        const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform, unreadable);
+        const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform, unreadable, w);
         if (meta) byId.set(meta.post_id, meta);
       }
     }

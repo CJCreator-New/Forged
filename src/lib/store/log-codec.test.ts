@@ -24,7 +24,7 @@ describe("log codec", () => {
         length: "medium",
         variant: 1,
         minutes: 12,
-        edit_rating: "as-is",
+        edit_rating: 5,
         reach: 1200,
         followers: 1050,
       },
@@ -56,7 +56,7 @@ describe("log codec", () => {
         length: "medium",
         variant: 1,
         minutes: 10,
-        edit_rating: "as-is",
+        edit_rating: 5,
         reach: 1200,
         followers: 12,
       },
@@ -81,7 +81,7 @@ describe("log codec", () => {
       "| post_id | notes | reach | date | platform | topic | format | length | variant | minutes | edit_rating | followers | campaign |",
     );
     expect(updated).toContain(
-      "| 2099-07-14-linkedin | Great hook \\| keep | 1200 | 2099-07-14 | linkedin | AI | text | medium | 1 | 10 | as-is | 12 | Q3 |",
+      "| 2099-07-14-linkedin | Great hook \\| keep | 1200 | 2099-07-14 | linkedin | AI | text | medium | 1 | 10 | 5 | 12 | Q3 |",
     );
     expect(updated).toContain(
       "| 2099-07-15-instagram |  | 300 | 2099-07-15 | instagram | Design | carousel | short | 1 |  |  |  |  |",
