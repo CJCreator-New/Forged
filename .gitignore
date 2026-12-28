@@ -5,6 +5,9 @@ node_modules/
 .next/
 out/
 
+# local user settings
+config/features.local.json
+
 # secrets. Never commit
 .env
 .env.local

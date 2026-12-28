@@ -78,4 +78,31 @@ describe("feature switches (defaults load)", () => {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
+
+  it("overlays config/features.local.json on top of defaults and throws on invalid local JSON", () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "postline-flags-local-"));
+    try {
+      const cfgDir = path.join(tmp, "config");
+      const defaultsFile = path.join(cfgDir, "features.json");
+      const localFile = path.join(cfgDir, "features.local.json");
+      fs.mkdirSync(cfgDir);
+      fs.writeFileSync(defaultsFile, JSON.stringify({ ...FEATURE_DEFAULTS, variants: 2 }, null, 2), "utf8");
+      fs.writeFileSync(
+        localFile,
+        JSON.stringify({ trend_mode: true, styling: { corner: "square" } }),
+        "utf8",
+      );
+      vi.spyOn(process, "cwd").mockReturnValue(tmp);
+
+      expect(flags.trendMode()).toBe(true);
+      expect(flags.variants()).toBe(2);
+      expect(flags.styling()).toEqual({ corner: "square", card: "flat", padding: "medium" });
+
+      fs.writeFileSync(localFile, "{bad-json", "utf8");
+      expect(() => flags.trendMode()).toThrow(/Invalid config\/features\.local\.json/);
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
 });
