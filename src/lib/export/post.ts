@@ -1,5 +1,5 @@
 import type { Platform } from "../store/daily";
-import { formatMarkdown, readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
+import { formatMarkdown, updateMarkdown } from "../store/markdown";
 import {
   ExportBlockedError,
   ExportNotFoundError,
@@ -33,35 +33,32 @@ export async function exportPost(input: ExportPostInput): Promise<ExportPostResu
   const target = validatePostTarget(input);
   const relPath = resolvePostRelativePath(target);
 
-  let doc: MarkdownDoc;
-  try {
-    doc = await readMarkdown(relPath);
-  } catch (err) {
+  let softWarnings: string[] = [];
+  const updatedDoc = await updateMarkdown(relPath, (doc) => {
+    const gate = evaluatePostExportGate(doc, target.channel);
+    if (!gate.allowed) {
+      throw new ExportBlockedError(gate.reasons.join(" "), {
+        reasons: gate.reasons,
+        hardFails: gate.hardFails,
+        reviewBlocked: gate.reviewBlocked,
+      });
+    }
+    softWarnings = gate.softWarnings;
+    return {
+      data: {
+        ...doc.data,
+        status: "exported",
+      },
+      body: doc.body,
+    };
+  }).catch((err) => {
     if (isEnoent(err)) {
       throw new ExportNotFoundError(`Post not found at content/${relPath}.`);
     }
     throw err;
-  }
+  });
 
-  const gate = evaluatePostExportGate(doc, target.channel);
-  if (!gate.allowed) {
-    throw new ExportBlockedError(gate.reasons.join(" "), {
-      reasons: gate.reasons,
-      hardFails: gate.hardFails,
-      reviewBlocked: gate.reviewBlocked,
-    });
-  }
-
-  const updatedData: Record<string, unknown> = {
-    ...doc.data,
-    status: "exported",
-  };
-  const updatedDoc: MarkdownDoc = {
-    data: updatedData,
-    body: doc.body,
-  };
-
-  await writeMarkdown(relPath, updatedDoc);
+  const updatedData: Record<string, unknown> = updatedDoc.data;
   const markdown = formatMarkdown(updatedDoc);
   const id =
     typeof updatedData.id === "string" && updatedData.id.trim() !== ""
@@ -78,6 +75,6 @@ export async function exportPost(input: ExportPostInput): Promise<ExportPostResu
     data: updatedData,
     body: updatedDoc.body.trim(),
     markdown,
-    softWarnings: gate.softWarnings,
+    softWarnings,
   };
 }

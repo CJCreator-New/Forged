@@ -6,7 +6,7 @@ import { humanise, length as lengthFlag, linterSoftWarnings, trendMode, variants
 import { fetchTrends, formatTrendContext } from "../trends";
 import { lintPost, type Issue } from "../linter";
 import { PLATFORMS, ideaPath, postPath, rawPath, slugify, variantPath } from "../store/daily";
-import { readMarkdown, writeMarkdown } from "../store/markdown";
+import { updateMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { saveIdeas } from "../store/ideas";
 import { savePost, saveVariant, type PostLength } from "../store/posts";
@@ -16,6 +16,10 @@ import { NO_VOICE, adaptUser, ideasUser, variantsUser, type Platform } from "./p
 import { VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
 import { ConflictError } from "../http/errors";
 
+
+function isEexist(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.code === "EEXIST";
+}
 
 async function exists(rel: string): Promise<boolean> {
   try {
@@ -129,12 +133,13 @@ async function stampLint(
   attempts: string[],
   notes: string[],
 ): Promise<void> {
-  const doc = await readMarkdown(rel);
-  doc.data.status = "draft";
-  doc.data.lint = { hard: hard.map(issueText), soft: soft.map(issueText) };
-  if (attempts.length > 1) doc.data.model_attempts = attempts;
-  if (notes.length > 0) doc.data.notes = notes;
-  await writeMarkdown(rel, doc);
+  await updateMarkdown(rel, (doc) => {
+    doc.data.status = "draft";
+    doc.data.lint = { hard: hard.map(issueText), soft: soft.map(issueText) };
+    if (attempts.length > 1) doc.data.model_attempts = attempts;
+    if (notes.length > 0) doc.data.notes = notes;
+    return doc;
+  });
 }
 
 async function draftOne(
@@ -185,18 +190,34 @@ async function draftOne(
   const base = { date: p.date, platform, topic: p.topic, angle: p.angle, model, length, humanised };
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
-    const rel = await saveVariant({
-      ...base,
-      body: c.body,
-      variantIndex: i + 1,
-      selected: i === chosen,
+    const rel = await saveVariant(
+      {
+        ...base,
+        body: c.body,
+        variantIndex: i + 1,
+        selected: i === chosen,
+      },
+      { exclusive: true },
+    ).catch((err) => {
+      if (isEexist(err)) {
+        throw new ConflictError("Target already exists, stopping without writing.");
+      }
+      throw err;
     });
     await stampLint(rel, c.lint.hard, c.lint.soft, attempts, []);
   }
-  const postRel = await savePost({
-    ...base,
-    body,
-    ...(humanised ? { rawBody: raw } : {}),
+  const postRel = await savePost(
+    {
+      ...base,
+      body,
+      ...(humanised ? { rawBody: raw } : {}),
+    },
+    { exclusive: true },
+  ).catch((err) => {
+    if (isEexist(err)) {
+      throw new ConflictError("Target already exists, stopping without writing.");
+    }
+    throw err;
   });
   await stampLint(postRel, finalLint.hard, finalLint.soft, attempts, notes);
 
@@ -241,6 +262,10 @@ export async function draftDaily(input: {
   const shared = { date: input.date, topic: input.topic, angle: input.angle, voice, voiceMissing: voiceText === null };
 
   const settled = await Promise.allSettled(platforms.map((p) => draftOne(p, shared)));
+  const conflict = settled.find((s) => s.status === "rejected" && s.reason instanceof ConflictError);
+  if (conflict && conflict.status === "rejected") {
+    throw conflict.reason;
+  }
   const results = settled.map((s, i): PlatformResult => {
     if (s.status === "fulfilled") return s.value;
     const msg = s.reason instanceof Error ? s.reason.message : "unknown error";

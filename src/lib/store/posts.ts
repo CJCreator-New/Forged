@@ -1,4 +1,4 @@
-import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
+import { createMarkdown, readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { POST_LENGTHS, type PostLength } from "../schemas/enums";
 import { parsePostFrontmatter, type PostFrontmatter } from "../schemas/post";
 import {
@@ -58,13 +58,14 @@ function buildDoc(input: PostInput, date: string, platform: Platform, selected: 
   };
 }
 
-export async function savePost(input: PostInput): Promise<string> {
+export async function savePost(input: PostInput, opts?: { exclusive?: boolean }): Promise<string> {
   const date = assertDate(input.date);
   const platform = assertPlatform(input.platform);
   const rel = postPath(date, platform);
-  await writeMarkdown(rel, buildDoc(input, date, platform, true));
+  const write = opts?.exclusive ? createMarkdown : writeMarkdown;
+  await write(rel, buildDoc(input, date, platform, true));
   if (input.humanised && typeof input.rawBody === "string") {
-    await writeMarkdown(rawPath(date, platform), {
+    await write(rawPath(date, platform), {
       data: { id: `${date}-${platform}-raw`, platform, humanised: false },
       body: `\n${input.rawBody}\n`,
     });
@@ -72,11 +73,15 @@ export async function savePost(input: PostInput): Promise<string> {
   return rel;
 }
 
-export async function saveVariant(input: PostInput & { variantIndex: number }): Promise<string> {
+export async function saveVariant(
+  input: PostInput & { variantIndex: number },
+  opts?: { exclusive?: boolean },
+): Promise<string> {
   const date = assertDate(input.date);
   const platform = assertPlatform(input.platform);
   const rel = variantPath(date, platform, input.variantIndex);
-  await writeMarkdown(rel, buildDoc(input, date, platform, input.selected ?? false));
+  const write = opts?.exclusive ? createMarkdown : writeMarkdown;
+  await write(rel, buildDoc(input, date, platform, input.selected ?? false));
   return rel;
 }
 

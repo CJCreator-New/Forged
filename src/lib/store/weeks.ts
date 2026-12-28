@@ -1,4 +1,5 @@
 import { promises as fs } from "node:fs";
+import matter from "gray-matter";
 import type { Deck } from "../deck";
 import { assertWeek } from "../schemas/calendar";
 import {
@@ -25,7 +26,7 @@ import { PLATFORMS, assertDate, assertPlatform } from "./daily";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { isEnoent, pathExists } from "./fs-utils";
 import { NotFoundError } from "../http/errors";
-import { readMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
+import { formatMarkdown, readMarkdown, updateMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
 import type { PostDoc } from "./posts";
 import {
@@ -127,20 +128,36 @@ export async function readPillar(week: string): Promise<WeekPillarDoc> {
 }
 
 export async function updatePillarBody(week: string, body: string): Promise<string> {
-  let data: Record<string, unknown> = {};
-  try {
-    data = (await readPillar(week)).data;
-  } catch (err) {
-    if (!(err instanceof NotFoundError)) throw err;
+  const w = assertWeek(week);
+  const rel = pillarPath(w);
+  const abs = resolveContentPath(rel);
+  if (typeof body !== "string" || body.trim() === "") {
+    throw new Error("Pillar body must be a non-empty string.");
   }
-  const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : undefined);
-  return savePillar(week, {
-    topic: text("topic"),
-    angle: text("angle"),
-    model: text("model") ?? "manual",
-    created: data.created instanceof Date ? data.created.toISOString() : text("created"),
-    body,
+  await withFileLock(abs, async () => {
+    let data: Record<string, unknown> = {};
+    try {
+      const raw = await fs.readFile(abs, "utf8");
+      const parsed = matter(raw, {});
+      data = parseFrontmatter(PillarFrontmatterSchema, parsed.data, rel);
+    } catch (err) {
+      if (!isEnoent(err)) throw err;
+    }
+    const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : undefined);
+    const nextData = pillarFrontmatter(
+      w,
+      {
+        topic: text("topic"),
+        angle: text("angle"),
+        model: text("model") ?? "manual",
+        created: data.created instanceof Date ? data.created.toISOString() : text("created"),
+        body,
+      },
+      new Date().toISOString(),
+    );
+    await writeFileAtomic(abs, formatMarkdown({ data: nextData, body: formatPillarBody(body) }));
   });
+  return rel;
 }
 
 export async function savePillar(week: string, pillar: WeekPillarInput | string): Promise<string> {
@@ -165,7 +182,13 @@ export async function readWeekPost(
   return { path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body };
 }
 
-export async function saveWeekPost(input: WeekPostInput): Promise<string> {
+function buildWeekPostDoc(input: WeekPostInput): {
+  w: string;
+  d: string;
+  p: string;
+  rel: string;
+  doc: MarkdownDoc;
+} {
   const w = assertWeek(input.week);
   const d = assertDate(input.date);
   const p = assertPlatform(input.platform);
@@ -203,8 +226,10 @@ export async function saveWeekPost(input: WeekPostInput): Promise<string> {
     },
     body: `\n${input.body}\n`,
   };
-  await writeMarkdown(rel, doc);
+  return { w, d, p, rel, doc };
+}
 
+async function writeWeekRaw(w: string, d: string, p: string, input: WeekPostInput): Promise<void> {
   if (input.humanised && typeof input.rawBody === "string") {
     await writeMarkdown(weekRawPath(w, d, p), {
       data: { id: `${d}-${p}-raw`, week: w, platform: p, humanised: false },
@@ -213,8 +238,39 @@ export async function saveWeekPost(input: WeekPostInput): Promise<string> {
   } else if (!input.humanised) {
     await fs.rm(resolveContentPath(weekRawPath(w, d, p)), { force: true });
   }
+}
 
+export async function saveWeekPost(input: WeekPostInput): Promise<string> {
+  const { w, d, p, rel, doc } = buildWeekPostDoc(input);
+  await writeMarkdown(rel, doc);
+  await writeWeekRaw(w, d, p, input);
   return rel;
+}
+
+export async function saveWeekPostUnless(
+  input: WeekPostInput,
+  protectedStatuses: ReadonlySet<string>,
+): Promise<{ path: string; skippedStatus: string | null; existingData: Record<string, unknown> }> {
+  const { w, d, p, rel, doc } = buildWeekPostDoc(input);
+  const abs = resolveContentPath(rel);
+  const result = await withFileLock(abs, async () => {
+    try {
+      const raw = await fs.readFile(abs, "utf8");
+      const parsed = matter(raw, {});
+      const status = typeof parsed.data.status === "string" ? parsed.data.status : null;
+      if (status && protectedStatuses.has(status)) {
+        return { path: rel, skippedStatus: status, existingData: parsed.data };
+      }
+    } catch (err) {
+      if (!isEnoent(err)) throw err;
+    }
+    await writeFileAtomic(abs, formatMarkdown(doc));
+    return { path: rel, skippedStatus: null, existingData: doc.data };
+  });
+  if (result.skippedStatus === null) {
+    await writeWeekRaw(w, d, p, input);
+  }
+  return result;
 }
 
 export async function updateWeekPost(
@@ -224,53 +280,53 @@ export async function updateWeekPost(
   patch: WeekPostPatch,
 ): Promise<{ path: string } & MarkdownDoc> {
   const rel = weekPostPath(week, date, platform);
-  const doc = await readMarkdown(rel).catch((err) => {
+  const updated = await updateMarkdown(rel, (doc) => {
+    if (patch.status !== undefined) {
+      if (!(POST_STATUSES as readonly string[]).includes(patch.status)) {
+        throw new Error(`Status must be one of: ${POST_STATUSES.join(", ")}.`);
+      }
+      doc.data.status = patch.status;
+    }
+    if (patch.review_required !== undefined) {
+      if (typeof patch.review_required !== "boolean") {
+        throw new Error("review_required must be a boolean.");
+      }
+      doc.data.review_required = patch.review_required;
+    }
+    if (patch.edit_rating !== undefined) {
+      if (
+        patch.edit_rating !== null &&
+        !(EDIT_RATINGS as readonly string[]).includes(patch.edit_rating)
+      ) {
+        throw new Error(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`);
+      }
+      doc.data.edit_rating = patch.edit_rating;
+    }
+    if (patch.format !== undefined) {
+      if (patch.format !== "text" && patch.format !== "carousel") {
+        throw new Error("format must be text or carousel.");
+      }
+      doc.data.format = patch.format;
+    }
+    if (patch.rendered !== undefined) {
+      if (typeof patch.rendered !== "boolean") {
+        throw new Error("rendered must be a boolean.");
+      }
+      doc.data.rendered = patch.rendered;
+    }
+    if (patch.lint !== undefined) {
+      doc.data.lint = patch.lint;
+    }
+    if (patch.body !== undefined) {
+      doc.body = `\n${patch.body}\n`;
+    }
+    return doc;
+  }).catch((err) => {
     if (isEnoent(err)) throw new NotFoundError("Post not found.");
     throw err;
   });
 
-  if (patch.status !== undefined) {
-    if (!(POST_STATUSES as readonly string[]).includes(patch.status)) {
-      throw new Error(`Status must be one of: ${POST_STATUSES.join(", ")}.`);
-    }
-    doc.data.status = patch.status;
-  }
-  if (patch.review_required !== undefined) {
-    if (typeof patch.review_required !== "boolean") {
-      throw new Error("review_required must be a boolean.");
-    }
-    doc.data.review_required = patch.review_required;
-  }
-  if (patch.edit_rating !== undefined) {
-    if (
-      patch.edit_rating !== null &&
-      !(EDIT_RATINGS as readonly string[]).includes(patch.edit_rating)
-    ) {
-      throw new Error(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`);
-    }
-    doc.data.edit_rating = patch.edit_rating;
-  }
-  if (patch.format !== undefined) {
-    if (patch.format !== "text" && patch.format !== "carousel") {
-      throw new Error("format must be text or carousel.");
-    }
-    doc.data.format = patch.format;
-  }
-  if (patch.rendered !== undefined) {
-    if (typeof patch.rendered !== "boolean") {
-      throw new Error("rendered must be a boolean.");
-    }
-    doc.data.rendered = patch.rendered;
-  }
-  if (patch.lint !== undefined) {
-    doc.data.lint = patch.lint;
-  }
-  if (patch.body !== undefined) {
-    doc.body = `\n${patch.body}\n`;
-  }
-
-  await writeMarkdown(rel, doc);
-  return { path: rel, ...doc };
+  return { path: rel, ...updated };
 }
 
 export async function saveWeekDeck(
