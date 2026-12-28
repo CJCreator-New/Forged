@@ -1,7 +1,9 @@
 import { todayLocal } from "../../lib/client/api";
+import { parseIssues, type PerfEntry } from "../../lib/client/parsers";
 import type { BodyOf } from "../../lib/schemas/api";
 import { assertWeek, getWeekDates as calendarWeekDates, isoWeekMonday } from "../../lib/schemas/calendar";
-import { PLATFORMS, type Channel, type EditRating, type PostFormat } from "../../lib/schemas/enums";
+import { PLATFORMS, type Channel, type EditRating, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
+import type { WeekDayPostEntry } from "../../lib/schemas/week";
 
 const WEEK_RE = /^(\d{4})-W(\d{2})$/;
 
@@ -45,6 +47,117 @@ export function formatDayHeading(dateStr: string): string {
   const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
   const monthDay = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   return `${weekday}, ${monthDay}`;
+}
+
+function utcDate(dateStr: string): Date | null {
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+}
+
+export interface DayLabels {
+  short: string;
+  long: string;
+  day: string;
+  month: string;
+  monthDay: string;
+}
+
+export function dayLabels(dateStr: string): DayLabels {
+  const d = utcDate(dateStr);
+  if (!d) return { short: dateStr, long: dateStr, day: "", month: "", monthDay: "" };
+  const part = (opts: Intl.DateTimeFormatOptions) => d.toLocaleDateString("en-US", { ...opts, timeZone: "UTC" });
+  return {
+    short: part({ weekday: "short" }),
+    long: part({ weekday: "long" }),
+    day: part({ day: "numeric" }),
+    month: part({ month: "short" }),
+    monthDay: part({ month: "short", day: "numeric" }),
+  };
+}
+
+export function formatWeekRange(week: string): string {
+  const dates = getWeekDates(week);
+  if (dates.length !== 7) return "";
+  return `${dayLabels(dates[0]).monthDay} to ${dayLabels(dates[6]).monthDay}, ${dates[6].slice(0, 4)}`;
+}
+
+export function defaultDay(dates: readonly string[], today: string, datesWithPosts: readonly string[]): string {
+  if (dates.includes(today)) return today;
+  return dates.find((d) => datesWithPosts.includes(d)) ?? dates[0] ?? "";
+}
+
+export function readStatus(data: { status?: unknown }): PostStatus {
+  const s = data.status;
+  return s === "reviewed" || s === "rendered" || s === "exported" ? s : "draft";
+}
+
+export function firstLine(body: string): string {
+  for (const line of body.split("\n")) {
+    const text = line.trim();
+    if (text) return text;
+  }
+  return "";
+}
+
+export type CellState = "empty" | "blocked" | "needs-review" | PostStatus;
+
+export function hardIssues(post: WeekDayPostEntry) {
+  const lint = post.data.lint && typeof post.data.lint === "object" ? post.data.lint : undefined;
+  return parseIssues(lint?.hard);
+}
+
+export function softIssues(post: WeekDayPostEntry) {
+  const lint = post.data.lint && typeof post.data.lint === "object" ? post.data.lint : undefined;
+  return parseIssues(lint?.soft);
+}
+
+export function cellState(post: WeekDayPostEntry | null): CellState {
+  if (!post) return "empty";
+  if (hardIssues(post).length > 0) return "blocked";
+  const status = readStatus(post.data);
+  return status === "draft" && post.data.review_required === true ? "needs-review" : status;
+}
+
+export interface PostCounts {
+  total: number;
+  reviewed: number;
+  exported: number;
+  blocked: number;
+}
+
+export function countPosts(posts: readonly (WeekDayPostEntry | null)[]): PostCounts {
+  const counts: PostCounts = { total: 0, reviewed: 0, exported: 0, blocked: 0 };
+  for (const post of posts) {
+    if (!post) continue;
+    const status = readStatus(post.data);
+    counts.total += 1;
+    if (status !== "draft") counts.reviewed += 1;
+    if (status === "exported") counts.exported += 1;
+    if (hardIssues(post).length > 0) counts.blocked += 1;
+  }
+  return counts;
+}
+
+export function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+export type ReachKey = "reach" | "followers";
+export type ReachDraft = Partial<Record<ReachKey, string>>;
+
+export function loggedValue(entry: PerfEntry | undefined, key: ReachKey): string {
+  const n = entry?.[key];
+  return typeof n === "number" && Number.isFinite(n) ? String(n) : "";
+}
+
+export function reachValue(draft: ReachDraft | undefined, entry: PerfEntry | undefined, key: ReachKey): string {
+  return draft?.[key] ?? loggedValue(entry, key);
+}
+
+export function isReachDirty(draft: ReachDraft | undefined, entry: PerfEntry | undefined): boolean {
+  if (!draft) return false;
+  return (["reach", "followers"] as const).some((key) => draft[key] !== undefined && draft[key]!.trim() !== loggedValue(entry, key));
 }
 
 export function ratingToEditRating(rating: number): EditRating {

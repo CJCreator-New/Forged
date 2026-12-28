@@ -1,58 +1,62 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
-import { Alert, Button, Card, Select, StatusText, TextInput } from "@/components/ui";
-import { apiJson, errorText, todayLocal } from "@/lib/client/api";
+import Link from "next/link";
+import { useState } from "react";
+import { Alert, Badge, Button, Card, Dialog, EmptyState, SectionHeader, Skeleton, SkeletonText, buttonClass, tabPanelProps, useToast } from "@/components/ui";
+import { apiJson, errorText } from "@/lib/client/api";
+import { parsePerf, type PerfState, type RankedAngle } from "@/lib/client/parsers";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
-import { PLATFORMS, type Channel, type PostFormat } from "@/lib/schemas/enums";
-import { buildPerfPostPayload } from "./helpers";
-import { parsePerf, PLATFORM_LABELS, type PerfState } from "@/lib/client/parsers";
-
-export type PerfPostOption = {
-  id: string;
-  date: string;
-  label: string;
-  platform: Channel;
-  topic: string;
-  format: PostFormat;
-};
+import { plural } from "./helpers";
+import { ManualReach } from "./manual-reach";
+import { ReachTable } from "./reach-table";
+import type { PerfPostOption } from "./use-week";
 
 type PerfPanelProps = {
-  postOptions: PerfPostOption[];
-  syncTrigger?: number;
+  week: string;
+  posts: readonly PerfPostOption[];
+  syncTrigger: number;
 };
 
 const NET = "Could not reach /api/perf.";
-const WIDE = " sm:col-span-2 md:col-span-3";
-const EMPTY_METRICS = { reach: "", followers: "" };
-type Metric = keyof typeof EMPTY_METRICS;
-const METRICS: Array<[Metric, string, string]> = [
-  ["reach", "Reach", "e.g. 1200"],
-  ["followers", "Followers", "e.g. 540"],
-];
 
-function F({ label, wide = "", children }: { label: string; wide?: string; children: ReactNode }) {
+function Insight({ item, rank }: { item: RankedAngle; rank: number }) {
   return (
-    <label className={`flex flex-col gap-1 text-xs font-medium text-muted${wide}`}>
-      <span>{label}</span>
-      {children}
-    </label>
+    <Card as="li" pad="p-4" className="grid content-start gap-1">
+      <p className="text-meta text-subtle">
+        <span className="text-xl font-semibold text-foreground tabular-nums">{Math.round(item.avgReach).toLocaleString("en-US")}</span> avg reach
+      </p>
+      <p className="break-words text-sm font-semibold text-foreground">
+        #{rank} {item.topic} <span className="font-normal text-muted">({item.format})</span>
+      </p>
+      <p className="break-words text-meta text-muted">{item.reason}</p>
+      <p className="text-meta text-subtle tabular-nums">{plural(item.count, "post")}</p>
+    </Card>
   );
 }
 
-export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelProps) {
+function PerfSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the performance log" className="grid gap-8">
+      <Card pad="p-4 sm:p-6" className="grid gap-3">
+        <Skeleton className="h-7 w-48" />
+        <Skeleton className="h-2 w-full rounded-full" />
+        <Skeleton className="h-4 w-72 max-w-full" />
+      </Card>
+      <Card pad="p-4 sm:p-6">
+        <SkeletonText lines={5} />
+      </Card>
+    </div>
+  );
+}
+
+export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) {
+  const toast = useToast();
   const [perf, setPerf] = useState<PerfState | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [loading, setLoading] = useState(true);
-
-  const [selectedPostId, setSelectedPostId] = useState("");
-  const [manualDate, setManualDate] = useState(() => todayLocal());
-  const [manualPlatform, setManualPlatform] = useState<Channel>("linkedin");
-  const [manualTopic, setManualTopic] = useState("");
-  const [manualFormat, setManualFormat] = useState<PostFormat>("text");
-  const [metrics, setMetrics] = useState(EMPTY_METRICS);
-  const [showForm, setShowForm] = useState(false);
-  const { busy, error, status, setError, setStatus, run } = useAction<"save" | "reset">();
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [manualOpen, setManualOpen] = useState(() => posts.length === 0);
+  const { busy, error, setError, run } = useAction<"reset" | "load">();
 
   async function loadPerf(isCancelled: () => boolean = () => false) {
     const r = await apiJson("GET /api/perf", { query: { sync: "true" } });
@@ -67,209 +71,150 @@ export default function PerfPanel({ postOptions, syncTrigger = 0 }: PerfPanelPro
 
   useMountLoad(loadPerf, [syncTrigger]);
 
-  async function handleLogMetrics(e: React.FormEvent) {
-    e.preventDefault();
-    const selected = postOptions.find((p) => p.id === selectedPostId);
-    const { reach, followers } = metrics;
-    const payload = buildPerfPostPayload(
-      selected
-        ? { postId: selected.id, date: selected.date, platform: selected.platform, topic: selected.topic, format: selected.format, reach, followers }
-        : { date: manualDate, platform: manualPlatform, topic: manualTopic, format: manualFormat, reach, followers },
-    );
-    const r = await run("save", () => apiJson("POST /api/perf", { body: payload, networkError: NET }));
-    if (!r) return;
-    if (!r.ok) return setError(errorText(r.data, "Could not save performance metrics."));
-    await loadPerf();
-    setMetrics(EMPTY_METRICS);
-    setStatus("Metrics logged.");
-  }
-
   async function handleReset() {
+    setConfirmReset(false);
     const r = await run("reset", () => apiJson("DELETE /api/perf", { networkError: NET }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not reset performance log."));
     await loadPerf();
-    setStatus("Performance log reset.");
+    toast({ message: "Performance log reset." });
   }
 
   const loggedCount = perf?.loggedCount ?? 0;
   const threshold = perf?.threshold ?? 20;
   const active = perf?.active ?? false;
+  const enabled = perf?.enabled ?? true;
   const remaining = Math.max(0, threshold - loggedCount);
   const pct = Math.min(100, Math.round((loggedCount / Math.max(1, threshold)) * 100));
+  const needed = `${remaining} more logged post${remaining === 1 ? "" : "s"} needed before angle ranking turns on.`;
 
   return (
-    <Card as="section" aria-labelledby="perf-heading" pad="p-5" append="text-foreground">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 id="perf-heading" className="text-lg font-semibold text-foreground">
-              Performance loop
-            </h2>
-            <span
-              className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                active ? "border border-success-border bg-success-bg text-success-text" : "border border-border bg-background text-muted"
-              }`}
-            >
-              {loggedCount} / {threshold} posts logged
-            </span>
-            {active && <span className="rounded-full bg-accent px-2.5 py-0.5 text-xs font-medium text-white">Ranking active</span>}
-          </div>
-          <p className="mt-1 text-xs text-muted">
-            {loading
-              ? "Checking performance log..."
-              : unavailable
-                ? "Performance endpoint (/api/perf) is not available right now. Week planning still works normally."
-                : !perf?.enabled
-                  ? "Performance loop is turned off in Settings."
-                  : active
-                    ? "Angle ranking is active based on your logged reach and edit ratings."
-                    : `${remaining} more logged post${remaining === 1 ? "" : "s"} needed before angle ranking turns on.`}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="secondary-36-xs" onClick={() => setShowForm((v) => !v)} disabled={unavailable}>
-            {showForm ? "Hide metrics form" : "Log metrics"}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary-36-xs-muted"
-            onClick={() => void handleReset()}
-            disabled={unavailable || busy !== "" || loggedCount === 0}
-          >
-            {busy === "reset" ? "Resetting..." : "Reset Log"}
-          </Button>
-        </div>
-      </div>
-
-      <div
-        role="progressbar"
-        aria-label="Performance loop progress"
-        aria-valuenow={pct}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        className="mt-3 h-2 w-full overflow-hidden rounded-full border border-border bg-background"
-      >
-        <div className={`h-full transition-all ${active ? "bg-success-text" : "bg-accent"}`} style={{ width: `${pct}%` }} />
-      </div>
-
-      {active && perf && (
-        <div className="mt-4 rounded-xl border border-border bg-background p-3.5">
-          <h3 className="text-sm font-semibold text-foreground">Ranked angle insights</h3>
-          {perf.ranked.length === 0 ? (
-            <p className="mt-1 text-xs text-muted">No topic + format pair has at least 3 logged posts yet.</p>
-          ) : (
-            <ol className="mt-2.5 flex flex-col gap-2">
-              {perf.ranked.map((item, idx) => (
-                <li
-                  key={`${item.topic}-${item.format}-${idx}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2.5 text-xs"
-                >
-                  <div>
-                    <span className="font-semibold text-foreground">
-                      #{idx + 1} {item.topic} ({item.format})
-                    </span>
-                    <p className="mt-0.5 text-muted">{item.reason}</p>
-                  </div>
-                  <div className="text-right text-foreground">
-                    <div className="font-medium text-success-text">{Math.round(item.avgReach).toLocaleString()} avg reach</div>
-                    <div className="text-xs text-muted">{item.count} posts</div>
-                  </div>
-                </li>
-              ))}
-            </ol>
+    <section {...tabPanelProps("week", "performance")} aria-busy={loading || undefined} className="grid gap-8">
+      <div>
+        <SectionHeader
+          title="Performance loop"
+          description="Log reach per post. Once enough is logged, new angles are ranked by what travelled."
+          actions={
+            <Button type="button" variant="danger" size="sm" icon="trash-2" loading={busy === "reset"} disabled={loading || unavailable || busy !== "" || loggedCount === 0} onClick={() => setConfirmReset(true)}>
+              Reset log
+            </Button>
+          }
+        />
+        <div className="flex flex-wrap items-start gap-2 has-[p]:mt-4">
+          <Alert mode="live" className="min-w-0 flex-1">
+            {error}
+          </Alert>
+          {error && (
+            <Button type="button" variant="secondary" icon="refresh-cw" disabled={busy !== ""} onClick={() => void handleReset()}>
+              Try again
+            </Button>
           )}
         </div>
+      </div>
+
+      {loading ? (
+        <PerfSkeleton />
+      ) : unavailable || !perf ? (
+        <div className="flex flex-wrap items-start gap-2">
+          <Alert mode="bare" className="min-w-0 flex-1">
+            Could not load the performance log from /api/perf. Week planning still works. Check that the app is running, then try again.
+          </Alert>
+          <Button type="button" variant="secondary" icon="refresh-cw" loading={busy === "load"} onClick={() => void run("load", () => loadPerf())}>
+            Try again
+          </Button>
+        </div>
+      ) : (
+        <>
+          <Card pad="p-4 sm:p-6" className="grid gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+              <p className="text-sm text-muted">
+                <span className="text-xl font-semibold text-foreground tabular-nums">{loggedCount}</span> of <span className="tabular-nums">{threshold}</span> posts logged
+              </p>
+              <Badge tone={active ? "success" : "neutral"} icon={active ? "trending-up" : "clock"}>
+                {active ? "Ranking active" : enabled ? "Ranking off" : "Loop off"}
+              </Badge>
+            </div>
+            <div
+              role="progressbar"
+              aria-label="Performance loop progress"
+              aria-valuenow={pct}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              className="h-2 w-full overflow-hidden rounded-full border border-border bg-sunken"
+            >
+              <div className={active ? "h-full origin-left bg-success-text" : "h-full origin-left bg-muted"} style={{ transform: `scaleX(${pct / 100})` }} />
+            </div>
+            <p className="text-sm text-muted">
+              {!enabled ? (
+                <>
+                  Performance loop is turned off in Settings.{" "}
+                  <Link href="/settings" className={buttonClass("link")}>
+                    Open Settings
+                  </Link>
+                </>
+              ) : active ? (
+                "Angle ranking is active based on your logged reach and edit ratings."
+              ) : (
+                needed
+              )}
+            </p>
+          </Card>
+
+          {enabled && (
+            <section aria-labelledby="perf-insights-heading" className="grid gap-4">
+              <SectionHeader as="h3" id="perf-insights-heading" title="Ranked angle insights" description="Topic and format pairs, best average reach first." />
+              {active && perf.ranked.length > 0 ? (
+                <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {perf.ranked.map((item, idx) => (
+                    <Insight key={`${item.topic}-${item.format}-${idx}`} item={item} rank={idx + 1} />
+                  ))}
+                </ol>
+              ) : active ? (
+                <EmptyState icon="chart-column" title="No angle has enough posts to rank yet">
+                  No topic + format pair has at least 3 logged posts yet. Log reach for more posts on the same topic and format.
+                </EmptyState>
+              ) : (
+                <EmptyState icon="chart-column" title="Not enough logged posts to rank angles">
+                  Ranking starts at {threshold} logged posts, and a topic and format pair needs at least 3. Log reach in the table below.
+                </EmptyState>
+              )}
+            </section>
+          )}
+
+          <section aria-labelledby="perf-reach-heading" className="grid gap-4">
+            <SectionHeader
+              as="h3"
+              id="perf-reach-heading"
+              title={`Reach for ${week}`}
+              description={posts.length === 0 ? "This week has no posts yet. You can still log a post from another day below." : "One row per post. Leave a row blank if you did not post it."}
+            />
+            {posts.length > 0 && <ReachTable key={week} week={week} rows={posts} entries={perf.entries} onSaved={() => loadPerf()} />}
+            <ManualReach primary={posts.length === 0} open={manualOpen} onToggle={setManualOpen} onSaved={() => loadPerf()} />
+          </section>
+        </>
       )}
 
-      {showForm && (
-        <form onSubmit={handleLogMetrics} className="mt-4 flex flex-col gap-3 border-t border-border pt-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-            <F label="Post (optional)" wide={WIDE}>
-              <Select look="field-tight" value={selectedPostId} onChange={(e) => setSelectedPostId(e.target.value)}>
-                <option value="">General / manual entry</option>
-                {postOptions.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </Select>
-            </F>
-
-            {selectedPostId === "" && (
-              <>
-                <F label="Date">
-                  <TextInput look="field-tight" type="date" value={manualDate} onChange={(e) => setManualDate(e.target.value)} />
-                </F>
-                <F label="Platform">
-                  <Select
-                    look="field-tight"
-                    value={manualPlatform}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      if (PLATFORMS.includes(v as Channel)) setManualPlatform(v as Channel);
-                    }}
-                  >
-                    {PLATFORMS.map((ch) => (
-                      <option key={ch} value={ch}>
-                        {PLATFORM_LABELS[ch]}
-                      </option>
-                    ))}
-                  </Select>
-                </F>
-                <F label="Format">
-                  <Select
-                    look="field-tight"
-                    value={manualFormat}
-                    onChange={(e) => setManualFormat(e.target.value === "carousel" ? "carousel" : "text")}
-                  >
-                    <option value="text">Text</option>
-                    <option value="carousel">Carousel</option>
-                  </Select>
-                </F>
-                <F label="Topic (for angle ranking)" wide={WIDE}>
-                  <TextInput
-                    look="field-tight"
-                    type="text"
-                    value={manualTopic}
-                    onChange={(e) => setManualTopic(e.target.value)}
-                    placeholder="e.g. AI Ops"
-                  />
-                </F>
-              </>
-            )}
-
-            {METRICS.map(([key, label, placeholder]) => (
-              <F key={key} label={label}>
-                <TextInput
-                  look="field-tight"
-                  type="number"
-                  min={0}
-                  value={metrics[key]}
-                  onChange={(e) => setMetrics((m) => ({ ...m, [key]: e.target.value }))}
-                  placeholder={placeholder}
-                />
-              </F>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-3">
-            <Button type="submit" variant="primary-36-xs" disabled={busy !== ""}>
-              {busy === "save" ? "Saving..." : "Save metrics"}
+      <Dialog
+        open={confirmReset}
+        onClose={() => setConfirmReset(false)}
+        size="sm"
+        title="Reset the performance log?"
+        description="This cannot be undone."
+        footer={
+          <>
+            <Button type="button" variant="ghost" onClick={() => setConfirmReset(false)}>
+              Keep log
             </Button>
-          </div>
-        </form>
-      )}
-
-      <Alert mode="bare" pad="p-2.5" size="xs" className="mt-3">
-        {error}
-      </Alert>
-      {status && !error && (
-        <StatusText ink="success" size="xs" className="mt-3">
-          {status}
-        </StatusText>
-      )}
-    </Card>
+            <Button type="button" variant="danger" icon="trash-2" onClick={() => void handleReset()}>
+              Reset log
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-muted">
+          Every logged reach and follower number is deleted ({plural(loggedCount, "logged post")}). Angle ranking turns off until {threshold} posts are logged again. Your posts are not changed.
+        </p>
+      </Dialog>
+    </section>
   );
 }

@@ -1,254 +1,261 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Button, Card, Checkbox, Field, Select, StatusText, TextInput } from "@/components/ui";
-import { apiJson, downloadBlob, errorText, type BodyOf } from "@/lib/client/api";
-import { useAction } from "@/lib/client/use-action";
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Icon, IconButton, Select, StatusText, TextInput, type IconName, type Tone } from "@/components/ui";
+import { issueLabel, PLATFORM_LABELS } from "@/lib/client/parsers";
 import type { Channel, PostStatus } from "@/lib/schemas/enums";
-import type { PostFrontmatter } from "@/lib/schemas/post";
-import type { WeekDayPostEntry as WeekPostEntry } from "@/lib/schemas/week";
-import { editRatingToNumber, ratingToEditRating } from "./helpers";
-import { issueLabel, parseIssues, PLATFORM_LABELS, reasonsOrError } from "@/lib/client/parsers";
+import type { WeekDayPostEntry } from "@/lib/schemas/week";
+import { editRatingToNumber, hardIssues, plural, ratingToEditRating, readStatus, softIssues } from "./helpers";
+import type { PostActions } from "./use-post-actions";
 
-const STATUS_BADGE_CLASS: Record<PostStatus, string> = {
-  draft: "border border-border bg-background text-foreground",
-  reviewed: "border border-accent/40 bg-accent-soft text-accent-text",
-  rendered: "border border-accent/40 bg-accent-soft text-accent-text",
-  exported: "border border-success-border bg-success-bg text-success-text",
+const STATUS_BADGE: Record<PostStatus, { word: string; tone: Tone; icon: IconName }> = {
+  draft: { word: "Draft", tone: "neutral", icon: "pencil" },
+  reviewed: { word: "Reviewed", tone: "success", icon: "check" },
+  rendered: { word: "Rendered", tone: "neutral", icon: "images" },
+  exported: { word: "Exported", tone: "success", icon: "download" },
 };
 
 const RATING_LABELS = ["Heavy rewrite", "Major edits", "Light edits", "Minor tweak", "Ready as-is"];
-const PILL = "rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted";
-const NET = "Could not reach the app.";
-const plural = (n: number) => (n > 1 ? "s" : "");
+const LENGTH_LABEL: Record<string, string> = { short: "Short", medium: "Medium", long: "Long" };
 
 type PostCardProps = {
   week: string;
   date: string;
+  dayName: string;
   channel: Channel;
-  post: WeekPostEntry | null;
-  onPostUpdated: (date: string, channel: Channel, updated: WeekPostEntry) => void;
-  onRefreshWeek: () => Promise<void>;
-  onRatingSaved?: () => void;
+  post: WeekDayPostEntry | null;
+  actions: PostActions;
 };
 
-function readStatus(data: PostFrontmatter): PostStatus {
-  const s = data.status;
-  return s === "reviewed" || s === "rendered" || s === "exported" ? s : "draft";
+function IssueList({ id, items, icon, ink }: { id?: string; items: string[]; icon: IconName; ink: string }) {
+  return (
+    <ul id={id} className={`grid gap-1 ${ink}`}>
+      {items.map((msg) => (
+        <li key={msg} className="flex items-start gap-1.5">
+          <Icon name={icon} size={14} className="mt-0.5" />
+          <span className="min-w-0 break-words">{msg}</span>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
-export default function WeekPostCard({ week, date, channel, post, onPostUpdated, onRefreshWeek, onRatingSaved }: PostCardProps) {
-  const [expanded, setExpanded] = useState(false);
-  const [showFeedback, setShowFeedback] = useState(false);
+function Checks({ lintId, hard, soft }: { lintId: string; hard: string[]; soft: string[] }) {
+  return (
+    <div className="grid gap-2 text-meta">
+      {hard.length === 0 ? (
+        <p className="flex items-center gap-1.5 font-medium text-success-text">
+          <Icon name="circle-check" size={16} />
+          Checks passed
+        </p>
+      ) : (
+        <>
+          <p id={`${lintId}-summary`} className="flex items-center gap-1.5 font-medium text-danger-text">
+            <Icon name="circle-x" size={16} />
+            {plural(hard.length, "blocking issue")}
+          </p>
+          <IssueList id={`${lintId}-list`} items={hard} icon="minus" ink="text-danger-text" />
+        </>
+      )}
+      {soft.length > 0 && (
+        <>
+          <p className="flex items-center gap-1.5 font-medium text-warning-text">
+            <Icon name="triangle-alert" size={16} />
+            {plural(soft.length, "warning")}
+          </p>
+          <IssueList items={soft} icon="minus" ink="text-warning-text" />
+        </>
+      )}
+    </div>
+  );
+}
+
+export default function WeekPostCard({ week, date, dayName, channel, post, actions }: PostCardProps) {
+  const [showNote, setShowNote] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [pendingReview, setPendingReview] = useState<boolean | null>(null);
-  const { busy, error, status: note, setError, setStatus: setNote, run } = useAction<"patch" | "regen" | "export">();
+  const channelName = PLATFORM_LABELS[channel];
+  const label = `${dayName} ${channelName} post`;
 
   if (!post) {
     return (
-      <div className="flex flex-col justify-between rounded-xl border border-dashed border-border bg-background/60 p-3.5 text-sm text-muted">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-medium text-foreground">{PLATFORM_LABELS[channel]}</span>
-          <span className="rounded-full border border-border bg-surface px-2 py-0.5 text-xs text-muted">empty</span>
-        </div>
-        <p className="mt-3 text-xs text-muted">No post generated for this slot yet.</p>
-      </div>
+      <EmptyState icon="file-text" title={`No ${channelName} post for ${dayName} yet`}>
+        Generate the posts again from the Pillar tab to fill this slot. Reviewed and exported posts are kept.
+      </EmptyState>
     );
   }
   const cur = post;
-
+  const target = { week, date, channel };
+  const { busy, error, status: note, pendingReview, again } = actions.view(target);
   const status = readStatus(cur.data);
-  const lint = cur.data.lint && typeof cur.data.lint === "object" ? cur.data.lint : undefined;
-  const hardFails = parseIssues(lint?.hard).map(issueLabel);
-  const softWarnings = parseIssues(lint?.soft).map(issueLabel);
+  const badge = STATUS_BADGE[status];
+  const hard = hardIssues(cur).map(issueLabel);
+  const soft = softIssues(cur).map(issueLabel);
   const body = cur.body.trim();
-  const isLong = body.length > 220;
-  const previewText = expanded || !isLong ? body : `${body.slice(0, 220)}...`;
   const locked = busy !== "";
   const reviewChecked = pendingReview ?? cur.data.review_required === true;
-  const lintId = `lint-hard-${date}-${channel}`;
-
-  const target = { week, date, channel };
-
-  async function patchPost(patch: Omit<BodyOf<"PATCH /api/week">, keyof typeof target>, successMsg: string): Promise<"saved" | "ok" | false> {
-    const r = await run("patch", () => apiJson("PATCH /api/week", { body: { ...target, ...patch }, networkError: NET }));
-    if (!r) return false;
-    if (!r.ok) {
-      setError(errorText(r.data, "Could not update post."));
-      return false;
-    }
-    const updated = "post" in r.data ? r.data.post : undefined;
-    let saved = false;
-    if (updated && updated.data && typeof updated.body === "string") {
-      onPostUpdated(date, channel, { platform: channel, path: updated.path ?? cur.path, data: updated.data, body: updated.body });
-      saved = true;
-    }
-    if ("edit_rating" in patch) onRatingSaved?.();
-    setNote(successMsg);
-    return saved ? "saved" : "ok";
-  }
-
-  async function handleReviewRequired(next: boolean) {
-    if (locked) return;
-    setPendingReview(next);
-    const result = await patchPost({ review_required: next }, next ? "Review required." : "Review optional.");
-    if (result === "ok") onPostUpdated(date, channel, { ...cur, data: { ...cur.data, review_required: next } });
-    setPendingReview(null);
-  }
+  const id = `post-${date}-${channel}`;
+  const lintId = `${id}-lint`;
+  const length = typeof cur.data.length === "string" ? cur.data.length : "medium";
 
   async function handleRegenerate() {
-    const body = { ...target, ...(feedback.trim() ? { feedback: feedback.trim() } : {}) };
-    const r = await run("regen", () => apiJson("POST /api/week/regenerate", { body, networkError: NET }));
-    if (!r) return;
-    if (!r.ok) return setError(errorText(r.data, "Could not regenerate post."));
-    if (r.data.result?.skipped === true) return setNote("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
-    await onRefreshWeek();
-    setFeedback("");
-    setShowFeedback(false);
-    setNote("Post regenerated.");
+    const result = await actions.regenerate(target, feedback);
+    if (result === "done") {
+      setFeedback("");
+      setShowNote(false);
+    }
   }
 
-  async function handleExport() {
-    const r = await run("export", () => apiJson("POST /api/export/post", { body: { ...target, scope: "week" }, networkError: NET }));
-    if (!r) return;
-    if (!r.ok) return setError(reasonsOrError(r.data, "Export blocked."));
-    const data = r.data;
-    if (typeof data.markdown === "string") {
-      downloadBlob(new Blob([data.markdown], { type: "text/markdown;charset=utf-8" }), `${date}-${channel}.md`);
-    }
-    const nextData = data.data && typeof data.data === "object" ? data.data : { ...cur.data, status: "exported" as const };
-    onPostUpdated(date, channel, { ...cur, data: nextData });
-    setNote("Exported as markdown.");
+  function handleRetry() {
+    if (again?.kind === "regen") void handleRegenerate();
+    else actions.retry(target, cur);
   }
 
   return (
-    <Card pad="p-3.5" className="flex flex-col justify-between gap-3" append="text-foreground">
-      <div className="flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-semibold text-foreground">{PLATFORM_LABELS[channel]}</span>
-            <span className={PILL}>{cur.data.format === "carousel" ? "carousel" : "text"}</span>
-            <span className={PILL}>{typeof cur.data.length === "string" ? cur.data.length : "medium"}</span>
+    <Card as="section" aria-label={label} className="@container min-w-0">
+      <div className="grid gap-4 p-4 @md:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <h4 className="text-base font-semibold text-foreground">{channelName}</h4>
+            <p className="text-meta text-subtle">
+              {cur.data.format === "carousel" ? "Carousel" : "Text"} · {LENGTH_LABEL[length] ?? length} · <span className="tabular-nums">{body.length}</span> characters
+            </p>
           </div>
-          <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_BADGE_CLASS[status]}`}>{status}</span>
-        </div>
-
-        <div className="whitespace-pre-wrap rounded-lg border border-border bg-background p-2.5 text-xs leading-relaxed text-foreground">
-          {previewText || <span className="text-muted">(Empty body)</span>}
-        </div>
-        {isLong && (
-          <Button type="button" variant="link-accent" onClick={() => setExpanded((v) => !v)}>
-            {expanded ? "Show less" : "Show full post"}
-          </Button>
-        )}
-
-        <div className="flex flex-col gap-1 text-xs">
-          <div className="flex items-center gap-1.5">
-            <span className="text-muted">Lint:</span>
-            {hardFails.length === 0 ? (
-              <span className="font-medium text-success-text">
-                Passed{softWarnings.length > 0 ? ` (${softWarnings.length} warning${plural(softWarnings.length)})` : ""}
-              </span>
-            ) : (
-              <span id={`${lintId}-summary`} className="font-medium text-danger-text">
-                {hardFails.length} hard fail{plural(hardFails.length)}
-              </span>
+          <div className="flex flex-wrap items-center gap-2">
+            {hard.length > 0 && (
+              <Badge tone="danger" icon="circle-x">
+                Blocked
+              </Badge>
             )}
+            {status === "draft" && reviewChecked && (
+              <Badge tone="warning" icon="eye">
+                Needs review
+              </Badge>
+            )}
+            <Badge tone={badge.tone} icon={badge.icon}>
+              {badge.word}
+            </Badge>
+            <IconButton label={`Copy ${label}`} icon="copy" size="sm" disabled={body === ""} onClick={() => void actions.copyPost(target, body, label)} />
           </div>
-          {([[hardFails, "text-danger-text"], [softWarnings, "text-warning-text"]] as const).map(
-            ([items, ink]) =>
-              items.length > 0 && (
-                <ul key={ink} id={items === hardFails ? `${lintId}-list` : undefined} className={`list-disc pl-4 ${ink}`}>
-                  {items.map((msg) => (
-                    <li key={msg}>{msg}</li>
-                  ))}
-                </ul>
-              ),
-          )}
         </div>
+
+        <div className="max-w-[68ch] whitespace-pre-wrap break-words text-read text-foreground">
+          {body || <span className="text-subtle">This post has no text.</span>}
+        </div>
+
+        <Checks lintId={lintId} hard={hard} soft={soft} />
       </div>
 
-      <div className="flex flex-col gap-2.5 border-t border-border pt-3 text-xs">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Checkbox
-            look="compact"
-            box="boxed-focus"
-            spanText
-            checked={reviewChecked}
-            disabled={locked}
-            onChange={(e) => void handleReviewRequired(e.target.checked)}
-          >
-            review_required
+      <div className="border-t border-border px-4 py-3 @md:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+          <Checkbox checked={reviewChecked} disabled={locked} onChange={(e) => void actions.setReviewRequired(target, cur, e.target.checked)}>
+            Needs review before export
           </Checkbox>
+          <div className="flex items-center gap-2">
+            <label htmlFor={`${id}-rating`} className="text-sm font-medium text-foreground">
+              Edit rating
+            </label>
+            <Select
+              id={`${id}-rating`}
+              size="sm"
+              value={editRatingToNumber(cur.data.edit_rating)}
+              disabled={locked}
+              onChange={(e) => {
+                const num = Number(e.target.value);
+                if (!e.target.value) void actions.patchPost(target, cur, { edit_rating: null }, "Cleared rating.");
+                else void actions.patchPost(target, cur, { edit_rating: ratingToEditRating(num) }, `Saved rating (${num}/5).`);
+              }}
+            >
+              <option value="">Not rated</option>
+              {RATING_LABELS.map((text, i) => (
+                <option key={text} value={i + 1}>
+                  {`${i + 1} · ${text}`}
+                </option>
+              ))}
+            </Select>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           {status === "draft" && (
-            <Button type="button" variant="secondary-32-xs" disabled={locked} onClick={() => void patchPost({ status: "reviewed" }, "Marked reviewed.")}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              icon="check"
+              disabled={locked}
+              aria-label={`Mark reviewed: ${label}`}
+              onClick={() => void actions.patchPost(target, cur, { status: "reviewed" }, "Marked reviewed.")}
+            >
               Mark reviewed
             </Button>
           )}
-        </div>
-
-        <Field id={`edit-rating-${date}-${channel}`} label="edit_rating" look="inherit" wrap="flex items-center justify-between gap-2 text-muted">
-          <Select
-            look="select-field-xs"
-            id={`edit-rating-${date}-${channel}`}
-            value={editRatingToNumber(cur.data.edit_rating)}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            icon="refresh-cw"
+            loading={busy === "regen"}
             disabled={locked}
-            onChange={(e) => {
-              const num = Number(e.target.value);
-              if (!e.target.value) void patchPost({ edit_rating: null }, "Cleared rating.");
-              else void patchPost({ edit_rating: ratingToEditRating(num) }, `Saved rating (${num}/5).`);
-            }}
+            aria-label={`${busy === "regen" ? "Regenerating" : "Regenerate"} ${label}`}
+            onClick={() => void handleRegenerate()}
           >
-            <option value="">Rate 1–5...</option>
-            {RATING_LABELS.map((label, i) => (
-              <option key={i} value={i + 1}>
-                {`${i + 1} — ${label}`}
-              </option>
-            ))}
-          </Select>
-        </Field>
-
-        {showFeedback && (
-          <Field id={`regen-note-${date}-${channel}`} label="Optional regeneration note" look="sr-only" wrap="flex flex-col gap-1.5">
-            <TextInput
-              look="field-xs"
-              id={`regen-note-${date}-${channel}`}
-              type="text"
-              value={feedback}
-              onChange={(e) => setFeedback(e.target.value)}
-              placeholder="Optional regeneration note..."
-              maxLength={300}
-            />
-          </Field>
-        )}
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Button type="button" variant="secondary-34-xs" disabled={locked} onClick={() => void handleRegenerate()}>
-            {busy === "regen" ? "Regenerating..." : "Regenerate"}
-          </Button>
-          <Button type="button" variant="secondary-34-xs-muted" disabled={locked} onClick={() => setShowFeedback((v) => !v)} title="Add regeneration feedback">
-            {showFeedback ? "Hide note" : "+ Note"}
+            {busy === "regen" ? "Regenerating…" : "Regenerate"}
           </Button>
           <Button
             type="button"
-            variant="primary-34-xs"
-            className="ml-auto"
-            disabled={locked || hardFails.length > 0}
-            aria-describedby={hardFails.length > 0 ? `${lintId}-summary ${lintId}-list` : undefined}
-            onClick={() => void handleExport()}
+            variant="ghost"
+            size="sm"
+            icon={showNote ? "minus" : "plus"}
+            disabled={locked}
+            aria-expanded={showNote}
+            aria-label={`${showNote ? "Hide note" : "Add note"} for ${label}`}
+            onClick={() => setShowNote((v) => !v)}
           >
-            {busy === "export" ? "Exporting..." : "Export"}
+            {showNote ? "Hide note" : "Add note"}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            icon="download"
+            className="ml-auto"
+            loading={busy === "export"}
+            disabled={locked || hard.length > 0}
+            aria-describedby={hard.length > 0 ? `${lintId}-summary ${lintId}-list` : undefined}
+            aria-label={`${busy === "export" ? "Exporting" : "Export"} ${label}`}
+            onClick={() => void actions.exportPost(target, cur, label)}
+          >
+            {busy === "export" ? "Exporting…" : "Export"}
           </Button>
         </div>
 
-        <Alert mode="bare" pad="p-2" size="xs" radius="md">
-          {error}
-        </Alert>
-        {note && !error && (
-          <StatusText ink="success" size="xs">
-            {note}
-          </StatusText>
+        {showNote && (
+          <form
+            className="mt-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleRegenerate();
+            }}
+          >
+            <Field id={`${id}-note`} label="Note for the rewrite" optional help="Used the next time you regenerate this post. Press Enter to regenerate now.">
+              <TextInput type="text" value={feedback} disabled={locked} onChange={(e) => setFeedback(e.target.value)} placeholder="e.g. Shorter hook, no question at the end" maxLength={300} />
+            </Field>
+          </form>
         )}
+
+        <div className="flex flex-wrap items-start gap-2 has-[p]:mt-3">
+          <Alert mode="live" size="xs" className="min-w-0 flex-1">
+            {error}
+          </Alert>
+          {error && again && (
+            <Button type="button" variant="secondary" size="sm" icon="refresh-cw" aria-label={`Try again: ${label}`} onClick={handleRetry}>
+              Try again
+            </Button>
+          )}
+        </div>
+        <StatusText size="xs" className="mt-2 min-h-5">
+          {error ? "" : note}
+        </StatusText>
       </div>
     </Card>
   );

@@ -1,0 +1,263 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useToast } from "@/components/ui";
+import { apiJson, apiRaw, downloadBlob, errorText, NETWORK_ERROR, type ResponseOf } from "@/lib/client/api";
+import { reasonsOrError } from "@/lib/client/parsers";
+import { useAction, useMountLoad } from "@/lib/client/use-action";
+import type { Channel, PostFormat, PostLength } from "@/lib/schemas/enums";
+import type { WeekDayPostEntry, WeekState } from "@/lib/schemas/week";
+import { briefFromData, buildBriefPayload, countPosts, getWeekDates, isValidIsoWeek, shiftIsoWeek, type BriefForm } from "./helpers";
+
+export type GenerateAction = "all" | "pillar" | "posts";
+export type WeekBusy = "load" | GenerateAction | "save-pillar" | "zip";
+export type ProblemScope = "week" | "brief" | "pillar";
+export type Problem = { scope: ProblemScope; message: string; again: WeekBusy | null };
+
+export type PerfPostOption = {
+  id: string;
+  date: string;
+  platform: Channel;
+  topic: string;
+  format: PostFormat;
+};
+
+const SHORT_NET = "Could not reach the app.";
+export const BAD_WEEK = "Week not recognised. Use the form 2026-W48.";
+const GENERATED: Record<GenerateAction, string> = {
+  all: "Pillar draft and 21 posts generated.",
+  pillar: "Pillar draft generated and saved to pillar.md.",
+  posts: "21 posts generated from pillar.md.",
+};
+
+type WeekGet = ResponseOf<"GET /api/week">;
+const loadState = (week: string) => apiJson("GET /api/week", { query: { week } });
+const weekList = (data: WeekGet) => ("weeks" in data && Array.isArray(data.weeks) ? data.weeks.filter((w) => typeof w === "string") : null);
+const stateOf = (data: WeekGet): WeekState | null => ("weeks" in data ? null : data);
+
+export function useWeek(initialWeek: string, onGenerated: (action: GenerateAction) => void) {
+  const toast = useToast();
+  const [week, setWeek] = useState(initialWeek);
+  const [weekInput, setWeekInput] = useState(initialWeek);
+  const [weekInputError, setWeekInputError] = useState("");
+  const [loadedWeek, setLoadedWeek] = useState("");
+  const [savedWeeks, setSavedWeeks] = useState<string[]>([]);
+  const [weekState, setWeekState] = useState<WeekState | null>(null);
+  const [brief, setBrief] = useState<BriefForm>(() => briefFromData(undefined));
+  const [length, setLength] = useState<PostLength>("medium");
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [perfSync, setPerfSync] = useState(0);
+  const { busy, run } = useAction<WeekBusy>();
+
+  const patchBrief = (patch: Partial<BriefForm>) => setBrief((b) => ({ ...b, ...patch }));
+  const fail = (scope: ProblemScope, message: string, again: WeekBusy | null) => setProblem({ scope, message, again });
+
+  function start<T>(key: WeekBusy, fn: () => Promise<T>, guard = true) {
+    setProblem(null);
+    return run(key, fn, { guard });
+  }
+
+  function applyState(state: WeekState) {
+    setWeekState(state);
+    setBrief(briefFromData(state.brief?.data));
+  }
+
+  async function loadSavedWeeks() {
+    const r = await apiJson("GET /api/week");
+    const weeks = r.ok ? weekList(r.data) : null;
+    if (weeks) setSavedWeeks(weeks);
+  }
+
+  async function loadWeek(targetWeek: string) {
+    if (!isValidIsoWeek(targetWeek)) return setWeekInputError(BAD_WEEK);
+    const r = await start("load", () => loadState(targetWeek), false);
+    if (!r) return;
+    if (!r.ok) return fail("week", errorText(r.data, "Could not load week."), "load");
+    const state = stateOf(r.data);
+    if (state) applyState(state);
+  }
+
+  useMountLoad(
+    async (cancelled) => {
+      const [weeksRes, stateRes] = await Promise.all([
+        apiJson("GET /api/week"),
+        isValidIsoWeek(week) ? loadState(week) : Promise.resolve(null),
+      ]);
+      if (cancelled()) return;
+      setLoadedWeek(week);
+      const stale = () => {
+        setWeekState(null);
+        setBrief(briefFromData(undefined));
+      };
+      if (weeksRes.status === 0 || stateRes?.status === 0) {
+        stale();
+        return fail("week", NETWORK_ERROR, "load");
+      }
+      const weeks = weeksRes.ok ? weekList(weeksRes.data) : null;
+      if (weeks) setSavedWeeks(weeks);
+      if (!stateRes) return;
+      if (!stateRes.ok) {
+        stale();
+        return fail("week", errorText(stateRes.data, "Could not load week."), "load");
+      }
+      setProblem(null);
+      const state = stateOf(stateRes.data);
+      if (state) applyState(state);
+    },
+    [week],
+  );
+
+  function selectWeek(nextWeek: string) {
+    setWeekInput(nextWeek);
+    setWeekInputError("");
+    if (isValidIsoWeek(nextWeek)) setWeek(nextWeek);
+  }
+
+  function submitWeek() {
+    const trimmed = weekInput.trim();
+    if (!isValidIsoWeek(trimmed)) return setWeekInputError(BAD_WEEK);
+    setWeekInputError("");
+    if (trimmed === week) void loadWeek(trimmed);
+    else setWeek(trimmed);
+  }
+
+  async function generate(action: GenerateAction) {
+    if (busy) return;
+    const scope: ProblemScope = action === "posts" ? "pillar" : "brief";
+    if (action !== "posts" && brief.goal.trim() === "") return fail(scope, "Campaign goal is empty. Enter a goal, then generate.", null);
+    const body = {
+      week,
+      action,
+      ...(action !== "posts" ? { brief: buildBriefPayload(brief) } : {}),
+      format: brief.format,
+      length,
+      reviewRequired: brief.reviewRequired,
+    };
+    const r = await start(action, () => apiJson("POST /api/week", { body }));
+    if (!r) return;
+    if (!r.ok) return fail(scope, errorText(r.data, "Generation failed."), action);
+    await loadSavedWeeks();
+    await loadWeek(week);
+    setPerfSync((n) => n + 1);
+    const posts = action === "all" ? ("posts" in r.data ? r.data.posts : undefined) : r.data;
+    const skipped = posts && "skipped" in posts ? posts.skipped : undefined;
+    const kept = action === "pillar" || typeof skipped !== "number" ? 0 : skipped;
+    toast(
+      kept > 0
+        ? { message: `${GENERATED[action]} Kept ${kept} reviewed or exported post(s) unchanged.`, duration: 8000 }
+        : { message: GENERATED[action] },
+    );
+    onGenerated(action);
+  }
+
+  async function savePillar(text: string): Promise<boolean> {
+    if (busy || text.trim() === "") return false;
+    const r = await start("save-pillar", () => apiJson("PATCH /api/week", { body: { week, pillar: text }, networkError: SHORT_NET }));
+    if (!r) return false;
+    if (!r.ok) {
+      fail("pillar", errorText(r.data, "Could not save pillar.md."), "save-pillar");
+      return false;
+    }
+    await loadWeek(week);
+    toast({ message: "Saved pillar.md." });
+    return true;
+  }
+
+  async function exportZip() {
+    if (busy) return;
+    const r = await start("zip", async () => {
+      const res = await apiRaw(`/api/export/${encodeURIComponent(week)}`, { method: "POST", networkError: SHORT_NET });
+      const blob = res.ok && res.res ? await res.res.blob().catch(() => null) : null;
+      if (res.ok && !blob) return null;
+      if (blob) downloadBlob(blob, `${week}.zip`);
+      return res;
+    });
+    if (r === null) return fail("week", SHORT_NET, "zip");
+    if (!r) return;
+    if (!r.ok) return fail("week", reasonsOrError(r.data, "Could not export week ZIP."), "zip");
+    toast({ message: `Downloaded ${week}.zip.` });
+  }
+
+  function retry() {
+    const again = problem?.again;
+    if (again === "load") void loadWeek(week);
+    else if (again === "zip") void exportZip();
+    else if (again === "all" || again === "pillar" || again === "posts") void generate(again);
+  }
+
+  function updatePost(date: string, channel: Channel, updated: WeekDayPostEntry) {
+    setWeekState((prev) => {
+      if (!prev) return prev;
+      if (!prev.days.some((d) => d.date === date)) {
+        const days = [...prev.days, { date, posts: [updated], decks: [] }].sort((a, b) => a.date.localeCompare(b.date));
+        return { ...prev, days };
+      }
+      const days = prev.days.map((d) => {
+        if (d.date !== date) return d;
+        const has = d.posts.some((p) => p.platform === channel);
+        return { ...d, posts: has ? d.posts.map((p) => (p.platform === channel ? updated : p)) : [...d.posts, updated] };
+      });
+      return { ...prev, days };
+    });
+  }
+
+  const weekDates = useMemo(() => getWeekDates(week), [week]);
+  const days = useMemo(() => weekState?.days ?? [], [weekState]);
+  const counts = useMemo(() => countPosts(days.flatMap((d) => d.posts)), [days]);
+  const topic = brief.topic;
+
+  const perfPosts: PerfPostOption[] = useMemo(
+    () =>
+      days.flatMap((day) =>
+        day.posts.map((post) => {
+          const postFormat: PostFormat = post.data.format === "carousel" ? "carousel" : "text";
+          return {
+            id: typeof post.data.id === "string" ? post.data.id : `${day.date}-${post.platform}`,
+            date: day.date,
+            platform: post.platform,
+            topic: typeof post.data.topic === "string" ? post.data.topic : topic || "General",
+            format: postFormat,
+          };
+        }),
+      ),
+    [days, topic],
+  );
+
+  const locked = busy !== "";
+  const loadingWeek = loadedWeek !== week;
+
+  return {
+    week,
+    weekInput,
+    weekInputError,
+    setWeekInput,
+    savedWeeks,
+    weekState,
+    weekDates,
+    days,
+    counts,
+    brief,
+    patchBrief,
+    length,
+    setLength,
+    pillarText: weekState?.pillar?.body?.trim() ?? "",
+    problem,
+    busy,
+    locked,
+    loadingWeek,
+    perfSync,
+    perfPosts,
+    bumpPerf: () => setPerfSync((n) => n + 1),
+    selectWeek,
+    shiftWeek: (delta: number) => selectWeek(shiftIsoWeek(week, delta)),
+    submitWeek,
+    reloadWeek: () => loadWeek(week),
+    generate,
+    savePillar,
+    exportZip,
+    retry,
+    updatePost,
+  };
+}
+
+export type WeekModel = ReturnType<typeof useWeek>;
