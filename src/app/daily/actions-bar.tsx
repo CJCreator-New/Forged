@@ -27,7 +27,7 @@ export function ActionsBar(props: ActionsBarProps) {
       <Button type="button" variant="secondary" aria-label="Make variants" onClick={props.onGenerateVariants} loading={busy === "variants"} disabled={isBusy}>
         Variants
       </Button>
-      <div className="flex items-center gap-1">
+      <div className="flex max-w-full flex-wrap items-center gap-1">
         <Button type="button" variant="secondary" onClick={props.onRegenerateLength} loading={busy === "length"} disabled={isBusy}>
           Regenerate
         </Button>

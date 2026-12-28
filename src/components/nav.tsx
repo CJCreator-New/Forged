@@ -157,7 +157,7 @@ export default function Nav() {
                   <span
                     aria-hidden="true"
                     className={cx(
-                      "absolute top-0 h-0.5 w-8 rounded-full bg-accent transition-opacity lg:top-1/2 lg:-left-3 lg:h-5 lg:w-1 lg:-translate-y-1/2",
+                      "absolute top-0 h-0.5 w-8 max-w-full rounded-full bg-accent transition-opacity lg:top-1/2 lg:-left-3 lg:h-5 lg:w-1 lg:-translate-y-1/2",
                       active ? "opacity-100" : "opacity-0",
                     )}
                   />

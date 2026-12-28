@@ -109,6 +109,9 @@
       --control-sm: 2.75rem;
     }
   }
+  :where(.grid) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -163,6 +166,7 @@
 }
 
 @utility skeleton {
+  max-width: 100%;
   border-radius: var(--radius-sm);
   background: linear-gradient(90deg, var(--color-sunken) 25%, var(--color-border) 50%, var(--color-sunken) 75%);
   background-size: 200% 100%;

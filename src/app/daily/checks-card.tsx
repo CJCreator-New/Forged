@@ -38,7 +38,7 @@ export function ChecksCard({ name, headingId, lint, hardListId, notes, checking,
   const { hard, soft, passed } = lint;
   return (
     <Card as="section" aria-labelledby={headingId} pad="p-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} className="text-base font-semibold text-foreground">
           Checks
         </h3>

@@ -19,7 +19,7 @@ type Props = {
   className?: string;
 };
 
-const CHIP = "rounded-xs border px-1.5 py-0.5 text-overline uppercase";
+const CHIP = "rounded-xs border px-[2.2cqw] py-[0.8cqw] text-[4.2cqw]/[1.3] font-semibold tracking-wide uppercase";
 
 export function SlidePreview({ settings, palette: pc, logo, channel, slides, index, isSample, onSelect, className }: Props) {
   const { theme, corner, card, padding, logoOn } = settings;
@@ -54,29 +54,29 @@ export function SlidePreview({ settings, palette: pc, logo, channel, slides, ind
                     {logo.present && logo.kind ? `${logo.kind.toUpperCase()} Logo` : "Logo"}
                   </span>
                 )}
-                <span className="font-mono text-xs tabular-nums" style={{ color: pc.muted }}>
+                <span className="font-mono text-[4.6cqw]/[1.3] tabular-nums" style={{ color: pc.muted }}>
                   {index + 1}/{slides.length}
                 </span>
               </div>
             </div>
 
-            <div className="my-auto min-w-0 py-2">
-              <div className="mb-3 h-1 w-10 rounded-full" style={{ backgroundColor: pc.accent }} />
-              <h3 className="line-clamp-4 text-base font-bold tracking-tight wrap-break-word @3xs:text-lg @xs:text-xl">{slide.title}</h3>
+            <div className="my-auto min-w-0 py-[3cqw]">
+              <div className="mb-[4.5cqw] h-[1.5cqw] w-[15cqw] rounded-full" style={{ backgroundColor: pc.accent }} />
+              <h3 title={slide.title} className="line-clamp-4 text-[7cqw]/[1.3] font-bold tracking-tight wrap-break-word">{slide.title}</h3>
               {slide.body && (
-                <p className="mt-2 line-clamp-4 text-xs whitespace-pre-line wrap-break-word @3xs:text-meta @xs:text-sm" style={{ color: pc.muted }}>
+                <p title={slide.body} className="mt-[3cqw] line-clamp-4 text-[4.9cqw]/[1.45] whitespace-pre-line wrap-break-word" style={{ color: pc.muted }}>
                   {slide.body}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center justify-between gap-2 border-t pt-3 text-xs" style={{ borderColor: `${pc.muted}33`, color: pc.muted }}>
+            <div className="flex items-center justify-between gap-2 border-t pt-[4cqw] text-[4.6cqw]/[1.3]" style={{ borderColor: `${pc.muted}33`, color: pc.muted }}>
               <span>{labelOf(CHANNELS, channel)}</span>
               <div className="flex items-center gap-1" aria-hidden="true">
                 {slides.map((_, idx) => (
                   <span
                     key={idx}
-                    className={cx("h-1.5 rounded-full", idx === index ? "w-3.5" : "w-1.5")}
+                    className={cx("h-[2.2cqw] rounded-full", idx === index ? "w-[5cqw]" : "w-[2.2cqw]")}
                     style={{ backgroundColor: idx === index ? pc.accent : `${pc.muted}55` }}
                   />
                 ))}

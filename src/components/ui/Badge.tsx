@@ -11,7 +11,7 @@ export type BadgeProps = {
 
 export function Badge({ tone = "neutral", icon, className, children }: BadgeProps) {
   return (
-    <span className={cx("inline-flex min-h-5.5 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs font-medium", TONE[tone].box, TONE[tone].ink, className)}>
+    <span className={cx("inline-flex min-h-5.5 max-w-full items-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs font-medium", TONE[tone].box, TONE[tone].ink, className)}>
       {icon && <Icon name={icon} size={14} />}
       {children}
     </span>

@@ -149,7 +149,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
           <Checkbox checked={reviewChecked} disabled={locked} onChange={(e) => void actions.setReviewRequired(target, cur, e.target.checked)}>
             Needs review before export
           </Checkbox>
-          <div className="flex items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
             <label htmlFor={`${id}-rating`} className="text-sm font-medium text-foreground">
               Edit rating
             </label>

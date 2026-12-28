@@ -24,7 +24,7 @@ type FileCardProps = {
 export function FileCard({ headingId, path, exported, exportPath, lengthNote, onCopyPath, children }: FileCardProps) {
   return (
     <Card as="section" aria-labelledby={headingId} pad="p-4">
-      <div className="flex min-h-5.5 items-center justify-between gap-2">
+      <div className="flex min-h-5.5 flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} className="text-base font-semibold text-foreground">
           File
         </h3>

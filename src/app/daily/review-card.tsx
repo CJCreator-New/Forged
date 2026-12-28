@@ -34,7 +34,7 @@ export function ReviewCard(props: ReviewCardProps) {
   const ratingId = `rating-${platform}`;
   return (
     <Card as="section" aria-labelledby={headingId} pad="p-4">
-      <div className="flex min-h-5.5 items-center justify-between gap-2">
+      <div className="flex min-h-5.5 flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} className="text-base font-semibold text-foreground">
           Review
         </h3>

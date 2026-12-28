@@ -48,7 +48,7 @@ export function iconButtonClass(variant: ButtonKind = "ghost", size: ButtonSize 
 }
 
 const CONTROL =
-  "border border-border-strong bg-surface text-foreground transition-[border-color,box-shadow] placeholder:text-subtle aria-invalid:border-danger-text disabled:bg-sunken disabled:opacity-60";
+  "min-w-0 max-w-full border border-border-strong bg-surface text-foreground transition-[border-color,box-shadow] placeholder:text-subtle aria-invalid:border-danger-text disabled:bg-sunken disabled:opacity-60";
 
 export const CONTROL_SIZE = {
   md: "min-h-(--control) rounded-lg px-3 text-base",

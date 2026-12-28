@@ -91,7 +91,7 @@ export function Readiness() {
           </li>
         ))}
       </ul>
-      <StatusText className="sr-only">{rechecking ? "Checking readiness…" : waitingFor ? `Readiness checked. ${readinessSummary(tiles)}` : ""}</StatusText>
+      <StatusText className="sr-only">{rechecking ? "Checking readiness…" : !loading && (waitingFor || tiles.some((tile) => tile.value === "Unavailable")) ? `Readiness checked. ${readinessSummary(tiles)}` : ""}</StatusText>
     </section>
   );
 }

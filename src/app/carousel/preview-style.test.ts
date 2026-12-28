@@ -6,7 +6,7 @@ const pc = { bg: "#ffffff", text: "#111111", accent: "#ff0000", muted: "#888888"
 describe("preview style", () => {
   it("maps corners and padding to classes", () => {
     expect(["square", "rounded", "very-rounded"].map((c) => radiusClass(c as "square"))).toEqual(["rounded-none", "rounded-xl", "rounded-3xl"]);
-    expect(["small", "medium", "large"].map((p) => paddingClass(p as "small"))).toEqual(["p-4", "p-6", "p-8"]);
+    expect(["small", "medium", "large"].map((p) => paddingClass(p as "small"))).toEqual(["p-[6cqw]", "p-[9cqw]", "p-[12cqw]"]);
   });
 
   it("styles the card per variant", () => {

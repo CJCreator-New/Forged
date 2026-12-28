@@ -89,7 +89,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         aria-live="polite"
         aria-label="Notifications"
         className={cx(
-          "pointer-events-none fixed inset-x-4 bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] z-(--z-toast) grid gap-2 sm:left-auto sm:w-96 lg:right-6 lg:bottom-6",
+          "pointer-events-none fixed inset-x-4 bottom-[calc(var(--tabbar)+env(safe-area-inset-bottom)+0.75rem)] short:bottom-3 z-(--z-toast) grid gap-2 sm:left-auto sm:w-96 lg:right-6 lg:bottom-6",
           items.length === 0 && "sr-only",
         )}
       >

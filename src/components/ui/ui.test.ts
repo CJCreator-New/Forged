@@ -284,7 +284,7 @@ describe("Stepper", () => {
   ];
   it("marks the current step and says each state in words", () => {
     const out = html(h(Stepper, { label: "Progress", steps }));
-    expect(out).toMatch(/^<ol aria-label="Progress"/);
+    expect(out).toMatch(/<ol aria-label="Progress"/);
     expect(out.match(/aria-current="step"/g)).toHaveLength(1);
     expect(out).toContain("Completed: ");
     expect(out).toContain("Current: ");

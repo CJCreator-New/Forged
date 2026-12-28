@@ -27,7 +27,7 @@ export function GateNote({ gate, makes, disabled, onTurnOn, onSave }: GateNotePr
   return (
     <div className="grid">
       <div className="invisible col-start-1 row-start-1">{request}</div>
-      <Alert mode="bare" tone="success" className="col-start-1 row-start-1">
+      <Alert mode="bare" role="status" tone="success" className="col-start-1 row-start-1">
         Rendering is on. You can make {makes} now.
       </Alert>
     </div>

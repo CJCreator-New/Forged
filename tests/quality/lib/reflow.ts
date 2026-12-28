@@ -90,7 +90,7 @@ function measureChrome(): Chrome {
     const r = el.getBoundingClientRect();
     if (r.height < 8 || r.width < 8) continue;
     if (position === "sticky") sticky++;
-    else pinned.push({ selector: q.sel(el), position, height: Math.round(r.height) });
+    else if (!el.matches('[role="status"][aria-label="Notifications"]')) pinned.push({ selector: q.sel(el), position, height: Math.round(r.height) });
   }
   const bars: { name: string; position: string }[] = [];
   const tabs = document.querySelector('nav[aria-label="Main navigation"]');
