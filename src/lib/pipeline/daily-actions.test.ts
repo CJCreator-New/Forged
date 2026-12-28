@@ -538,7 +538,7 @@ describe("regenerateLength", () => {
     expect(out.ok).toBe(true);
     expect(out.length).toBe("medium");
     expect(out.body).toBe(goodFacebookMedium);
-    expect(out.previousPath).toBe(`daily/${DATE}/raw/facebook-prev-medium.md`);
+    expect(out.previousPath).toMatch(new RegExp(`^daily/${DATE}/raw/facebook-prev-medium-.+\\.md$`));
     expect(out.lint.passed).toBe(true);
     expect(mCallModel).toHaveBeenCalledTimes(2);
 
@@ -548,5 +548,178 @@ describe("regenerateLength", () => {
     const updated = await readPost(DATE, "facebook");
     expect(updated.data.length).toBe("medium");
     expect(updated.body.trim()).toBe(goodFacebookMedium);
+  });
+
+  it("leaves two distinct backup files when regenerating the same length twice", async () => {
+    await savePost({
+      date: DATE,
+      platform: "facebook",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Version 1.",
+      length: "medium",
+      humanised: false,
+    });
+    state.humanise = false;
+
+    const v2 = Array.from({ length: 65 }, (_, i) => `two${i}`).join(" ");
+    const v3 = Array.from({ length: 65 }, (_, i) => `three${i}`).join(" ");
+    mCallModel
+      .mockResolvedValueOnce({
+        text: v2,
+        model: "test/adapt-v2",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+        attempts: ["test/adapt-v2"],
+      })
+      .mockResolvedValueOnce({
+        text: v3,
+        model: "test/adapt-v3",
+        usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+        attempts: ["test/adapt-v3"],
+      });
+
+    const first = await regenerateLength({ date: DATE, platform: "facebook", length: "medium" });
+    const second = await regenerateLength({ date: DATE, platform: "facebook", length: "medium" });
+
+    expect(first.previousPath).toBeTruthy();
+    expect(second.previousPath).toBeTruthy();
+    expect(first.previousPath).not.toBe(second.previousPath);
+    expect((await readMarkdown(first.previousPath!)).body.trim()).toBe("Version 1.");
+    expect((await readMarkdown(second.previousPath!)).body.trim()).toBe(v2);
+  });
+
+  it("rejects an empty rewrite from regenerateLength without overwriting the post or writing a backup", async () => {
+    await savePost({
+      date: DATE,
+      platform: "facebook",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Keep this text.",
+      length: "medium",
+      humanised: false,
+    });
+    state.humanise = false;
+    mCallModel.mockResolvedValue({
+      text: "```\n   \n```",
+      model: "test/adapt-empty",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt-empty"],
+    });
+
+    await expect(
+      regenerateLength({ date: DATE, platform: "facebook", length: "medium" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const post = await readPost(DATE, "facebook");
+    expect(post.body.trim()).toBe("Keep this text.");
+    expect(existsSync(path.join(state.tmpRoot, "content", `daily/${DATE}/raw`))).toBe(false);
+  });
+});
+
+describe("P-04 daily server fixes", () => {
+  it("rejects an empty humanise rewrite without wiping the existing post", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: "Original post without numbers.",
+      length: "medium",
+      humanised: false,
+    });
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "```\n   \n```", changes: ["blank"] }));
+
+    await expect(
+      humaniseText({ text: "Original post without numbers.", date: DATE, platform: "linkedin" }),
+    ).rejects.toBeInstanceOf(ValidationError);
+
+    const post = await readPost(DATE, "linkedin");
+    expect(post.body.trim()).toBe("Original post without numbers.");
+    expect(post.data.humanised).toBe(false);
+    expect(existsSync(path.join(state.tmpRoot, "content", `daily/${DATE}/raw/linkedin.md`))).toBe(false);
+  });
+
+  it("clears selected variant and re-runs lint when editing, humanising, or regenerating", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "m",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: false,
+      variantIndex: 2,
+    });
+    await saveVariant({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "real/variants-model",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: false,
+      variantIndex: 2,
+      selected: true,
+    });
+
+    const edited = await updateDailyPostMeta({ date: DATE, platform: "linkedin", body: "Too short." });
+    expect(edited.data.variant_index).toBeUndefined();
+    expect((await readPost(DATE, "linkedin", 2)).data.selected).toBe(false);
+    expect((edited.data.lint as { hard: string[] }).hard.length).toBeGreaterThan(0);
+
+    const repicked = await updateDailyPostMeta({ date: DATE, platform: "linkedin", selected_variant_index: 2 });
+    expect(repicked.data.variant_index).toBe(2);
+    expect(repicked.data.model).toBe("real/variants-model");
+    expect((await readPost(DATE, "linkedin", 2)).data.selected).toBe(true);
+
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "Humanised 42 short.", changes: ["c"] }));
+    await humaniseText({ text: "Original 42.", date: DATE, platform: "linkedin" });
+    expect((await readPost(DATE, "linkedin")).data.variant_index).toBeUndefined();
+    expect((await readPost(DATE, "linkedin", 2)).data.selected).toBe(false);
+    expect(((await readPost(DATE, "linkedin")).data.lint as { hard: string[] }).hard.length).toBeGreaterThan(0);
+
+    await updateDailyPostMeta({ date: DATE, platform: "linkedin", selected_variant_index: 2 });
+    state.humanise = false;
+    mCallModel.mockResolvedValueOnce({
+      text: LINKEDIN_MEDIUM,
+      model: "real/adapt-regen",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["real/adapt-regen"],
+    });
+    await regenerateLength({ date: DATE, platform: "linkedin", length: "medium" });
+    const afterRegen = await readPost(DATE, "linkedin");
+    expect(afterRegen.data.variant_index).toBeUndefined();
+    expect(afterRegen.data.model).toBe("real/adapt-regen");
+    expect((await readPost(DATE, "linkedin", 2)).data.selected).toBe(false);
+  });
+
+  it("generateVariants records the real model returned by callJson", async () => {
+    await savePost({
+      date: DATE,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Angle",
+      model: "stale/post-model",
+      body: LINKEDIN_MEDIUM,
+      length: "medium",
+      humanised: false,
+    });
+    mCallJson.mockResolvedValueOnce({
+      data: [
+        { variant_index: 1, hook: "Hook 1", body: LINKEDIN_MEDIUM },
+        { variant_index: 2, hook: "Hook 2", body: LINKEDIN_MEDIUM.replace("Ops teams", "Product teams") },
+      ],
+      model: "real/variants-llm",
+      attempts: ["real/variants-llm"],
+    });
+
+    await generateVariants({ body: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin", count: 2 });
+    expect((await readPost(DATE, "linkedin", 1)).data.model).toBe("real/variants-llm");
+    expect((await readPost(DATE, "linkedin", 2)).data.model).toBe("real/variants-llm");
   });
 });
