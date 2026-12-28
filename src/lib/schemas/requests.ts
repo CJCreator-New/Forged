@@ -145,7 +145,7 @@ export const DeckBody = z.object(
 );
 
 export const RenderBody = z.object(
-  { date: DateField, channel: PlatformField },
+  { date: DateField, channel: PlatformField, week: WeekField.optional() },
   typed("Send the date and channel as JSON."),
 );
 

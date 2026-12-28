@@ -26,11 +26,16 @@ const launch = vi.hoisted(() => vi.fn(async () => browser));
 vi.mock("playwright", () => ({ chromium: { launch } }));
 
 import { closeBrowserPool, renderDeck } from "./render";
+import { exportWeekZip } from "../export";
+import { writeMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { sampleDeck } from "./fixtures";
 
 const DATE = "2099-01-01";
+const WEEK_DATE = "2098-01-06";
+const WEEK = "2098-W01";
 const dayDir = () => resolveContentPath(`daily/${DATE}`);
+const weekDir = () => resolveContentPath(`weeks/${WEEK}`);
 
 beforeEach(() => {
   flags.carousel = true;
@@ -39,6 +44,7 @@ beforeEach(() => {
 afterEach(async () => {
   await closeBrowserPool();
   fs.rmSync(dayDir(), { recursive: true, force: true });
+  fs.rmSync(weekDir(), { recursive: true, force: true });
 });
 
 describe("renderDeck", () => {
@@ -194,5 +200,38 @@ describe("renderDeck", () => {
       expect(call[0]).not.toContain('class="logo"');
     }
     flags.logo.enabled = false;
+  });
+
+  it("saves week carousel renders under the week path and includes slide images in the week ZIP", async () => {
+    await writeMarkdown(`weeks/${WEEK}/days/${WEEK_DATE}/instagram.md`, {
+      data: {
+        id: `${WEEK_DATE}-instagram`,
+        platform: "instagram",
+        status: "draft",
+        format: "carousel",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nValid carousel caption for week export.\n",
+    });
+
+    page.screenshot.mockImplementation(async (opts?: { path?: string }) => {
+      if (opts?.path) fs.writeFileSync(opts.path, Buffer.from("slide-png"));
+      return Buffer.from("slide-png");
+    });
+
+    const r = await renderDeck({ date: WEEK_DATE, week: WEEK, deck: sampleDeck("instagram") });
+    expect(r.skipped).toBe(false);
+    if (r.skipped) return;
+    expect(r.files).toContain(`weeks/${WEEK}/days/${WEEK_DATE}/renders/instagram/slide-01.png`);
+    expect(r.files).toContain(`weeks/${WEEK}/days/${WEEK_DATE}/renders/instagram/alt.txt`);
+    expect(fs.existsSync(resolveContentPath(`weeks/${WEEK}/days/${WEEK_DATE}/renders/instagram/slide-01.png`))).toBe(true);
+    expect(fs.existsSync(resolveContentPath(`daily/${WEEK_DATE}/renders/instagram/slide-01.png`))).toBe(false);
+
+    const exported = await exportWeekZip(WEEK);
+    expect(exported.exportedDecks).toHaveLength(1);
+    expect(exported.exportedDecks[0].pngs).toContain(`weeks/${WEEK}/days/${WEEK_DATE}/renders/instagram/slide-01.png`);
+    expect(exported.buffer.length).toBeGreaterThan(0);
+    expect(exported.buffer.includes(Buffer.from(`days/${WEEK_DATE}/renders/instagram/slide-01.png`))).toBe(true);
   });
 });

@@ -7,6 +7,7 @@ import { UnprocessableError } from "../http/errors";
 import { hasEmDash, hasEmoji } from "../linter";
 import { LOGO_ASSET_PATHS, validateLogoFile } from "../assets/logo";
 import { resolveIconSvgs } from "../icons";
+import { assertWeek } from "../schemas/calendar";
 import { resolveContentPath } from "../store/paths";
 import { buildDeckHtml, buildSlideHtml, type HtmlOptions, type LogoRenderOptions } from "./html";
 
@@ -18,6 +19,7 @@ export interface RenderInput {
   date: string;
   deck: unknown;
   logoPath?: string;
+  week?: string;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -151,6 +153,7 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
   if (!carouselRender()) return { skipped: true, reason: "carousel_render is off" };
 
   if (!DATE_RE.test(input.date)) throw new UnprocessableError("Date must look like 2026-11-24.");
+  const week = input.week !== undefined && input.week !== "" ? assertWeek(input.week) : undefined;
   const checked = validateDeck(input.deck);
   if (!checked.ok) throw new UnprocessableError(`Deck is not valid: ${checked.errors.join(" ")}`);
   const deck = checked.deck;
@@ -160,7 +163,10 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
   checkText(deck);
 
   return enqueueRender(async () => {
-    const relDir = `daily/${input.date}/renders/${deck.channel}`;
+    const rendersBase = week
+      ? `weeks/${week}/days/${input.date}/renders`
+      : `daily/${input.date}/renders`;
+    const relDir = `${rendersBase}/${deck.channel}`;
     const dir = resolveContentPath(relDir);
     if (fs.existsSync(dir) && fs.readdirSync(dir).length > 0) {
       throw new UnprocessableError(`Render folder already has files: content/${relDir}. Nothing was changed.`);
@@ -175,7 +181,7 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
 
     fs.mkdirSync(path.dirname(dir), { recursive: true });
     const tmpName = `.${deck.channel}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const tmpRelDir = `daily/${input.date}/renders/${tmpName}`;
+    const tmpRelDir = `${rendersBase}/${tmpName}`;
     const tmpDir = resolveContentPath(tmpRelDir);
     fs.mkdirSync(tmpDir, { recursive: true });
     const files: string[] = [];

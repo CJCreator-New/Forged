@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import zlib from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
+import { ZipArchive } from "archiver";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readMarkdown, writeMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { saveWeekDeck, saveWeekPost } from "../store/weeks";
@@ -491,6 +492,50 @@ describe("exportWeekZip", () => {
 
     expect(await fs.stat(resolveContentPath(textDeckRel))).toBeDefined();
     expect(await fs.stat(resolveContentPath(staleDeckRel))).toBeDefined();
+  });
+
+  it("leaves every post status unchanged when building the ZIP fails", async () => {
+    await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nValid LinkedIn post that must stay draft if ZIP fails.\n",
+    });
+
+    const finalizeSpy = vi.spyOn(ZipArchive.prototype, "finalize").mockRejectedValueOnce(new Error("zip build failed"));
+    try {
+      await expect(exportWeekZip(WEEK)).rejects.toThrow("zip build failed");
+    } finally {
+      finalizeSpy.mockRestore();
+    }
+
+    const onDisk = await readMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`);
+    expect(onDisk.data.status).toBe("draft");
+  });
+
+  it("leaves every post status unchanged when deck collection fails during export", async () => {
+    await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "reviewed",
+        review_required: true,
+        reviewed: true,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nValid reviewed LinkedIn post.\n",
+    });
+    await fs.mkdir(resolveContentPath(`weeks/${WEEK}/days/${DATE_1}/decks`), { recursive: true });
+    await fs.writeFile(resolveContentPath(`weeks/${WEEK}/days/${DATE_1}/decks/linkedin-deck.json`), "{bad-json", "utf8");
+
+    await expect(exportWeekZip(WEEK)).rejects.toThrow(ExportValidationError);
+
+    const onDisk = await readMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`);
+    expect(onDisk.data.status).toBe("reviewed");
   });
 });
 

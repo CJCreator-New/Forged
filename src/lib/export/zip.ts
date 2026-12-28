@@ -227,6 +227,7 @@ export async function exportWeekZip(
   }
 
   const exportedPosts: ExportedWeekPost[] = [];
+  const pendingWrites: Array<{ contentPath: string; updatedDoc: MarkdownDoc }> = [];
   for (const item of pendingExportable) {
     const updatedData: Record<string, unknown> = {
       ...item.doc.data,
@@ -236,7 +237,7 @@ export async function exportWeekZip(
       data: updatedData,
       body: item.doc.body,
     };
-    await writeMarkdown(item.contentPath, updatedDoc);
+    pendingWrites.push({ contentPath: item.contentPath, updatedDoc });
     const markdown = formatMarkdown(updatedDoc);
     exportedPosts.push({
       date: item.date,
@@ -329,6 +330,10 @@ export async function exportWeekZip(
   }
 
   const [buffer] = await Promise.all([zipPromise, archive.finalize()]);
+
+  for (const pending of pendingWrites) {
+    await writeMarkdown(pending.contentPath, pending.updatedDoc);
+  }
 
   return {
     week,
