@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Icon, IconButton, Kbd, Segmented, cx, type IconName } from "@/components/ui";
-import { useStudioStatus } from "@/lib/client/use-studio-status";
+import { Icon, IconButton, Kbd, Segmented, cx, type IconName } from "./ui";
+import { useStudioStatus } from "../lib/client/use-studio-status";
 import { CommandPalette, type Command } from "./command-palette";
 
 const NAV_ITEMS = [
