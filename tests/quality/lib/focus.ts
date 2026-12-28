@@ -35,7 +35,8 @@ export const MIN_WIDTH = 2;
 
 const CALM = "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }";
 
-function armFocus(css: string): void {
+function armFocus(css: string): boolean {
+  const modal = document.querySelector("dialog:modal");
   document.getElementById("__q-start")?.remove();
   document.getElementById("__q-calm")?.remove();
   const style = document.createElement("style");
@@ -46,10 +47,11 @@ function armFocus(css: string): void {
   start.id = "__q-start";
   start.tabIndex = -1;
   start.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;outline:none";
-  document.body.prepend(start);
+  (modal ?? document.body).prepend(start);
   window.scrollTo(0, 0);
   start.focus({ preventScroll: true });
   window.__focusStart = null;
+  return modal !== null;
 }
 
 function disarmFocus(): void {
@@ -153,7 +155,7 @@ export async function walkFocus(page: Page, mode: FocusMode, limit = MAX_STOPS):
   let minRatio: number | null = null;
   let previous = "the start of the page";
   let lost = false;
-  await page.evaluate(armFocus, CALM);
+  const modal = await page.evaluate(armFocus, CALM);
   for (let presses = 0; presses < limit + 2 && stops < limit; presses++) {
     await page.keyboard.press("Tab");
     const stop = await page.evaluate(inspectStop, { index: stops, minWidth: MIN_WIDTH });
@@ -172,7 +174,7 @@ export async function walkFocus(page: Page, mode: FocusMode, limit = MAX_STOPS):
     }
     if (lost) failures.push({ kind: "focus-lost", where: previous, detail: "the next Tab press dropped focus to <body> before the end of the page" });
     lost = false;
-    if (stops === 0 && !stop.skip) failures.push({ kind: "no-skip-link", where: stop.selector, detail: "first stop is not a skip link to <main>" });
+    if (stops === 0 && !stop.skip && !modal) failures.push({ kind: "no-skip-link", where: stop.selector, detail: "first stop is not a skip link to <main>" });
     stops++;
     previous = stop.selector;
     const where = stop.host ? `${stop.selector} (indicator on ${stop.host})` : stop.selector;

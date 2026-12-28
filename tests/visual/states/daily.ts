@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { draftsOk, ideasOk } from "../mocks";
-import { LONG_TOPIC, draftsHumanised, draftsLong, draftsMixed, ideasLong, never } from "./daily.mocks";
-import { fail, type State } from "./types";
+import { LONG_TOPIC, draftsHumanised, draftsLong, draftsMixed, ideasLong } from "./daily.mocks";
+import { fail, hold, type State } from "./types";
 
 const main = (page: Page) => page.getByRole("main");
 
@@ -35,7 +35,8 @@ export const STATES: State[] = [
   {
     name: "daily-angles-loading",
     path: "/daily",
-    table: { "POST /api/ideas": never },
+    settle: false,
+    table: { "POST /api/ideas": hold },
     act: async (page) => {
       await askAngles(page);
       await expect(main(page).getByText("Getting angles for")).toBeVisible();
@@ -83,7 +84,8 @@ export const STATES: State[] = [
   {
     name: "daily-drafts-loading",
     path: "/daily",
-    table: { "POST /api/ideas": ideasOk, "POST /api/pick": never },
+    settle: false,
+    table: { "POST /api/ideas": ideasOk, "POST /api/pick": hold },
     act: async (page) => {
       await askDrafts(page);
       await expect(main(page).getByText("Drafting one post per channel.")).toBeVisible();

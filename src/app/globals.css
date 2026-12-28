@@ -9,7 +9,7 @@
   --color-raised: light-dark(oklch(100% 0 0), oklch(24.5% 0.008 85));
   --color-surface-rail: light-dark(oklch(97.2% 0.005 85), oklch(18.5% 0.006 85));
   --color-border: light-dark(oklch(90.5% 0.006 85), oklch(28.5% 0.008 85));
-  --color-border-strong: light-dark(oklch(60% 0.012 85), oklch(54% 0.012 85));
+  --color-border-strong: light-dark(oklch(60% 0.012 85), oklch(57% 0.012 85));
   --color-foreground: light-dark(oklch(22% 0.012 85), oklch(94% 0.006 85));
   --color-muted: light-dark(oklch(42% 0.012 85), oklch(77% 0.01 85));
   --color-subtle: light-dark(oklch(51% 0.012 85), oklch(67% 0.01 85));

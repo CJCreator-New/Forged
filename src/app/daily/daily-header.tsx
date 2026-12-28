@@ -13,4 +13,4 @@ export function DailyHeader({ actions }: { actions?: ReactNode }) {
 }
 
 export const STEP_STRIP =
-  "sticky top-(--topbar) z-(--z-sticky) -mx-4 mt-6 bg-background/90 px-4 py-3 backdrop-blur short:static sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-10 lg:px-10";
+  "-mx-4 mt-6 px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 lg:not-short:sticky lg:not-short:top-0 lg:not-short:z-(--z-sticky) lg:not-short:bg-background/90 lg:not-short:backdrop-blur";

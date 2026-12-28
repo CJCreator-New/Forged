@@ -1,6 +1,5 @@
 import { DATE, draftsOk, ideasOk } from "../mocks";
 
-export const never = () => new Promise<never>(() => {});
 
 const [linkedin, instagram, facebook] = draftsOk.draftResults;
 
