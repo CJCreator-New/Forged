@@ -52,8 +52,87 @@ function extractMetadataFromDoc(
   };
 }
 
-export async function collectPostMetadata(): Promise<PostMetadata[]> {
+export interface UnreadablePostFile {
+  path: string;
+  error: string;
+}
+
+export interface PostMetadataScanResult {
+  posts: PostMetadata[];
+  unreadable: UnreadablePostFile[];
+}
+
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function reportUnreadable(rel: string, err: unknown, unreadable?: UnreadablePostFile[]): void {
+  const error = formatError(err);
+  unreadable?.push({ path: rel, error });
+  console.warn(`[log] Skipping unreadable post file ${rel}: ${error}`);
+}
+
+async function readPostMetadata(
+  rel: string,
+  date: string,
+  platform: Platform,
+  unreadable?: UnreadablePostFile[],
+): Promise<PostMetadata | null> {
+  try {
+    const doc = await readMarkdown(rel);
+    return extractMetadataFromDoc(date, platform, doc.data);
+  } catch (err) {
+    if (!isEnoent(err)) reportUnreadable(rel, err, unreadable);
+    return null;
+  }
+}
+
+export async function findPostMetadata(
+  postId: string,
+  hint?: { date?: string; platform?: string },
+): Promise<PostMetadata | undefined> {
+  const dateHint = hint?.date;
+  if (!dateHint) {
+    const { posts } = await scanPostMetadata();
+    return posts.find((p) => p.post_id === postId);
+  }
+
+  let date: string;
+  try {
+    date = assertDate(dateHint);
+  } catch {
+    return undefined;
+  }
+
+  const orderedPlatforms: Platform[] =
+    hint?.platform && (PLATFORMS as readonly string[]).includes(hint.platform)
+      ? [
+          hint.platform as Platform,
+          ...PLATFORMS.filter((p) => p !== hint.platform),
+        ]
+      : [...PLATFORMS];
+
+  const dir = dailyDir(date);
+  for (const platform of orderedPlatforms) {
+    const meta = await readPostMetadata(`${dir}/${platform}.md`, date, platform);
+    if (meta && meta.post_id === postId) return meta;
+  }
+
+  const weeks = await listWeeks();
+  for (const week of weeks) {
+    const w = assertWeek(week);
+    for (const platform of orderedPlatforms) {
+      const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform);
+      if (meta && meta.post_id === postId) return meta;
+    }
+  }
+
+  return undefined;
+}
+
+export async function scanPostMetadata(): Promise<PostMetadataScanResult> {
   const byId = new Map<string, PostMetadata>();
+  const unreadable: UnreadablePostFile[] = [];
 
   let dailyEntries: import("node:fs").Dirent[] = [];
   try {
@@ -72,14 +151,8 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
     }
     const dir = dailyDir(date);
     for (const platform of PLATFORMS) {
-      const rel = `${dir}/${platform}.md`;
-      try {
-        const doc = await readMarkdown(rel);
-        const meta = extractMetadataFromDoc(date, platform, doc.data);
-        byId.set(meta.post_id, meta);
-      } catch (err) {
-        if (!isEnoent(err)) throw err;
-      }
+      const meta = await readPostMetadata(`${dir}/${platform}.md`, date, platform, unreadable);
+      if (meta) byId.set(meta.post_id, meta);
     }
   }
 
@@ -89,19 +162,20 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
     const days = await listWeekDays(w);
     for (const date of days) {
       for (const platform of PLATFORMS) {
-        const rel = weekPostPath(w, date, platform);
-        try {
-          const doc = await readMarkdown(rel);
-          const meta = extractMetadataFromDoc(date, platform, doc.data);
-          byId.set(meta.post_id, meta);
-        } catch (err) {
-          if (!isEnoent(err)) throw err;
-        }
+        const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform, unreadable);
+        if (meta) byId.set(meta.post_id, meta);
       }
     }
   }
 
-  return Array.from(byId.values()).sort((a, b) =>
-    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
-  );
+  return {
+    posts: Array.from(byId.values()).sort((a, b) =>
+      a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
+    ),
+    unreadable,
+  };
+}
+
+export async function collectPostMetadata(): Promise<PostMetadata[]> {
+  return (await scanPostMetadata()).posts;
 }
