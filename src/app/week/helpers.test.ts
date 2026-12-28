@@ -61,12 +61,12 @@ describe("week/helpers", () => {
     expect(getWeekDates("invalid")).toEqual([]);
   });
 
-  it("maps 1-5 ratings to EDIT_RATINGS and back", () => {
-    expect(ratingToEditRating(5)).toBe("as-is");
-    expect(ratingToEditRating(4)).toBe("as-is");
-    expect(ratingToEditRating(3)).toBe("light");
-    expect(ratingToEditRating(2)).toBe("rewrite");
-    expect(ratingToEditRating(1)).toBe("rewrite");
+  it("preserves numeric 1-5 ratings and converts legacy EDIT_RATINGS when reading", () => {
+    expect(ratingToEditRating(5)).toBe(5);
+    expect(ratingToEditRating(4)).toBe(4);
+    expect(ratingToEditRating(3)).toBe(3);
+    expect(ratingToEditRating(2)).toBe(2);
+    expect(ratingToEditRating(1)).toBe(1);
 
     expect(editRatingToNumber("as-is")).toBe(5);
     expect(editRatingToNumber("light")).toBe(3);

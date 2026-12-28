@@ -1,4 +1,4 @@
-import { EDIT_RATINGS, type EditRating, type Platform, type PostLength } from "../schemas/enums";
+import { normalizeEditRating, type EditRatingNumber, type Platform, type PostLength } from "../schemas/enums";
 
 export const LOG_COLUMNS = [
   "date",
@@ -23,7 +23,7 @@ export interface LogEntry {
   length: PostLength | string;
   variant: number;
   minutes: number | null;
-  edit_rating: EditRating | null;
+  edit_rating: EditRatingNumber | null;
   reach: number | null;
   followers: number | null;
 }
@@ -67,13 +67,8 @@ function parseNullableNumber(raw: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-function parseEditRating(raw: string): EditRating | null {
-  const trimmed = raw.trim();
-  if (trimmed === "" || trimmed === "-") return null;
-  if ((EDIT_RATINGS as readonly string[]).includes(trimmed)) {
-    return trimmed as EditRating;
-  }
-  return null;
+function parseEditRating(raw: string): EditRatingNumber | null {
+  return normalizeEditRating(raw);
 }
 
 function formatNullableNumber(value: number | null): string {
@@ -93,7 +88,7 @@ export function formatLogMarkdown(entries: readonly LogEntry[]): string {
       escapeCell(String(e.length)),
       String(e.variant),
       formatNullableNumber(e.minutes),
-      e.edit_rating ?? "",
+      formatNullableNumber(e.edit_rating),
       formatNullableNumber(e.reach),
       formatNullableNumber(e.followers),
     ];
@@ -155,7 +150,7 @@ function entryCellValue(entry: LogEntry, column: (typeof LOG_COLUMNS)[number]): 
     case "minutes":
       return formatNullableNumber(entry.minutes);
     case "edit_rating":
-      return entry.edit_rating ?? "";
+      return formatNullableNumber(entry.edit_rating);
     case "reach":
       return formatNullableNumber(entry.reach);
     case "followers":

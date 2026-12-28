@@ -3,7 +3,9 @@ import matter from "gray-matter";
 import type { Deck } from "../deck";
 import { assertWeek } from "../schemas/calendar";
 import {
-  EDIT_RATINGS,
+  convertLegacyEditRating,
+  normalizeEditRating,
+  type EditRatingNumber,
   POST_LENGTHS,
   POST_STATUSES,
   type EditRating,
@@ -57,7 +59,7 @@ export interface WeekPostInput {
   humanised: boolean;
   reviewRequired?: boolean;
   status?: PostStatus;
-  editRating?: EditRating | null;
+  editRating?: EditRatingNumber | EditRating | null;
   rendered?: boolean;
   created?: string;
   rawBody?: string;
@@ -68,7 +70,7 @@ export interface WeekPostPatch {
   status?: PostStatus;
   review_required?: boolean;
   health_claim_override?: boolean;
-  edit_rating?: EditRating | null;
+  edit_rating?: EditRatingNumber | EditRating | null;
   format?: PostFormat;
   rendered?: boolean;
   lint?: { hard: string[]; soft: string[] };
@@ -248,7 +250,7 @@ function buildWeekPostDoc(input: WeekPostInput): {
       format,
       model: input.model,
       created: input.created ?? new Date().toISOString(),
-      edit_rating: input.editRating ?? null,
+      edit_rating: normalizeEditRating(input.editRating),
       review_required: input.reviewRequired ?? false,
       lint: input.lint ?? { hard: [], soft: [] },
       variant_index: 1,
@@ -333,13 +335,15 @@ export async function updateWeekPost(
       doc.data.health_claim_override = patch.health_claim_override;
     }
     if (patch.edit_rating !== undefined) {
-      if (
-        patch.edit_rating !== null &&
-        !(EDIT_RATINGS as readonly string[]).includes(patch.edit_rating)
-      ) {
-        throw new Error(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`);
+      if (patch.edit_rating === null) {
+        doc.data.edit_rating = null;
+      } else {
+        const converted = convertLegacyEditRating(patch.edit_rating);
+        if (typeof converted !== "number" || !Number.isInteger(converted) || converted < 1 || converted > 5) {
+          throw new Error("edit_rating must be an integer from 1 to 5, or null.");
+        }
+        doc.data.edit_rating = converted;
       }
-      doc.data.edit_rating = patch.edit_rating;
     }
     if (patch.format !== undefined) {
       if (patch.format !== "text" && patch.format !== "carousel") {

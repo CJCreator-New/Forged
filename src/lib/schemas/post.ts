@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { EDIT_RATINGS, PLATFORMS, POST_FORMATS, POST_LENGTHS, POST_STATUSES } from "./enums";
+import { convertLegacyEditRating, PLATFORMS, POST_FORMATS, POST_LENGTHS, POST_STATUSES } from "./enums";
 
 const PostStatusSchema = z.enum(POST_STATUSES);
 export const PlatformSchema = z.enum(PLATFORMS);
 const PostLengthSchema = z.enum(POST_LENGTHS);
 export const PostFormatSchema = z.enum(POST_FORMATS);
 const StoredLengthSchema = z.union([PostLengthSchema, z.literal("standard")]);
-const EditRatingSchema = z.union([z.enum(EDIT_RATINGS), z.number().int().min(1).max(5)]);
+const EditRatingSchema = z.preprocess(convertLegacyEditRating, z.number().int().min(1).max(5));
 export const TimestampSchema = z.union([z.string(), z.date()]);
 export const FreeTextSchema = z.preprocess(
   (v) => (v === null ? "" : typeof v === "number" ? String(v) : v),
