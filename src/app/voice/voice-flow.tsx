@@ -1,135 +1,175 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { apiJson, errorText } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
-import { Alert, Button, Card, Field, TextArea } from "@/components/ui";
+import { Alert, Button, Disclosure, EmptyState, Icon, Tabs, tabPanelProps, useToast, type TabItem } from "@/components/ui";
+import { GuideCard, GuideSkeleton, VOICE_FILE } from "./guide-view";
+import { SamplesForm } from "./samples-form";
+import { MAX_SAMPLES, MIN_SAMPLES, checkSamples } from "./samples";
 
-const MIN_SAMPLES = 3;
-const MAX_SAMPLES = 5;
-const H2 = "text-lg font-semibold text-foreground";
-const FILE = <code className="font-mono text-xs text-foreground">content/voice.md</code>;
+type Phase = "loading" | "retrying" | "ready" | "error";
+type View = "guide" | "rebuild";
+
+const TABS: readonly TabItem<View>[] = [
+  {
+    id: "guide",
+    label: (
+      <>
+        <Icon name="book-open" size={16} />
+        Guide
+      </>
+    ),
+  },
+  {
+    id: "rebuild",
+    label: (
+      <>
+        <Icon name="refresh-cw" size={16} />
+        Rebuild
+      </>
+    ),
+  },
+];
 
 export default function VoiceFlow() {
-  const [loading, setLoading] = useState(true);
+  const [phase, setPhase] = useState<Phase>("loading");
+  const [attempt, setAttempt] = useState(0);
   const [exists, setExists] = useState(false);
   const [content, setContent] = useState("");
   const [loadError, setLoadError] = useState("");
   const [samples, setSamples] = useState<string[]>(["", "", ""]);
-  const { busy: busyKey, error, status, setError, setStatus, run } = useAction<"generate">();
+  const [view, setView] = useState<View>("guide");
+  const [focusTick, setFocusTick] = useState(0);
+  const focusTarget = useRef<"guide" | "form">("guide");
+  const { busy: busyKey, error, setError, run } = useAction<"generate">();
+  const toast = useToast();
+  const guideTitle = useRef<HTMLHeadingElement>(null);
+  const formTitle = useRef<HTMLHeadingElement>(null);
   const busy = busyKey !== "";
-  const locked = busy || loading;
+  const locked = busy || phase === "loading" || phase === "retrying";
 
-  useMountLoad(async (cancelled) => {
-    const { ok, data } = await apiJson("GET /api/voice");
-    if (cancelled()) return;
-    if (!ok) setLoadError(errorText(data, "Could not load voice profile."));
-    else {
-      setExists(data.exists === true);
+  useMountLoad(
+    async (cancelled) => {
+      const { ok, data } = await apiJson("GET /api/voice");
+      if (cancelled()) return;
+      if (!ok) {
+        setLoadError(errorText(data, "Could not load the voice guide. Check that the app is running, then try again."));
+        setPhase("error");
+        return;
+      }
+      const found = data.exists === true;
+      setExists(found);
       setContent(typeof data.content === "string" ? data.content : "");
-    }
-    setLoading(false);
-  }, []);
+      setLoadError("");
+      if (phase === "retrying") focusHeading(found ? "guide" : "form");
+      setPhase("ready");
+    },
+    [attempt],
+  );
 
-  const nonEmptySamples = samples.map((s) => s.trim()).filter((s) => s !== "");
-  const isValidCount = nonEmptySamples.length === samples.length && samples.length >= MIN_SAMPLES && samples.length <= MAX_SAMPLES;
+  useEffect(() => {
+    if (focusTick === 0) return;
+    (focusTarget.current === "guide" ? guideTitle : formTitle).current?.focus();
+  }, [focusTick]);
 
-  async function handleSubmit(e: React.FormEvent) {
+  function focusHeading(target: "guide" | "form") {
+    focusTarget.current = target;
+    setFocusTick((n) => n + 1);
+  }
+
+  function retry() {
+    setPhase("retrying");
+    setAttempt((n) => n + 1);
+  }
+
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (locked) return;
-    if (!isValidCount) {
-      setStatus("");
-      setError("Please fill in 3 to 5 non-empty writing samples (or remove empty boxes).");
+    const check = checkSamples(samples);
+    if (!check.ready) {
+      setError(`Fill in ${MIN_SAMPLES} to ${MAX_SAMPLES} writing samples, or remove the empty boxes.`);
       return;
     }
     await run("generate", async () => {
-      const { ok, data } = await apiJson("POST /api/voice", { body: { samples: nonEmptySamples } });
-      if (!ok) return setError(errorText(data, "Could not generate voice profile."));
+      const { ok, data } = await apiJson("POST /api/voice", { body: { samples: check.trimmed } });
+      if (!ok) return setError(errorText(data, "Could not build the voice guide. Check your API key in Settings, then try again."));
       setExists(true);
       setContent(typeof data.content === "string" ? data.content : "");
-      setStatus("Saved new voice profile to content/voice.md.");
+      setLoadError("");
+      setPhase("ready");
+      setView("guide");
+      focusHeading("guide");
+      toast({ message: `Saved voice guide to ${VOICE_FILE}` });
     });
   }
 
+  async function copyGuide() {
+    try {
+      await navigator.clipboard.writeText(content);
+      toast({ message: "Copied voice guide" });
+    } catch {
+      toast({ message: "Could not copy the guide. Select the text and copy it yourself.", tone: "danger" });
+    }
+  }
+
+  const form = (mode: "build" | "rebuild" | "unknown") => (
+    <SamplesForm mode={mode} samples={samples} onChange={setSamples} locked={locked} busy={busy} error={error} onSubmit={handleSubmit} titleRef={formTitle} />
+  );
+
+  if (phase === "loading") {
+    return (
+      <div className="mt-8 max-w-3xl">
+        <GuideSkeleton />
+      </div>
+    );
+  }
+
+  if (phase === "error" || phase === "retrying") {
+    return (
+      <div className="mt-8 grid max-w-3xl gap-6">
+        <Alert mode="bare">
+          <span className="block">{loadError}</span>
+          <span className="block">The saved guide was not changed. Try again in a moment.</span>
+          <Button type="button" variant="secondary" size="sm" icon="refresh-cw" className="mt-3" loading={phase === "retrying"} onClick={retry}>
+            {phase === "retrying" ? "Trying again…" : "Try again"}
+          </Button>
+        </Alert>
+        <Disclosure summary="Build a guide from samples anyway">{form("unknown")}</Disclosure>
+      </div>
+    );
+  }
+
+  if (!exists) {
+    return (
+      <div className="mt-8 grid max-w-3xl gap-8">
+        <EmptyState icon="feather" title="No voice guide yet">
+          The guide tells every draft how you write. Until you build one from the samples below, drafts use a neutral voice.
+        </EmptyState>
+        {form("build")}
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-6 flex flex-col gap-8">
-      <Card as="section" aria-labelledby="current-voice" pad="p-5">
-        <h2 id="current-voice" className={H2}>
-          Current voice profile
-        </h2>
-        {loading && <p className="mt-2 text-sm text-muted">Loading content/voice.md...</p>}
-        <Alert mode="bare" className="mt-3">
-          {loadError}
-        </Alert>
-        {!loading &&
-          !loadError &&
-          (exists ? (
-            <div className="mt-3 flex flex-col gap-3">
-              <p className="rounded-lg border border-success-border bg-success-bg p-3 text-sm text-success-text">
-                <strong>Active:</strong> {FILE} is loaded and preserved unless you choose to regenerate it below.
-              </p>
-              <pre className="whitespace-pre-wrap break-words rounded-lg border border-border bg-background p-4 text-sm text-foreground">
-                {content}
-              </pre>
-            </div>
-          ) : (
-            <Alert mode="bare" role="note" tone="warning" className="mt-3">
-              No {FILE} file exists yet. Drafts will use a neutral voice until you generate one below.
-            </Alert>
-          ))}
-      </Card>
-
-      <Card as="section" aria-labelledby="regen-voice" pad="p-5">
-        <h2 id="regen-voice" className={H2}>
-          Regenerate voice.md (optional)
-        </h2>
-        <p className="mt-1 text-sm text-muted">
-          Paste 3 to 5 of your own writing samples. Generating will overwrite {FILE}.
-        </p>
-
-        <form onSubmit={handleSubmit} className="mt-4 flex flex-col gap-4">
-          {samples.map((sample, idx) => (
-            <div key={idx} className="flex flex-col gap-1.5">
-              <Field id={`voice-sample-${idx}`} label={`Sample ${idx + 1}`} look="inline" wrap="flex items-center justify-between gap-2">
-                {samples.length > MIN_SAMPLES && (
-                  <Button type="button" variant="link" onClick={() => setSamples((p) => (p.length > MIN_SAMPLES ? p.filter((_, i) => i !== idx) : p))} disabled={locked}>
-                    Remove
-                  </Button>
-                )}
-              </Field>
-              <TextArea
-                look="area"
-                id={`voice-sample-${idx}`}
-                value={sample}
-                onChange={(e) => setSamples((p) => p.map((s, i) => (i === idx ? e.target.value : s)))}
-                rows={4}
-                disabled={locked}
-                placeholder="Paste a real post or paragraph written in your voice..."
-              />
-            </div>
-          ))}
-
-          <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
-            {samples.length < MAX_SAMPLES && (
-              <Button type="button" variant="secondary" onClick={() => setSamples((p) => (p.length < MAX_SAMPLES ? [...p, ""] : p))} disabled={locked}>
-                Add sample ({samples.length} of {MAX_SAMPLES})
-              </Button>
-            )}
-            <Button type="submit" variant="primary" disabled={locked || !isValidCount}>
-              {busy ? "Generating voice.md..." : "Regenerate voice.md"}
+    <div className="mt-8 grid max-w-3xl gap-6">
+      <div>
+        <Tabs idBase="voice" label="Voice guide views" tabs={TABS} value={view} onChange={setView} />
+      </div>
+      <div {...tabPanelProps("voice", "guide")} hidden={view !== "guide"} className="min-w-0">
+        <GuideCard
+          content={content}
+          titleRef={guideTitle}
+          actions={
+            <Button type="button" variant="secondary" size="sm" icon="copy" onClick={copyGuide}>
+              Copy guide
             </Button>
-          </div>
-
-          {!isValidCount && <p className="text-xs text-muted">Provide 3 to 5 non-empty writing samples to enable generation.</p>}
-        </form>
-
-        <Alert mode="live" className="mt-3">
-          {error}
-        </Alert>
-        <Alert mode="bare" role="status" className="mt-3">
-          {status}
-        </Alert>
-      </Card>
+          }
+        />
+      </div>
+      <div {...tabPanelProps("voice", "rebuild")} hidden={view !== "rebuild"} className="min-w-0">
+        {form("rebuild")}
+      </div>
     </div>
   );
 }
