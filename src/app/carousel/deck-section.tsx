@@ -3,7 +3,8 @@
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Icon, Skeleton, Spinner, TextInput, cls, cx } from "@/components/ui";
 import { CHANNELS, bodyLine, plural, type RenderGate } from "./options";
-import { Choice, GateNote, Panel } from "./section";
+import { GateNote } from "./gate-note";
+import { Choice, Panel } from "./section";
 import type { DeckState } from "./use-deck";
 
 type Props = {

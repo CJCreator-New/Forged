@@ -43,7 +43,7 @@ export const ideasLong = {
   path: `ideas/${DATE}-why-teams-keep-automating-the-step-that-was-never-slow.md`,
   angles: [
     {
-      title: `The ${LONG_WORD} problem: every team has automated its own step and nobody has looked at the forty hours of waiting in between them`,
+      title: `${LONG_WORD} problem: every team has automated its own step and nobody has looked at the forty hours of waiting in between them`,
       hooks: [
         "Most automation projects speed up the step that was never slow, and then report the saving as if the whole process had become faster for the customer.",
         `See ${LONG_URL}`,

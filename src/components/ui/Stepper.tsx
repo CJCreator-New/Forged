@@ -11,9 +11,10 @@ export type Step = {
   onSelect?: () => void;
 };
 
-export function Stepper({ label, steps, className }: { label: string; steps: readonly Step[]; className?: string }) {
+export function Stepper({ label, steps }: { label: string; steps: readonly Step[] }) {
   return (
-    <ol aria-label={label} className={cx("grid auto-cols-fr grid-flow-col gap-2", className)}>
+    <div className="@container">
+    <ol aria-label={label} className="grid auto-cols-fr grid-flow-col gap-2 @max-3xs:grid-flow-row">
       {steps.map((s, i) => {
         const body = (
           <>
@@ -33,13 +34,13 @@ export function Stepper({ label, steps, className }: { label: string; steps: rea
                 <span className="sr-only">{s.state === "done" ? "Completed: " : s.state === "current" ? "Current: " : ""}</span>
                 {s.label}
               </span>
-              {s.detail && <span className="truncate text-meta text-subtle max-sm:hidden">{s.detail}</span>}
+              {s.detail && <span title={typeof s.detail === "string" ? s.detail : undefined} className="truncate text-meta text-subtle @max-xl:hidden">{s.detail}</span>}
             </span>
-            {s.onSelect && s.action && <span className="ml-auto text-xs font-medium text-subtle max-sm:hidden">{s.action}</span>}
+            {s.onSelect && s.action && <span className="ml-auto text-xs font-medium text-subtle @max-xl:hidden">{s.action}</span>}
           </>
         );
         const box = cx(
-          "flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-[border-color,box-shadow] max-sm:gap-2 max-sm:px-2 sm:min-h-14",
+          "flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-[border-color,box-shadow] @max-xl:gap-2 @max-xl:px-2 @max-xs:@min-3xs:flex-col @max-xs:@min-3xs:items-start @max-xs:@min-3xs:gap-1 @xl:min-h-14",
           s.state === "current" ? "border-accent-line bg-accent-soft shadow-1" : "border-border bg-surface",
         );
         return (
@@ -55,5 +56,6 @@ export function Stepper({ label, steps, className }: { label: string; steps: rea
         );
       })}
     </ol>
+    </div>
   );
 }

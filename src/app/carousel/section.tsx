@@ -1,6 +1,6 @@
-import { useState, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
-import { Alert, Button, Card, Segmented } from "@/components/ui";
-import type { Opt, RenderGate } from "./options";
+import type { HTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
+import { Button, Card, Segmented } from "@/components/ui";
+import type { Opt } from "./options";
 
 export const STAGE_WELL = "grid place-items-center rounded-xl border border-border bg-sunken p-4";
 export const SLIDE_SIZE = "w-full max-w-64 @2xl:max-w-[max(14rem,calc((100dvh-20rem)*4/5))]";
@@ -69,36 +69,6 @@ export function FileInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "ty
       {...props}
       className="block w-full min-w-0 rounded-lg text-sm text-muted file:mr-3 file:min-h-(--control) file:cursor-pointer file:rounded-lg file:border file:border-solid file:border-border-strong file:bg-surface file:px-4 file:text-sm file:font-medium file:text-foreground hover:file:bg-sunken disabled:opacity-60 disabled:file:cursor-not-allowed"
     />
-  );
-}
-
-type GateNoteProps = { gate: RenderGate; makes: string; disabled: boolean; onTurnOn: () => void; onSave: () => void };
-
-export function GateNote({ gate, makes, disabled, onTurnOn, onSave }: GateNoteProps) {
-  const [asked, setAsked] = useState<RenderGate>(gate);
-  if (gate !== "on" && gate !== asked) setAsked(gate);
-  if (asked === "on") return null;
-  const off = asked === "off";
-  const request = (
-    <Alert mode="bare" role="note" tone="warning" className="col-start-1 row-start-1">
-      <span className="flex flex-col items-start gap-2">
-        <span className="min-w-0">
-          {off ? `Rendering is off. Turn it on to make ${makes}.` : `Rendering is on but not saved yet. Save it to make ${makes}.`}
-        </span>
-        <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={off ? onTurnOn : onSave}>
-          {off ? "Turn on rendering" : "Save the switch"}
-        </Button>
-      </span>
-    </Alert>
-  );
-  if (gate !== "on") return request;
-  return (
-    <div className="grid">
-      <div className="invisible col-start-1 row-start-1">{request}</div>
-      <Alert mode="bare" tone="success" className="col-start-1 row-start-1">
-        Rendering is on. You can make {makes} now.
-      </Alert>
-    </div>
   );
 }
 

@@ -94,7 +94,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       />
 
       <div role="group" aria-label="Carousel controls" aria-busy={!loaded} className="grid min-w-0 grid-cols-1 gap-4">
-        <Stepper label="Carousel stages" steps={steps} className="@max-xs:grid-flow-row" />
+        <Stepper label="Carousel stages" steps={steps} />
 
         {loadError && (
           <Alert mode="bare">

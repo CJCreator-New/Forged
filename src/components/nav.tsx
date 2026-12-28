@@ -107,12 +107,12 @@ export default function Nav() {
 
   return (
     <aside className="border-border bg-surface-rail lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-(--rail) lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:border-r">
-      <div className={cx(BAR, "flex h-(--topbar) items-center gap-1 border-border px-3 max-lg:top-0 max-lg:border-b lg:h-auto lg:px-4 lg:pt-5")}>
+      <div className={cx(BAR, "@container flex h-(--topbar) items-center gap-1 border-border px-3 max-lg:top-0 max-lg:border-b lg:h-auto lg:px-4 lg:pt-5")}>
         <Link href="/" className="mr-auto flex min-h-11 items-center gap-2.5 rounded-lg pr-2">
           <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-accent font-serif text-lg font-semibold text-on-accent shadow-1 inset-shadow-highlight">
             P
           </span>
-          <span className="grid leading-tight">
+          <span className="grid leading-tight max-lg:@max-3xs:sr-only">
             <span className="text-sm font-semibold text-foreground">Postline</span>
             <span className="text-xs text-subtle">Local studio</span>
           </span>
@@ -140,7 +140,7 @@ export default function Nav() {
         </button>
       </div>
 
-      <nav aria-label="Main navigation" className={cx(BAR, "safe-bottom border-border max-lg:bottom-0 max-lg:border-t short:max-lg:border-t-0 short:max-lg:border-b lg:px-3 lg:pt-4")}>
+      <nav aria-label="Main navigation" className={cx(BAR, "@container safe-bottom border-border max-lg:bottom-0 max-lg:border-t short:max-lg:border-t-0 short:max-lg:border-b lg:px-3 lg:pt-4")}>
         <ul className="grid grid-cols-6 lg:grid-cols-1 lg:gap-0.5">
           {NAV_ITEMS.map(({ href, label, icon }) => {
             const active = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -170,7 +170,7 @@ export default function Nav() {
                       />
                     )}
                   </span>
-                  <span className="truncate">{label}</span>
+                  <span className="truncate max-lg:@max-3xs:sr-only">{label}</span>
                   {href === "/voice" && voiceReady !== null && (
                     <>
                       <span

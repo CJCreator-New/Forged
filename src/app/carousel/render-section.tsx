@@ -4,7 +4,8 @@ import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Icon, Select, Skeleton, Spinner, StatusText, cls, cx } from "@/components/ui";
 import type { Channel } from "@/lib/schemas/enums";
 import { deckRef, folderOf, plural, str, type RenderGate } from "./options";
-import { ErrorWithRetry, GateNote, Panel } from "./section";
+import { GateNote } from "./gate-note";
+import { ErrorWithRetry, Panel } from "./section";
 import { useCopy } from "./use-copy";
 import type { DeckOutputState, ExportFormat, ExportSummary } from "./use-deck-output";
 
