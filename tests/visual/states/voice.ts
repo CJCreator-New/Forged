@@ -64,6 +64,7 @@ export const STATES: State[] = [
   {
     name: "voice-building",
     path: "/voice",
+    settle: false,
     table: { "GET /api/voice": voiceEmpty, "POST /api/voice": hold },
     act: async (page) => {
       await fillSamples(page, 3);

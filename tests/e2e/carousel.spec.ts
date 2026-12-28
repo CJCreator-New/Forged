@@ -114,6 +114,7 @@ test.describe("load", () => {
     const load = loadCalls.get(calls)!.map((c) => c.key);
     const count = (key: string) => load.filter((k) => k === key).length;
     expect(new Set(keys(load.map((key) => ({ key }))))).toEqual(new Set(["GET /api/logo"]));
+    expect(count("GET /api/voice")).toBeGreaterThan(0);
     expect(count("GET /api/features")).toBe(count("GET /api/voice"));
     expect(keys(calls)).toEqual([]);
     await expectDefaultSwitches(page);
