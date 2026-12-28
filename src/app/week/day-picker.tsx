@@ -80,7 +80,7 @@ export function DayPicker({ idBase, days, value, onChange }: Props) {
             tabIndex={selected ? 0 : -1}
             onClick={() => onChange(day.date)}
             className={cx(
-              "grid min-w-0 content-start gap-2 rounded-lg border px-1 py-2 transition-[background-color,border-color,color,box-shadow] @2xl:px-3 @2xl:py-2.5 @2xl:text-left",
+              "grid min-w-0 grid-cols-1 content-start gap-2 rounded-lg border px-1 py-2 transition-[background-color,border-color,color,box-shadow] @2xl:px-3 @2xl:py-2.5 @2xl:text-left",
               selected
                 ? "border-border bg-surface text-foreground shadow-1 forced-colors:outline-2 @2xl:border-accent-line @2xl:bg-accent-soft @2xl:shadow-none"
                 : "border-transparent text-muted hover:text-foreground @2xl:hover:bg-sunken",

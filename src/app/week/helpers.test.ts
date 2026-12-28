@@ -1,13 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
+import type { WeekDayPostEntry } from "../../lib/schemas/week";
 import {
   buildPerfPostPayload,
+  cellState,
+  countPosts,
+  dayLabels,
+  defaultDay,
   editRatingToNumber,
+  firstLine,
+  formatWeekRange,
   getCurrentIsoWeek,
   getWeekDates,
+  groupByDate,
+  hardIssues,
+  isReachDirty,
   isValidIsoWeek,
+  loggedValue,
+  plural,
   ratingToEditRating,
+  reachValue,
+  readStatus,
   shiftIsoWeek,
+  softIssues,
 } from "./helpers";
+
+function entry(data: Record<string, unknown> = {}, body = "Hook line.\n\nSecond paragraph."): WeekDayPostEntry {
+  return { platform: "linkedin", path: "weeks/2026-W48/days/2026-11-23/linkedin.md", data: data as WeekDayPostEntry["data"], body };
+}
 
 describe("week/helpers", () => {
   it("computes current ISO week across year boundaries", () => {
@@ -89,5 +108,131 @@ describe("week/helpers", () => {
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }
+  });
+});
+
+describe("week/helpers: schedule overview", () => {
+  it("labels a date in UTC so the weekday never drifts with the local zone", () => {
+    expect(dayLabels("2026-11-23")).toEqual({ short: "Mon", long: "Monday", day: "23", month: "Nov", monthDay: "Nov 23" });
+    expect(dayLabels("2026-12-01")).toEqual({ short: "Tue", long: "Tuesday", day: "1", month: "Dec", monthDay: "Dec 1" });
+    expect(dayLabels("not-a-date")).toEqual({ short: "not-a-date", long: "not-a-date", day: "", month: "", monthDay: "" });
+  });
+
+  it("formats the Monday-to-Sunday range of a week, and nothing for an invalid week", () => {
+    expect(formatWeekRange("2026-W48")).toBe("Nov 23 to Nov 29, 2026");
+    expect(formatWeekRange("2026-W49")).toBe("Nov 30 to Dec 6, 2026");
+    expect(formatWeekRange("2026-W53")).toBe("Dec 28 to Jan 3, 2027");
+    expect(formatWeekRange("bad")).toBe("");
+  });
+
+  it("picks today when it is in the week, else the first day with posts, else Monday", () => {
+    const dates = getWeekDates("2026-W48");
+    expect(defaultDay(dates, "2026-11-25", [])).toBe("2026-11-25");
+    expect(defaultDay(dates, "2026-12-25", ["2026-11-26", "2026-11-24"])).toBe("2026-11-24");
+    expect(defaultDay(dates, "2026-12-25", [])).toBe("2026-11-23");
+    expect(defaultDay([], "2026-11-25", [])).toBe("");
+  });
+
+  it("reads an unknown or missing status as draft", () => {
+    expect(readStatus({ status: "reviewed" })).toBe("reviewed");
+    expect(readStatus({ status: "rendered" })).toBe("rendered");
+    expect(readStatus({ status: "exported" })).toBe("exported");
+    expect(readStatus({ status: "weird-value" })).toBe("draft");
+    expect(readStatus({})).toBe("draft");
+  });
+
+  it("takes the first non-blank line of a post as its preview", () => {
+    expect(firstLine("\n\n  Hook line.  \nSecond line.")).toBe("Hook line.");
+    expect(firstLine("   \n\t\n")).toBe("");
+    expect(firstLine("")).toBe("");
+  });
+
+  it("reads hard and soft lint issues from strings and objects, tolerating a missing lint", () => {
+    const post = entry({ lint: { hard: [{ id: "H2", message: "Em dash found." }, "H1: Emoji found."], soft: ["S1: AI-tell word"] } });
+    expect(hardIssues(post)).toEqual([
+      { id: "H2", message: "Em dash found." },
+      { id: "H1", message: "Emoji found." },
+    ]);
+    expect(softIssues(post)).toEqual([{ id: "S1", message: "AI-tell word" }]);
+    expect(hardIssues(entry())).toEqual([]);
+    expect(softIssues(entry({ lint: "broken" }))).toEqual([]);
+  });
+
+  it("derives one overview state per slot, with blocking issues winning over status", () => {
+    expect(cellState(null)).toBe("empty");
+    expect(cellState(entry())).toBe("draft");
+    expect(cellState(entry({ review_required: true }))).toBe("needs-review");
+    expect(cellState(entry({ status: "reviewed", review_required: true }))).toBe("reviewed");
+    expect(cellState(entry({ status: "rendered" }))).toBe("rendered");
+    expect(cellState(entry({ status: "exported" }))).toBe("exported");
+    expect(cellState(entry({ status: "exported", lint: { hard: ["H1: Emoji found."], soft: [] } }))).toBe("blocked");
+    expect(cellState(entry({ lint: { hard: [], soft: ["S1: AI-tell word"] } }))).toBe("draft");
+  });
+
+  it("counts posts, treating every status past draft as reviewed and skipping empty slots", () => {
+    expect(countPosts([])).toEqual({ total: 0, reviewed: 0, exported: 0, blocked: 0 });
+    expect(
+      countPosts([
+        null,
+        entry(),
+        entry({ status: "reviewed" }),
+        entry({ status: "rendered" }),
+        entry({ status: "exported" }),
+        entry({ status: "exported", lint: { hard: ["H1: Emoji found."], soft: [] } }),
+        entry({ lint: { hard: ["H1: Emoji found."], soft: [] } }),
+      ]),
+    ).toEqual({ total: 6, reviewed: 4, exported: 2, blocked: 2 });
+  });
+
+  it("pluralises a count with a regular or a given plural", () => {
+    expect(plural(1, "post")).toBe("1 post");
+    expect(plural(0, "post")).toBe("0 posts");
+    expect(plural(21, "post")).toBe("21 posts");
+    expect(plural(2, "entry", "entries")).toBe("2 entries");
+  });
+});
+
+describe("week/helpers: reach table", () => {
+  const logged = { post_id: "2026-11-23-linkedin", reach: 900, followers: 0 };
+
+  it("shows a logged number as text and anything else as blank", () => {
+    expect(loggedValue(logged, "reach")).toBe("900");
+    expect(loggedValue(logged, "followers")).toBe("0");
+    expect(loggedValue({ reach: Number.NaN }, "reach")).toBe("");
+    expect(loggedValue({}, "reach")).toBe("");
+    expect(loggedValue(undefined, "followers")).toBe("");
+  });
+
+  it("prefers what is being typed over the logged value, including an emptied field", () => {
+    expect(reachValue(undefined, logged, "reach")).toBe("900");
+    expect(reachValue({ reach: "1200" }, logged, "reach")).toBe("1200");
+    expect(reachValue({ reach: "" }, logged, "reach")).toBe("");
+    expect(reachValue({ reach: "1200" }, logged, "followers")).toBe("0");
+    expect(reachValue({}, undefined, "reach")).toBe("");
+  });
+
+  it("marks a row dirty only when a typed value differs from the logged one", () => {
+    expect(isReachDirty(undefined, logged)).toBe(false);
+    expect(isReachDirty({}, logged)).toBe(false);
+    expect(isReachDirty({ reach: "900" }, logged)).toBe(false);
+    expect(isReachDirty({ reach: " 900 " }, logged)).toBe(false);
+    expect(isReachDirty({ reach: "901" }, logged)).toBe(true);
+    expect(isReachDirty({ reach: "900", followers: "12" }, logged)).toBe(true);
+    expect(isReachDirty({ reach: "" }, logged)).toBe(true);
+    expect(isReachDirty({ reach: "" }, undefined)).toBe(false);
+    expect(isReachDirty({ followers: "5" }, undefined)).toBe(true);
+  });
+
+  it("groups rows by date in first-seen order, keeping row order inside a day", () => {
+    const rows = [
+      { date: "2026-11-24", id: "a" },
+      { date: "2026-11-23", id: "b" },
+      { date: "2026-11-24", id: "c" },
+    ];
+    expect(groupByDate(rows)).toEqual([
+      { date: "2026-11-24", rows: [rows[0], rows[2]] },
+      { date: "2026-11-23", rows: [rows[1]] },
+    ]);
+    expect(groupByDate([])).toEqual([]);
   });
 });

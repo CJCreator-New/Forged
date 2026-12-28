@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Icon, IconButton, Select, StatusText, TextInput, type IconName, type Tone } from "@/components/ui";
+import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Icon, Select, StatusText, TextInput, cx, type IconName, type Tone } from "@/components/ui";
 import { issueLabel, PLATFORM_LABELS } from "@/lib/client/parsers";
 import type { Channel, PostStatus } from "@/lib/schemas/enums";
 import type { WeekDayPostEntry } from "@/lib/schemas/week";
@@ -29,7 +29,7 @@ type PostCardProps = {
 
 function IssueList({ id, items, icon, ink }: { id?: string; items: string[]; icon: IconName; ink: string }) {
   return (
-    <ul id={id} className={`grid gap-1 ${ink}`}>
+    <ul id={id} className={cx("grid grid-cols-1 gap-1", ink)}>
       {items.map((msg) => (
         <li key={msg} className="flex items-start gap-1.5">
           <Icon name={icon} size={14} className="mt-0.5" />
@@ -42,7 +42,7 @@ function IssueList({ id, items, icon, ink }: { id?: string; items: string[]; ico
 
 function Checks({ lintId, hard, soft }: { lintId: string; hard: string[]; soft: string[] }) {
   return (
-    <div className="grid gap-2 text-meta">
+    <div className="grid grid-cols-1 gap-2 text-meta">
       {hard.length === 0 ? (
         <p className="flex items-center gap-1.5 font-medium text-success-text">
           <Icon name="circle-check" size={16} />
@@ -112,7 +112,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
 
   return (
     <Card as="section" aria-label={label} className="@container min-w-0">
-      <div className="grid gap-4 p-4 @md:p-6">
+      <div className="grid grid-cols-1 gap-4 p-4 @md:p-6">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="min-w-0">
             <h4 className="text-base font-semibold text-foreground">{channelName}</h4>
@@ -120,7 +120,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
               {cur.data.format === "carousel" ? "Carousel" : "Text"} · {LENGTH_LABEL[length] ?? length} · <span className="tabular-nums">{body.length}</span> characters
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
             {hard.length > 0 && (
               <Badge tone="danger" icon="circle-x">
                 Blocked
@@ -134,7 +134,6 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
             <Badge tone={badge.tone} icon={badge.icon}>
               {badge.word}
             </Badge>
-            <IconButton label={`Copy ${label}`} icon="copy" size="sm" disabled={body === ""} onClick={() => void actions.copyPost(target, body, label)} />
           </div>
         </div>
 
@@ -211,7 +210,10 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
             aria-label={`${showNote ? "Hide note" : "Add note"} for ${label}`}
             onClick={() => setShowNote((v) => !v)}
           >
-            {showNote ? "Hide note" : "Add note"}
+            Note
+          </Button>
+          <Button type="button" variant="ghost" size="sm" icon="copy" disabled={body === ""} aria-label={`Copy ${label}`} onClick={() => void actions.copyPost(target, body, label)}>
+            Copy
           </Button>
           <Button
             type="button"

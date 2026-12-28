@@ -40,15 +40,6 @@ export function getWeekDates(week: string): string[] {
   return isValidIsoWeek(week) ? calendarWeekDates(week) : [];
 }
 
-export function formatDayHeading(dateStr: string): string {
-  const parts = dateStr.split("-").map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return dateStr;
-  const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
-  const weekday = d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
-  const monthDay = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  return `${weekday}, ${monthDay}`;
-}
-
 function utcDate(dateStr: string): Date | null {
   const parts = dateStr.split("-").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
@@ -158,6 +149,16 @@ export function reachValue(draft: ReachDraft | undefined, entry: PerfEntry | und
 export function isReachDirty(draft: ReachDraft | undefined, entry: PerfEntry | undefined): boolean {
   if (!draft) return false;
   return (["reach", "followers"] as const).some((key) => draft[key] !== undefined && draft[key]!.trim() !== loggedValue(entry, key));
+}
+
+export function groupByDate<T extends { date: string }>(rows: readonly T[]): { date: string; rows: T[] }[] {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = groups.get(row.date);
+    if (list) list.push(row);
+    else groups.set(row.date, [row]);
+  }
+  return [...groups].map(([date, list]) => ({ date, rows: list }));
 }
 
 export function ratingToEditRating(rating: number): EditRating {

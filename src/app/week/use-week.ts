@@ -201,8 +201,10 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     });
   }
 
+  const loadingWeek = loadedWeek !== week;
+  const shown = loadingWeek ? null : weekState;
   const weekDates = useMemo(() => getWeekDates(week), [week]);
-  const days = useMemo(() => weekState?.days ?? [], [weekState]);
+  const days = useMemo(() => shown?.days ?? [], [shown]);
   const counts = useMemo(() => countPosts(days.flatMap((d) => d.posts)), [days]);
   const topic = brief.topic;
 
@@ -224,15 +226,17 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
   );
 
   const locked = busy !== "";
-  const loadingWeek = loadedWeek !== week;
 
   return {
     week,
     weekInput,
     weekInputError,
-    setWeekInput,
+    setWeekInput: (value: string) => {
+      setWeekInput(value);
+      setWeekInputError("");
+    },
     savedWeeks,
-    weekState,
+    weekState: shown,
     weekDates,
     days,
     counts,
@@ -240,7 +244,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     patchBrief,
     length,
     setLength,
-    pillarText: weekState?.pillar?.body?.trim() ?? "",
+    pillarText: shown?.pillar?.body?.trim() ?? "",
     problem,
     busy,
     locked,

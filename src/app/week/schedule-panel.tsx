@@ -27,10 +27,10 @@ function ScheduleSkeleton({ label }: { label: string }) {
   return (
     <div role="status" aria-label={label} className={LAYOUT}>
       <Skeleton className="h-16 rounded-xl @2xl:h-96" />
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <StatusText size="xs">{label}</StatusText>
         {PLATFORMS.map((ch) => (
-          <Card key={ch} pad="p-4 sm:p-6" className="grid gap-4">
+          <Card key={ch} pad="p-4 sm:p-6" className="grid grid-cols-1 gap-4">
             <Skeleton className="h-5 w-32" />
             <SkeletonText lines={4} />
           </Card>
@@ -81,7 +81,7 @@ export function SchedulePanel({ model, actions, day, today, onDay, onGoToBrief }
   }
 
   return (
-    <section {...tabPanelProps("week", "schedule")} aria-busy={loadingWeek || writing || undefined} className="grid gap-6">
+    <section {...tabPanelProps("week", "schedule")} aria-busy={loadingWeek || writing || undefined} className="grid grid-cols-1 gap-6">
       <SectionHeader
         title="Schedule"
         description={
@@ -108,7 +108,7 @@ export function SchedulePanel({ model, actions, day, today, onDay, onGoToBrief }
         ) : (
           <div className={LAYOUT}>
             <DayPicker idBase={DAYS} days={views} value={view.date} onChange={onDay} />
-            <div role="tabpanel" id={`${DAYS}-panel-${view.date}`} aria-labelledby={dayTabId(DAYS, view.date)} className="grid min-w-0 gap-4">
+            <div role="tabpanel" id={`${DAYS}-panel-${view.date}`} aria-labelledby={dayTabId(DAYS, view.date)} className="grid min-w-0 grid-cols-1 gap-4">
               <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
                   <h3 id={headingId} tabIndex={-1} className="scroll-mt-24 text-base font-semibold text-foreground">

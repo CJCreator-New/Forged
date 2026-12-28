@@ -18,10 +18,16 @@ import {
   postBody,
   weekGet,
   withPillar,
+  type Channel,
   type WeekStateFixture,
 } from "./mocks/week";
 
 type Calls = Awaited<ReturnType<typeof mockApi>>;
+
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const CHANNEL_NAMES: Record<Channel, string> = { linkedin: "LinkedIn", instagram: "Instagram", facebook: "Facebook" };
+const BAD_WEEK = "Week not recognised. Use the form 2026-W48.";
+const GENERATE_ALL = "Generate pillar and 21 posts";
 
 function gate() {
   let open!: () => void;
@@ -29,11 +35,20 @@ function gate() {
   return { p, open };
 }
 
+const weekInput = (page: Page) => page.getByRole("textbox", { name: "Week, like 2026-W48" });
+const goal = (page: Page) => page.getByLabel("Campaign goal");
+
+async function expectWeek(page: Page, week: string) {
+  await expect(weekInput(page)).toHaveValue(week);
+  await expect(page.getByText(`For ${week}. The pillar draft and all 21 posts are written from this.`)).toBeVisible();
+}
+
 async function setup(page: Page, table: ApiTable): Promise<Calls> {
   await page.clock.setFixedTime(FIXED_NOW);
   const calls = await mockApi(page, table);
   await page.goto("/week");
-  await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Campaign brief" })).toBeVisible();
+  await expectWeek(page, WEEK);
   return calls;
 }
 
@@ -44,31 +59,45 @@ function expectOnlyMocked(calls: Calls, table: ApiTable) {
 const bodiesOf = (calls: Calls, key: string) => calls.filter((c) => c.key === key).map((c) => c.body);
 
 const tab = (page: Page, name: RegExp | string) => page.getByRole("tab", { name });
+const scheduleTab = (page: Page) => tab(page, /^Schedule/);
 const panelAlert = (page: Page) => page.getByRole("alert").filter({ hasText: /\S/ });
+const toast = (page: Page, text: string) => page.getByRole("status").filter({ hasText: text });
+const dayName = (date: string) => DAY_NAMES[DATES.indexOf(date)];
+const postLabel = (date: string, channel: Channel) => `${dayName(date)} ${CHANNEL_NAMES[channel]} post`;
+const dayTab = (page: Page, date: string) => page.getByRole("tab", { name: new RegExp(`^${dayName(date)},`) });
 
-function card(page: Page, date: string, channel: (typeof CHANNELS)[number], tag = "v1"): Locator {
-  return page
-    .locator("div")
-    .filter({ hasText: postBody(date, channel, tag) })
-    .filter({ has: page.getByLabel("edit_rating") })
-    .last();
+async function openDay(page: Page, date: string) {
+  await scheduleTab(page).click();
+  await dayTab(page, date).click();
+  await expect(dayTab(page, date)).toHaveAttribute("aria-selected", "true");
 }
+
+function card(page: Page, date: string, channel: Channel): Locator {
+  return page.getByRole("region", { name: postLabel(date, channel) });
+}
+
+async function openCard(page: Page, date: string, channel: Channel): Promise<Locator> {
+  await openDay(page, date);
+  return card(page, date, channel);
+}
+
+const action = (c: Locator, verb: string, date: string, channel: Channel) => c.getByRole("button", { name: `${verb} ${postLabel(date, channel)}` });
+const rating = (c: Locator) => c.getByLabel("Edit rating");
+const needsReview = (c: Locator) => c.getByLabel("Needs review before export");
 
 test.describe("week planner: brief and generation", () => {
   test("loads the current ISO week from the clock, with empty brief and disabled actions", async ({ page }) => {
     const table = baseTable(emptyWeek());
     const calls = await setup(page, table);
 
-    await expect(page.getByRole("textbox", { name: "ISO Week (YYYY-Www)" })).toHaveValue(WEEK);
-    await expect(page.getByText("0 / 21 posts")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Generate all" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Export ZIP" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Generate pillar & 21 posts" })).toBeDisabled();
+    await expect(weekInput(page)).toHaveValue(WEEK);
+    await expect(page.getByText("Nov 23 to Nov 29, 2026")).toBeVisible();
+    await expect(scheduleTab(page)).toHaveText(/0\/21 posts/);
+    await expect(page.getByRole("button", { name: "Export week" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Generate pillar only" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toBeDisabled();
-    await expect(page.getByLabel("Saved weeks")).toBeVisible();
-    await expect(page.getByLabel("Saved weeks").locator("option")).toHaveText(["Select saved...", WEEK, PREV_WEEK]);
+    await expect(page.getByLabel("Saved weeks")).toBeEnabled();
+    await expect(page.getByLabel("Saved weeks").locator("option")).toHaveText(["Saved weeks", WEEK, PREV_WEEK]);
 
     await expect.poll(() => calls.map((c) => c.key)).toContain("GET /api/week");
     expect(calls.some((c) => c.key === "GET /api/perf")).toBe(false);
@@ -104,13 +133,21 @@ test.describe("week planner: brief and generation", () => {
       },
     });
     await page.goto("/week");
-    await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
-    await expect(page.getByLabel("Campaign goal *")).toBeDisabled();
-    await expect(page.getByLabel("Key points (one per line)")).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toBeDisabled();
+    await expect(page.getByRole("heading", { name: "Campaign brief" })).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: /^Brief/ })).toHaveAttribute("aria-busy", "true");
+    await expect(page.getByText(`Loading ${WEEK}…`)).toBeVisible();
+    await expect(goal(page)).toBeDisabled();
+    await expect(page.getByLabel("Key points")).toBeDisabled();
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Export week" })).toBeDisabled();
+    await tab(page, "Pillar").click();
+    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toHaveCount(0);
+    await tab(page, "Brief").click();
     hold.open();
-    await expect(page.getByLabel("Campaign goal *")).toBeEnabled();
-    await expect(page.getByLabel("Campaign goal *")).toHaveValue(BRIEF_DATA.goal);
+    await expect(goal(page)).toBeEnabled();
+    await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeEnabled();
+    await tab(page, "Pillar").click();
     await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toBeEnabled();
     expect(calls.some((c) => c.key === "POST /api/week")).toBe(false);
   });
@@ -118,15 +155,19 @@ test.describe("week planner: brief and generation", () => {
   test("a saved brief pre-fills the form", async ({ page }) => {
     const table = baseTable(withPillar());
     await setup(page, table);
-    await expect(page.getByLabel("Campaign goal *")).toHaveValue(BRIEF_DATA.goal);
+    await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
     await expect(page.getByLabel("Audience")).toHaveValue(BRIEF_DATA.audience);
-    await expect(page.getByLabel("Topic / theme")).toHaveValue(BRIEF_DATA.topic);
+    await expect(page.getByLabel("Topic or theme")).toHaveValue(BRIEF_DATA.topic);
     await expect(page.getByLabel("Angle")).toHaveValue(BRIEF_DATA.angle);
-    await expect(page.getByLabel("Key points (one per line)")).toHaveValue(BRIEF_DATA.key_points.join("\n"));
-    await expect(page.getByLabel("CTA")).toHaveValue(BRIEF_DATA.cta);
+    await expect(page.getByLabel("Key points")).toHaveValue(BRIEF_DATA.key_points.join("\n"));
+    await expect(page.getByLabel("Call to action")).toHaveValue(BRIEF_DATA.cta);
     await expect(page.getByLabel("Link")).toHaveValue(BRIEF_DATA.link);
+    await page.getByText("Output options").click();
     await expect(page.getByLabel("Format")).toHaveValue("text");
-    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toBeEnabled();
+    await expect(page.getByLabel("Length")).toHaveValue("medium");
+    await expect(tab(page, "Brief")).toHaveAccessibleName("Brief saved");
+    await expect(tab(page, "Pillar")).toHaveAccessibleName("Pillar saved");
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeEnabled();
   });
 
   test("generate all: exact request body, loading state, then reload and success", async ({ page }) => {
@@ -142,25 +183,30 @@ test.describe("week planner: brief and generation", () => {
     };
     const calls = await setup(page, table);
 
-    await page.getByLabel("Campaign goal *").fill("  Help ops leaders  ");
+    await goal(page).fill("  Help ops leaders  ");
     await page.getByLabel("Audience").fill("Ops managers");
-    await page.getByLabel("Topic / theme").fill("AI Ops");
+    await page.getByLabel("Topic or theme").fill("AI Ops");
     await page.getByLabel("Angle").fill("Handoffs");
-    await page.getByLabel("Key points (one per line)").fill(" First point \n\n Second point ");
-    await page.getByLabel("CTA").fill("Where does it break?");
+    await page.getByLabel("Key points").fill(" First point \n\n Second point ");
+    await page.getByLabel("Call to action").fill("Where does it break?");
     await page.getByLabel("Link").fill("https://example.com");
+    await page.getByText("Output options").click();
     await page.getByLabel("Format").selectOption("carousel");
     await page.getByLabel("Length").selectOption("long");
-    await page.getByLabel("Require manual review before export (healthcare / HR topics)").check();
+    await page.getByLabel("Require manual review before export").check();
 
-    await page.getByRole("button", { name: "Generate pillar & 21 posts" }).click();
-    await expect(page.getByRole("button", { name: "Generating week..." })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Generating...", exact: true })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Load" })).toBeDisabled();
+    await page.getByRole("button", { name: GENERATE_ALL }).click();
+    await expect(page.getByRole("button", { name: "Generating week…" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Generate pillar only" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Load week" })).toBeDisabled();
+    await expect(page.getByText("Writing the pillar draft and 21 posts. This can take a few minutes.")).toBeVisible();
     hold.open();
 
-    await expect(page.getByRole("status").filter({ hasText: "Pillar draft and 21 posts generated." })).toBeVisible();
-    await expect(page.getByText("21 / 21 posts")).toBeVisible();
+    await expect(toast(page, "Pillar draft and 21 posts generated.")).toBeVisible();
+    await expect(scheduleTab(page)).toHaveAttribute("aria-selected", "true");
+    await expect(scheduleTab(page)).toHaveText(/0\/21 reviewed/);
+    await expect(page.getByText("21 posts · 0 reviewed · 0 exported")).toBeVisible();
+    await expect(page.locator("#week-panel-schedule")).toBeFocused();
     expect(bodiesOf(calls, "POST /api/week")).toEqual([
       {
         week: WEEK,
@@ -195,13 +241,15 @@ test.describe("week planner: brief and generation", () => {
     };
     const calls = await setup(page, table);
 
-    await page.getByLabel("Campaign goal *").fill("Goal only");
+    await goal(page).fill("Goal only");
     await page.getByRole("button", { name: "Generate pillar only" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Pillar draft generated and saved to pillar.md." })).toBeVisible();
+    await expect(toast(page, "Pillar draft generated and saved to pillar.md.")).toBeVisible();
 
-    await tab(page, "Pillar").click();
+    await expect(tab(page, "Pillar")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByText(PILLAR_BODY)).toBeVisible();
     await page.getByRole("button", { name: "Generate 21 posts from pillar" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "21 posts generated from pillar.md." })).toBeVisible();
+    await expect(toast(page, "21 posts generated from pillar.md.")).toBeVisible();
+    await expect(scheduleTab(page)).toHaveAttribute("aria-selected", "true");
 
     expect(bodiesOf(calls, "POST /api/week")).toEqual([
       { week: WEEK, action: "pillar", brief: { goal: "Goal only", format: "text", review_required: false }, format: "text", length: "medium", reviewRequired: false },
@@ -214,12 +262,18 @@ test.describe("week planner: brief and generation", () => {
       ...baseTable(emptyWeek()),
       "POST /api/week": (route: Route) => route.fulfill({ status: 502, json: { error: "All models failed. Try again later." } }),
     };
-    await setup(page, table);
-    await page.getByLabel("Campaign goal *").fill("Goal");
-    await page.getByRole("button", { name: "Generate all" }).click();
+    const calls = await setup(page, table);
+    await goal(page).fill("Goal");
+    await page.getByRole("button", { name: GENERATE_ALL }).click();
     await expect(panelAlert(page)).toHaveText("All models failed. Try again later.");
-    await expect(page.getByLabel("Campaign goal *")).toHaveValue("Goal");
-    await expect(page.getByRole("button", { name: "Generate all" })).toBeEnabled();
+    await expect(goal(page)).toHaveValue("Goal");
+    await expect(tab(page, "Brief")).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => bodiesOf(calls, "POST /api/week").length).toBe(2);
+    expect(bodiesOf(calls, "POST /api/week")[1]).toEqual(bodiesOf(calls, "POST /api/week")[0]);
+    await expect(panelAlert(page)).toHaveText("All models failed. Try again later.");
   });
 
   test("generation failure without an error field falls back to a generic message", async ({ page }) => {
@@ -228,21 +282,27 @@ test.describe("week planner: brief and generation", () => {
       "POST /api/week": (route: Route) => route.fulfill({ status: 500, body: "oops" }),
     };
     await setup(page, table);
-    await page.getByLabel("Campaign goal *").fill("Goal");
-    await page.getByRole("button", { name: "Generate all" }).click();
+    await goal(page).fill("Goal");
+    await page.getByRole("button", { name: GENERATE_ALL }).click();
     await expect(panelAlert(page)).toHaveText("Generation failed.");
   });
 
   test("a whitespace-only goal keeps generation disabled", async ({ page }) => {
     await setup(page, baseTable(emptyWeek()));
-    await page.getByLabel("Campaign goal *").fill("   ");
-    await expect(page.getByRole("button", { name: "Generate all" })).toBeDisabled();
+    await goal(page).fill("   ");
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeDisabled();
     await expect(page.getByRole("button", { name: "Generate pillar only" })).toBeDisabled();
+    await page.getByLabel("Audience").focus();
+    await expect(panelAlert(page)).toHaveText("Campaign goal is empty. Add one sentence to generate the week.");
+    await expect(goal(page)).toHaveAttribute("aria-invalid", "true");
+    await goal(page).fill("A goal");
+    await expect(panelAlert(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeEnabled();
   });
 });
 
 test.describe("week planner: week selector", () => {
-  test("Prev / Next / saved-week select / Load fetch the right week", async ({ page }) => {
+  test("Previous / Next / saved-week select / Load fetch the right week", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(emptyWeek()),
       "GET /api/week": weekGet({ [WEEK]: emptyWeek(), [PREV_WEEK]: withPillar(PREV_WEEK) }),
@@ -251,42 +311,52 @@ test.describe("week planner: week selector", () => {
     const weekGets = () =>
       calls.filter((c) => c.key === "GET /api/week").length;
 
-    await page.getByRole("button", { name: "Prev", exact: true }).click();
-    await expect(page.getByRole("heading", { name: `Campaign brief (${PREV_WEEK})` })).toBeVisible();
-    await expect(page.getByLabel("Campaign goal *")).toHaveValue(BRIEF_DATA.goal);
-    await expect(page.getByRole("textbox", { name: "ISO Week (YYYY-Www)" })).toHaveValue(PREV_WEEK);
+    await page.getByRole("button", { name: "Previous week" }).click();
+    await expectWeek(page, PREV_WEEK);
+    await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+    await expect(page.getByText("Nov 16 to Nov 22, 2026")).toBeVisible();
 
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await expect(page.getByRole("heading", { name: `Campaign brief (${NEXT_WEEK})` })).toBeVisible();
-    await expect(page.getByLabel("Campaign goal *")).toHaveValue("");
+    await page.getByRole("button", { name: "Next week" }).click();
+    await page.getByRole("button", { name: "Next week" }).click();
+    await expectWeek(page, NEXT_WEEK);
+    await expect(goal(page)).toHaveValue("");
 
     await page.getByLabel("Saved weeks").selectOption(WEEK);
-    await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
+    await expectWeek(page, WEEK);
+    await expect(page.getByLabel("Saved weeks")).toHaveValue("");
 
     const before = weekGets();
-    await page.getByRole("button", { name: "Load" }).click();
+    await page.getByRole("button", { name: "Load week" }).click();
     await expect.poll(weekGets).toBeGreaterThan(before);
   });
 
   test("an invalid week shows a format error and does not navigate", async ({ page }) => {
     await setup(page, baseTable(emptyWeek()));
-    await page.getByRole("textbox", { name: "ISO Week (YYYY-Www)" }).fill("2026-48");
-    await page.getByRole("button", { name: "Load" }).click();
-    await expect(panelAlert(page)).toHaveText("Week must be in YYYY-Www format (for example 2026-W48).");
-    await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
+    await weekInput(page).fill("2026-48");
+    await page.getByRole("button", { name: "Load week" }).click();
+    await expect(panelAlert(page)).toHaveText(BAD_WEEK);
+    await expect(weekInput(page)).toHaveAttribute("aria-invalid", "true");
+    await expect(weekInput(page)).toHaveAccessibleDescription(BAD_WEEK);
+    await expect(page.getByText(`For ${WEEK}. The pillar draft and all 21 posts are written from this.`)).toBeVisible();
 
-    await page.getByRole("textbox", { name: "ISO Week (YYYY-Www)" }).fill("2026-W54");
-    await page.getByRole("textbox", { name: "ISO Week (YYYY-Www)" }).press("Enter");
-    await expect(panelAlert(page)).toHaveText("Week must be in YYYY-Www format (for example 2026-W48).");
+    await weekInput(page).fill("2026-W54");
+    await weekInput(page).press("Enter");
+    await expect(panelAlert(page)).toHaveText(BAD_WEEK);
+
+    await weekInput(page).fill(PREV_WEEK);
+    await weekInput(page).press("Enter");
+    await expectWeek(page, PREV_WEEK);
+    await expect(panelAlert(page)).toHaveCount(0);
   });
 
   test("a failed week load shows the API error", async ({ page }) => {
+    let fail = true;
     const table: ApiTable = {
       ...baseTable(emptyWeek()),
       "GET /api/week": async (route: Route) => {
         const w = new URL(route.request().url()).searchParams.get("week");
         if (!w) return { weeks: [] };
+        if (!fail) return withPillar();
         return route.fulfill({ status: 400, json: { error: "Week folder is unreadable." } });
       },
     };
@@ -294,16 +364,34 @@ test.describe("week planner: week selector", () => {
     await mockApi(page, table);
     await page.goto("/week");
     await expect(panelAlert(page)).toHaveText("Week folder is unreadable.");
-    await expect(page.getByLabel("Saved weeks")).toHaveCount(0);
+    await expect(page.getByLabel("Saved weeks")).toBeDisabled();
+    await expect(page.getByLabel("Saved weeks").locator("option")).toHaveText(["No saved weeks"]);
+
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+    await expect(panelAlert(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Try again" })).toHaveCount(0);
   });
 });
 
 test.describe("week planner: pillar", () => {
-  test("no pillar yet: hint text and save disabled", async ({ page }) => {
+  test("no pillar yet: empty state, and save stays disabled until there is text", async ({ page }) => {
     await setup(page, baseTable(emptyWeek()));
     await tab(page, "Pillar").click();
-    await expect(page.getByText("No pillar.md saved for this week yet. Generate one in Brief or write it below.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Save pillar.md" })).toBeDisabled();
+    await expect(page.getByText("No pillar draft for this week yet")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Generate 21 posts from pillar" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Write it yourself" }).click();
+    const editor = page.getByLabel("Pillar draft text");
+    await expect(editor).toBeFocused();
+    await expect(editor).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Save pillar" })).toBeDisabled();
+    await editor.fill("My own pillar.");
+    await expect(page.getByRole("button", { name: "Save pillar" })).toBeEnabled();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByText("No pillar draft for this week yet")).toBeVisible();
+    await page.getByRole("button", { name: "Go to brief" }).click();
+    await expect(tab(page, "Brief")).toHaveAttribute("aria-selected", "true");
   });
 
   test("edit and save pillar.md: PATCH body, status and reload", async ({ page }) => {
@@ -317,22 +405,30 @@ test.describe("week planner: pillar", () => {
     };
     const calls = await setup(page, table);
     await tab(page, "Pillar").click();
-    await expect(page.getByText(`Saved at content/weeks/${WEEK}/pillar.md`)).toBeVisible();
+    await expect(page.getByText(`content/weeks/${WEEK}/pillar.md`)).toBeVisible();
     await expect(page.getByText("openrouter:test/model:free")).toBeVisible();
-    const editor = page.getByLabel("Pillar draft content");
+    await expect(page.getByText(PILLAR_BODY)).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit pillar" }).click();
+    const editor = page.getByLabel("Pillar draft text");
     await expect(editor).toHaveValue(PILLAR_BODY);
+    await expect(editor).toBeFocused();
 
     await editor.fill("Edited pillar text.");
-    await page.getByRole("button", { name: "Save pillar.md" }).click();
+    await tab(page, "Brief").click();
+    await tab(page, "Pillar").click();
+    await expect(editor).toHaveValue("Edited pillar text.");
+    await page.getByRole("button", { name: "Save pillar" }).click();
     await expect.poll(() => bodiesOf(calls, "PATCH /api/week").length).toBe(1);
     await expect.poll(() => calls.filter((c) => c.key === "GET /api/week").length).toBeGreaterThanOrEqual(3);
-    await expect(page.getByRole("button", { name: "Save pillar.md" })).toBeEnabled();
-    await expect(page.getByRole("status").filter({ hasText: "Saved pillar.md." })).toBeVisible();
+    await expect(toast(page, "Saved pillar.md.")).toBeVisible();
     expect(bodiesOf(calls, "PATCH /api/week")).toEqual([{ week: WEEK, pillar: "Edited pillar text." }]);
-    await expect(editor).toHaveValue("Edited pillar text.");
+    await expect(editor).toHaveCount(0);
+    await expect(page.getByText("Edited pillar text.")).toBeVisible();
 
+    await page.getByRole("button", { name: "Edit pillar" }).click();
     await editor.fill("Second edit.");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Save pillar" }).click();
     await expect.poll(() => bodiesOf(calls, "PATCH /api/week").length).toBe(2);
     expect(bodiesOf(calls, "PATCH /api/week")[1]).toEqual({ week: WEEK, pillar: "Second edit." });
   });
@@ -342,25 +438,48 @@ test.describe("week planner: pillar", () => {
       ...baseTable(withPillar()),
       "PATCH /api/week": (route: Route) => route.fulfill({ status: 400, json: { error: "Pillar is too long." } }),
     };
-    await setup(page, table);
+    const calls = await setup(page, table);
     await tab(page, "Pillar").click();
-    await page.getByRole("button", { name: "Save pillar.md" }).click();
+    await page.getByRole("button", { name: "Edit pillar" }).click();
+    await page.getByLabel("Pillar draft text").fill("Too long.");
+    await page.getByRole("button", { name: "Save pillar" }).click();
     await expect(panelAlert(page)).toHaveText("Pillar is too long.");
+    await expect(page.getByLabel("Pillar draft text")).toHaveValue("Too long.");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => bodiesOf(calls, "PATCH /api/week")).toEqual([
+      { week: WEEK, pillar: "Too long." },
+      { week: WEEK, pillar: "Too long." },
+    ]);
   });
 });
 
 test.describe("week planner: schedule and post cards", () => {
   test("empty schedule shows the empty state and links back to Brief", async ({ page }) => {
     await setup(page, baseTable(emptyWeek()));
-    await tab(page, "Schedule (21)").click();
-    await expect(page.getByRole("heading", { name: `7-day schedule (${WEEK})` })).toBeVisible();
-    await expect(page.getByText(/No posts generated for\s+2026-W48\s+yet/)).toBeVisible();
-    await expect(page.getByText("No post generated for this slot yet.")).toHaveCount(21);
-    await page.getByRole("button", { name: "Go to Brief" }).click();
+    await scheduleTab(page).click();
+    await expect(page.getByRole("heading", { name: "Schedule", exact: true })).toBeVisible();
+    await expect(page.getByText(`No posts for ${WEEK} yet`)).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Days of the week" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Export week" })).toBeDisabled();
+    await page.getByRole("button", { name: "Go to brief" }).click();
     await expect(tab(page, "Brief")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#week-panel-brief")).toBeFocused();
   });
 
-  test("full week: 7 day headings, 21 cards with status, format, length and lint", async ({ page }) => {
+  test("a week with a missing slot shows an empty state for that slot only", async ({ page }) => {
+    const state = fullWeek();
+    state.days[2].posts = state.days[2].posts.filter((p) => p.platform !== "instagram");
+    await setup(page, baseTable(state));
+    await scheduleTab(page).click();
+    await expect(scheduleTab(page)).toHaveText(/0\/20 reviewed/);
+    await expect(dayTab(page, DATES[2])).toHaveAccessibleName("Wednesday, Nov 25: 0 of 2 reviewed");
+    await expect(page.getByText("No Instagram post for Wednesday yet")).toBeVisible();
+    await expect(card(page, DATES[2], "linkedin")).toBeVisible();
+    await expect(card(page, DATES[2], "instagram")).toHaveCount(0);
+    await expect(card(page, DATES[2], "facebook")).toBeVisible();
+  });
+
+  test("full week: 7 days in the overview, one day of cards at a time, with status, format, length and lint", async ({ page }) => {
     const longBody = "x".repeat(300);
     const state = fullWeek({
       [`${DATES[0]}|linkedin`]: { status: "reviewed" },
@@ -371,43 +490,91 @@ test.describe("week planner: schedule and post cards", () => {
     });
     state.days[2].posts[0].body = longBody;
     await setup(page, baseTable(state));
-    await expect(page.getByText("21 / 21 posts")).toBeVisible();
-    await tab(page, "Schedule (21)").click();
+    await expect(scheduleTab(page)).toHaveText(/3\/21 reviewed/);
+    await scheduleTab(page).click();
+    await expect(page.getByText("21 posts · 3 reviewed · 1 exported")).toBeVisible();
 
-    for (const [i, heading] of ["Mon, Nov 23", "Tue, Nov 24", "Wed, Nov 25", "Thu, Nov 26", "Fri, Nov 27", "Sat, Nov 28", "Sun, Nov 29"].entries()) {
-      await expect(page.getByRole("heading", { name: `Day ${i + 1} · ${heading} (${DATES[i]})` })).toBeVisible();
+    const days = page.getByRole("tablist", { name: "Days of the week" }).getByRole("tab");
+    await expect(days).toHaveCount(7);
+    await expect(dayTab(page, DATES[0])).toHaveAccessibleName("Monday, Nov 23: 3 of 3 reviewed, 1 blocked");
+    await expect(dayTab(page, DATES[1])).toHaveAccessibleName("Tuesday, Nov 24: 0 of 3 reviewed");
+    await expect(dayTab(page, DATES[0])).toContainText("LinkedInReviewed");
+    await expect(dayTab(page, DATES[0])).toContainText("InstagramExported");
+    await expect(dayTab(page, DATES[0])).toContainText("FacebookBlocked");
+    await expect(dayTab(page, DATES[0])).toContainText(postBody(DATES[0], "linkedin"));
+
+    for (const [i, heading] of ["Monday, Nov 23", "Tuesday, Nov 24", "Wednesday, Nov 25", "Thursday, Nov 26", "Friday, Nov 27", "Saturday, Nov 28", "Sunday, Nov 29"].entries()) {
+      await days.nth(i).click();
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible();
+      await expect(page.getByText(`Day ${i + 1} of 7 · ${DATES[i]}`)).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Regenerate / })).toHaveCount(3);
+      for (const ch of CHANNELS) await expect(card(page, DATES[i], ch)).toBeVisible();
     }
-    await expect(page.getByRole("button", { name: "Regenerate" })).toHaveCount(21);
 
+    await openDay(page, DATES[0]);
     const li = card(page, DATES[0], "linkedin");
-    await expect(li.getByText("reviewed", { exact: true })).toBeVisible();
-    await expect(li.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
-    await expect(li.getByText("Passed", { exact: true })).toBeVisible();
+    await expect(li.getByText("Reviewed", { exact: true })).toBeVisible();
+    await expect(li.getByRole("button", { name: /^Mark reviewed/ })).toHaveCount(0);
+    await expect(li.getByText("Checks passed")).toBeVisible();
+    await expect(li.getByText("Text · Medium ·")).toBeVisible();
 
     const ig = card(page, DATES[0], "instagram");
-    await expect(ig.getByText("exported", { exact: true })).toBeVisible();
-    await expect(ig.getByText("carousel", { exact: true })).toBeVisible();
-    await expect(ig.getByText("short", { exact: true })).toBeVisible();
+    await expect(ig.getByText("Exported", { exact: true })).toBeVisible();
+    await expect(ig.getByText("Carousel · Short ·")).toBeVisible();
 
     const fb = card(page, DATES[0], "facebook");
-    await expect(fb.getByText("rendered", { exact: true })).toBeVisible();
-    await expect(fb.getByText("1 hard fail")).toBeVisible();
+    await expect(fb.getByText("Rendered", { exact: true })).toBeVisible();
+    await expect(fb.getByText("Blocked", { exact: true })).toBeVisible();
+    await expect(fb.getByText("1 blocking issue")).toBeVisible();
     await expect(fb.getByText("H2: Em dash found.")).toBeVisible();
 
+    await openDay(page, DATES[1]);
     const warn = card(page, DATES[1], "linkedin");
-    await expect(warn.getByText("Passed (2 warnings)")).toBeVisible();
+    await expect(warn.getByText("Checks passed")).toBeVisible();
+    await expect(warn.getByText("2 warnings")).toBeVisible();
     await expect(warn.getByText("S1: AI-tell word")).toBeVisible();
     await expect(warn.getByText("S3: Two questions.")).toBeVisible();
 
     const unknown = card(page, DATES[1], "instagram");
-    await expect(unknown.getByText("draft", { exact: true })).toBeVisible();
-    await expect(unknown.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
+    await expect(unknown.getByText("Draft", { exact: true })).toBeVisible();
+    await expect(action(unknown, "Mark reviewed:", DATES[1], "instagram")).toBeVisible();
 
-    await expect(page.getByText(`${"x".repeat(220)}...`)).toBeVisible();
-    await page.getByRole("button", { name: "Show full post" }).click();
-    await expect(page.getByText(longBody, { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Show less" }).click();
-    await expect(page.getByText(`${"x".repeat(220)}...`)).toBeVisible();
+    await openDay(page, DATES[2]);
+    const long = card(page, DATES[2], "linkedin");
+    await expect(long.getByText(longBody, { exact: true })).toBeVisible();
+    await expect(long.getByText("300 characters")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show full post" })).toHaveCount(0);
+  });
+
+  test("today is selected first; day tabs, arrow keys and the next-day button switch the detail", async ({ page }) => {
+    await setup(page, baseTable(fullWeek()));
+    await scheduleTab(page).click();
+    await expect(dayTab(page, DATES[2])).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Wednesday, Nov 25" })).toBeVisible();
+    await expect(page.getByRole("tabpanel", { name: /^Wednesday/ })).toBeVisible();
+
+    await dayTab(page, DATES[2]).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(dayTab(page, DATES[3])).toBeFocused();
+    await expect(dayTab(page, DATES[3])).toHaveAttribute("aria-selected", "true");
+    await expect(dayTab(page, DATES[2])).toHaveAttribute("tabindex", "-1");
+    await expect(page.getByRole("heading", { name: "Thursday, Nov 26" })).toBeVisible();
+    await page.keyboard.press("End");
+    await expect(dayTab(page, DATES[6])).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Next day/ })).toHaveCount(0);
+    await page.keyboard.press("Home");
+    await expect(dayTab(page, DATES[0])).toBeFocused();
+    await expect(page.getByRole("button", { name: /^Previous day/ })).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Next day: Tuesday" }).click();
+    await expect(dayTab(page, DATES[1])).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("heading", { name: "Tuesday, Nov 24" })).toBeFocused();
+    await page.getByRole("button", { name: "Previous day: Monday" }).click();
+    await expect(page.getByRole("heading", { name: "Monday, Nov 23" })).toBeFocused();
+
+    await tab(page, "Brief").click();
+    await scheduleTab(page).click();
+    await expect(dayTab(page, DATES[0])).toHaveAttribute("aria-selected", "true");
   });
 
   test("regenerate one post: request body with note, reload, only that card changes", async ({ page }) => {
@@ -421,24 +588,24 @@ test.describe("week planner: schedule and post cards", () => {
       },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
 
-    const c = card(page, target.date, target.channel);
-    await c.getByRole("button", { name: "+ Note" }).click();
-    await c.getByLabel("Optional regeneration note").fill("  shorter hook  ");
-    await expect(c.getByRole("button", { name: "Hide note" })).toBeVisible();
-    await c.getByRole("button", { name: "Regenerate" }).click();
+    const c = await openCard(page, target.date, target.channel);
+    await action(c, "Add note for", target.date, target.channel).click();
+    await c.getByLabel("Note for the rewrite").fill("  shorter hook  ");
+    await expect(action(c, "Hide note for", target.date, target.channel)).toHaveAttribute("aria-expanded", "true");
+    await action(c, "Regenerate", target.date, target.channel).click();
 
-    const updated = card(page, target.date, target.channel, "v2");
-    await expect(updated.getByRole("status")).toHaveText("Post regenerated.");
-    await expect(updated.getByLabel("Optional regeneration note")).toHaveCount(0);
+    await expect(c.getByRole("status")).toHaveText("Post regenerated.");
+    await expect(c.getByText(postBody(target.date, target.channel, "v2"))).toBeVisible();
+    await expect(c.getByLabel("Note for the rewrite")).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/week/regenerate")).toEqual([
       { week: WEEK, date: target.date, channel: target.channel, feedback: "shorter hook" },
     ]);
     for (const date of DATES) {
+      await openDay(page, date);
       for (const ch of CHANNELS) {
-        if (date === target.date && ch === target.channel) continue;
-        await expect(page.getByText(postBody(date, ch, "v1"))).toHaveCount(1);
+        const tag = date === target.date && ch === target.channel ? "v2" : "v1";
+        await expect(card(page, date, ch).getByText(postBody(date, ch, tag), { exact: true })).toBeVisible();
       }
     }
     await expect(page.getByText(postBody(target.date, target.channel, "v1"))).toHaveCount(0);
@@ -450,11 +617,16 @@ test.describe("week planner: schedule and post cards", () => {
       "POST /api/week/regenerate": (route: Route) => route.fulfill({ status: 500, json: { error: "Model timed out." } }),
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[0], "linkedin");
-    await c.getByRole("button", { name: "Regenerate" }).click();
+    const c = await openCard(page, DATES[0], "linkedin");
+    await action(c, "Regenerate", DATES[0], "linkedin").click();
     await expect(c.getByRole("alert")).toHaveText("Model timed out.");
     expect(bodiesOf(calls, "POST /api/week/regenerate")).toEqual([{ week: WEEK, date: DATES[0], channel: "linkedin" }]);
+
+    await openDay(page, DATES[1]);
+    await openDay(page, DATES[0]);
+    await expect(c.getByRole("alert")).toHaveText("Model timed out.");
+    await action(c, "Try again:", DATES[0], "linkedin").click();
+    await expect.poll(() => bodiesOf(calls, "POST /api/week/regenerate").length).toBe(2);
   });
 
   test("regenerate shows a busy state and disables the card's controls", async ({ page }) => {
@@ -467,14 +639,13 @@ test.describe("week planner: schedule and post cards", () => {
       },
     };
     await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[0], "linkedin");
-    await c.getByRole("button", { name: "Regenerate" }).click();
-    await expect(c.getByRole("button", { name: "Regenerating..." })).toBeDisabled();
-    await expect(c.getByRole("button", { name: "Export" })).toBeDisabled();
-    await expect(c.getByLabel("edit_rating")).toBeDisabled();
-    await expect(c.getByLabel("review_required")).toBeDisabled();
-    await expect(card(page, DATES[0], "facebook").getByRole("button", { name: "Regenerate" })).toBeEnabled();
+    const c = await openCard(page, DATES[0], "linkedin");
+    await action(c, "Regenerate", DATES[0], "linkedin").click();
+    await expect(action(c, "Regenerating", DATES[0], "linkedin")).toBeDisabled();
+    await expect(action(c, "Export", DATES[0], "linkedin")).toBeDisabled();
+    await expect(rating(c)).toBeDisabled();
+    await expect(needsReview(c)).toBeDisabled();
+    await expect(action(card(page, DATES[0], "facebook"), "Regenerate", DATES[0], "facebook")).toBeEnabled();
     hold.open();
     await expect(c.getByRole("status")).toHaveText("Post regenerated.");
   });
@@ -485,10 +656,9 @@ test.describe("week planner: schedule and post cards", () => {
       "POST /api/week/regenerate": () => ({ ok: true, result: { skipped: true, notes: ["skipped_reviewed"] } }),
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[0], "linkedin");
+    const c = await openCard(page, DATES[0], "linkedin");
     const before = calls.filter((x) => x.key.startsWith("GET /api/week?")).length;
-    await c.getByRole("button", { name: "Regenerate" }).click();
+    await action(c, "Regenerate", DATES[0], "linkedin").click();
     await expect(c.getByRole("status")).toHaveText("Not regenerated: this post is already reviewed or exported, so it was kept as is.");
     expect(calls.filter((x) => x.key.startsWith("GET /api/week?")).length).toBe(before);
   });
@@ -501,7 +671,7 @@ test.describe("week planner: schedule and post cards", () => {
     await setup(page, table);
     await tab(page, "Pillar").click();
     await page.getByRole("button", { name: "Generate 21 posts from pillar" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "21 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged." })).toBeVisible();
+    await expect(toast(page, "21 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.")).toBeVisible();
   });
 
   test("edit rating: maps 1-5 to the API enum, clears, and shows the saved rating", async ({ page }) => {
@@ -514,15 +684,14 @@ test.describe("week planner: schedule and post cards", () => {
       },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
 
-    await expect(card(page, DATES[0], "linkedin").getByLabel("edit_rating")).toHaveValue("3");
+    await expect(rating(await openCard(page, DATES[0], "linkedin"))).toHaveValue("3");
 
-    const c = card(page, target.date, target.channel);
-    const select = c.getByLabel("edit_rating");
+    const c = await openCard(page, target.date, target.channel);
+    const select = rating(c);
     await expect(select).toHaveValue("");
     await expect(select.locator("option")).toHaveText([
-      "Rate 1–5...", "1 — Heavy rewrite", "2 — Major edits", "3 — Light edits", "4 — Minor tweak", "5 — Ready as-is",
+      "Not rated", "1 · Heavy rewrite", "2 · Major edits", "3 · Light edits", "4 · Minor tweak", "5 · Ready as-is",
     ]);
 
     await select.selectOption("4");
@@ -555,18 +724,20 @@ test.describe("week planner: schedule and post cards", () => {
       },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[4], "linkedin");
+    const c = await openCard(page, DATES[4], "linkedin");
+    await expect(dayTab(page, DATES[4])).toHaveAccessibleName("Friday, Nov 27: 0 of 3 reviewed");
 
-    await c.getByRole("button", { name: "Mark reviewed" }).click();
+    await action(c, "Mark reviewed:", DATES[4], "linkedin").click();
     await expect(c.getByRole("status")).toHaveText("Marked reviewed.");
-    await expect(c.getByText("reviewed", { exact: true })).toBeVisible();
-    await expect(c.getByRole("button", { name: "Mark reviewed" })).toHaveCount(0);
+    await expect(c.getByText("Reviewed", { exact: true })).toBeVisible();
+    await expect(c.getByRole("button", { name: /^Mark reviewed/ })).toHaveCount(0);
+    await expect(dayTab(page, DATES[4])).toHaveAccessibleName("Friday, Nov 27: 1 of 3 reviewed");
+    await expect(scheduleTab(page)).toHaveText(/1\/21 reviewed/);
 
-    await c.getByLabel("review_required").click();
+    await needsReview(c).click();
     await expect(c.getByRole("status")).toHaveText("Review required.");
-    await expect(c.getByLabel("review_required")).toBeChecked();
-    await c.getByLabel("review_required").click();
+    await expect(needsReview(c)).toBeChecked();
+    await needsReview(c).click();
     await expect(c.getByRole("status")).toHaveText("Review optional.");
 
     expect(bodiesOf(calls, "PATCH /api/week")).toEqual([
@@ -587,15 +758,15 @@ test.describe("week planner: schedule and post cards", () => {
       },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[2], "instagram");
-    const box = c.getByLabel("review_required");
+    const c = await openCard(page, DATES[2], "instagram");
+    const box = needsReview(c);
 
     await expect(box).not.toBeChecked();
     await box.click();
     await expect(box).toBeChecked();
     await expect(box).toBeDisabled();
-    await expect(c.getByRole("status")).toHaveCount(0);
+    await expect(c.getByText("Needs review", { exact: true })).toBeVisible();
+    await expect(c.getByRole("status")).toHaveText("");
     hold.open();
     await expect(c.getByRole("status")).toHaveText("Review required.");
     await expect(box).toBeChecked();
@@ -613,9 +784,8 @@ test.describe("week planner: schedule and post cards", () => {
       },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[3], "facebook");
-    const box = c.getByLabel("review_required");
+    const c = await openCard(page, DATES[3], "facebook");
+    const box = needsReview(c);
 
     await expect(box).toBeChecked();
     await box.click();
@@ -624,10 +794,11 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(c.getByRole("alert")).toHaveText("Post changed on disk.");
     await expect(box).toBeChecked();
     await expect(box).toBeEnabled();
+    await expect(action(c, "Try again:", DATES[3], "facebook")).toBeVisible();
     expect(bodiesOf(calls, "PATCH /api/week")).toEqual([{ week: WEEK, date: DATES[3], channel: "facebook", review_required: false }]);
   });
 
-  test("Export is disabled with the hard fails as its description, and enabled on a clean card", async ({ page }) => {
+  test("Export is disabled with the blocking issues as its description, and enabled on a clean card", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(
         fullWeek({ [`${DATES[1]}|facebook`]: { lint: { hard: [{ id: "H2", message: "Em dash found." }, "H1: Emoji found."], soft: ["S1: AI-tell word"] } } }),
@@ -635,16 +806,16 @@ test.describe("week planner: schedule and post cards", () => {
       "POST /api/export/post": { ok: true, markdown: "# exported post\n" },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
+    await openDay(page, DATES[1]);
 
     const bad = card(page, DATES[1], "facebook");
-    const badExport = bad.getByRole("button", { name: "Export" });
+    const badExport = action(bad, "Export", DATES[1], "facebook");
     await expect(badExport).toBeDisabled();
-    await expect(badExport).toHaveAccessibleDescription("2 hard fails H2: Em dash found. H1: Emoji found.");
-    await expect(bad.getByRole("button", { name: "Regenerate" })).toBeEnabled();
+    await expect(badExport).toHaveAccessibleDescription("2 blocking issues H2: Em dash found. H1: Emoji found.");
+    await expect(action(bad, "Regenerate", DATES[1], "facebook")).toBeEnabled();
 
     const clean = card(page, DATES[1], "linkedin");
-    const cleanExport = clean.getByRole("button", { name: "Export" });
+    const cleanExport = action(clean, "Export", DATES[1], "linkedin");
     await expect(cleanExport).toBeEnabled();
     await expect(cleanExport).not.toHaveAttribute("aria-describedby");
     await expect(cleanExport).toHaveAccessibleDescription("");
@@ -656,11 +827,16 @@ test.describe("week planner: schedule and post cards", () => {
       ...baseTable(fullWeek()),
       "PATCH /api/week": (route: Route) => route.fulfill({ status: 409, json: { error: "Post changed on disk." } }),
     };
-    await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[0], "linkedin");
-    await c.getByRole("button", { name: "Mark reviewed" }).click();
+    const calls = await setup(page, table);
+    const c = await openCard(page, DATES[0], "linkedin");
+    await action(c, "Mark reviewed:", DATES[0], "linkedin").click();
     await expect(c.getByRole("alert")).toHaveText("Post changed on disk.");
+    await expect(c.getByRole("status")).toHaveText("");
+    await action(c, "Try again:", DATES[0], "linkedin").click();
+    await expect.poll(() => bodiesOf(calls, "PATCH /api/week")).toEqual([
+      { week: WEEK, date: DATES[0], channel: "linkedin", status: "reviewed" },
+      { week: WEEK, date: DATES[0], channel: "linkedin", status: "reviewed" },
+    ]);
   });
 
   test("export one post: request body, markdown download, status becomes exported", async ({ page }) => {
@@ -669,15 +845,15 @@ test.describe("week planner: schedule and post cards", () => {
       "POST /api/export/post": { ok: true, markdown: "# exported post\n" },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[5], "facebook");
+    const c = await openCard(page, DATES[5], "facebook");
 
     const download = page.waitForEvent("download");
-    await c.getByRole("button", { name: "Export" }).click();
+    await action(c, "Export", DATES[5], "facebook").click();
     const d = await download;
     expect(d.suggestedFilename()).toBe(`${DATES[5]}-facebook.md`);
-    await expect(c.getByRole("status")).toHaveText("Exported as markdown.");
-    await expect(c.getByText("exported", { exact: true })).toBeVisible();
+    await expect(toast(page, "Exported Saturday Facebook post as markdown.")).toBeVisible();
+    await expect(c.getByText("Exported", { exact: true })).toBeVisible();
+    await expect(dayTab(page, DATES[5])).toHaveAccessibleName("Saturday, Nov 28: 1 of 3 reviewed");
     expect(bodiesOf(calls, "POST /api/export/post")).toEqual([{ week: WEEK, date: DATES[5], channel: "facebook", scope: "week" }]);
   });
 
@@ -688,11 +864,27 @@ test.describe("week planner: schedule and post cards", () => {
         route.fulfill({ status: 422, json: { error: "Export blocked.", reasons: ["H1: Emoji found.", "Review required before export."] } }),
     };
     await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    const c = card(page, DATES[0], "instagram");
-    await c.getByRole("button", { name: "Export" }).click();
+    const c = await openCard(page, DATES[0], "instagram");
+    await action(c, "Export", DATES[0], "instagram").click();
     await expect(c.getByRole("alert")).toHaveText("H1: Emoji found. Review required before export.");
-    await expect(c.getByText("draft", { exact: true })).toBeVisible();
+    await expect(c.getByText("Draft", { exact: true })).toBeVisible();
+  });
+
+  test("copy puts the post and the pillar text on the clipboard", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const table = baseTable(fullWeek());
+    const calls = await setup(page, table);
+    const c = await openCard(page, DATES[1], "linkedin");
+    await action(c, "Copy", DATES[1], "linkedin").click();
+    await expect(toast(page, "Copied Tuesday LinkedIn post.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(postBody(DATES[1], "linkedin"));
+
+    await tab(page, "Pillar").click();
+    await page.getByRole("button", { name: "Copy pillar" }).click();
+    await expect(toast(page, "Copied pillar draft.")).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PILLAR_BODY);
+    expectOnlyMocked(calls, table);
+    expect(calls.filter((x) => !x.key.startsWith("GET "))).toEqual([]);
   });
 });
 
@@ -704,11 +896,11 @@ test.describe("week planner: ZIP export", () => {
         route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from("PK\u0003\u0004zip") }),
     };
     const calls = await setup(page, table);
-    await expect(page.getByRole("button", { name: "Export ZIP" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Export week" })).toBeEnabled();
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export ZIP" }).click();
+    await page.getByRole("button", { name: "Export week" }).click();
     expect((await download).suggestedFilename()).toBe(`${WEEK}.zip`);
-    await expect(page.getByRole("status").filter({ hasText: `Downloaded ${WEEK}.zip.` })).toBeVisible();
+    await expect(toast(page, `Downloaded ${WEEK}.zip.`)).toBeVisible();
     expect(calls.filter((c) => c.key === `POST /api/export/${WEEK}`)).toHaveLength(1);
   });
 
@@ -724,10 +916,10 @@ test.describe("week planner: ZIP export", () => {
         ),
     };
     await setup(page, table);
-    await page.getByRole("button", { name: "Export ZIP" }).click();
+    await page.getByRole("button", { name: "Export week" }).click();
     await expect(panelAlert(page)).toHaveText("2026-11-23 linkedin: H2 em dash. 2026-11-24 facebook: review required.");
     mode = "error";
-    await page.getByRole("button", { name: "Export ZIP" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(panelAlert(page)).toHaveText("Week not found.");
   });
 
@@ -741,27 +933,32 @@ test.describe("week planner: ZIP export", () => {
       },
     };
     await setup(page, table);
-    await page.getByRole("button", { name: "Export ZIP" }).click();
-    await expect(page.getByRole("button", { name: "Exporting ZIP..." })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Generate all" })).toBeDisabled();
+    await page.getByRole("button", { name: "Export week" }).click();
+    await expect(page.getByRole("button", { name: "Exporting week…" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: GENERATE_ALL })).toBeDisabled();
     hold.open();
-    await expect(page.getByRole("button", { name: "Export ZIP" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Export week" })).toBeEnabled();
   });
 });
 
 test.describe("week planner: performance panel", () => {
   const perfTab = (page: Page) => tab(page, "Performance");
+  const resetButton = (page: Page) => page.getByRole("button", { name: "Reset log" });
+  const reach = (page: Page, date: string, channel: Channel) => page.getByLabel(`Reach, ${dayName(date)} ${CHANNEL_NAMES[channel]}`);
+  const followers = (page: Page, date: string, channel: Channel) => page.getByLabel(`Followers, ${dayName(date)} ${CHANNEL_NAMES[channel]}`);
 
-  test("below threshold: count, remaining, progress, reset disabled", async ({ page }) => {
+  test("below threshold: count, remaining, progress, reset enabled", async ({ page }) => {
     const table = baseTable(fullWeek(), perfState({ loggedCount: 15 }));
     const calls = await setup(page, table);
     await perfTab(page).click();
     await expect(page.getByRole("heading", { name: "Performance loop" })).toBeVisible();
-    await expect(page.getByText("15 / 20 posts logged")).toBeVisible();
+    await expect(page.getByText("15 of 20 posts logged")).toBeVisible();
     await expect(page.getByText("5 more logged posts needed before angle ranking turns on.")).toBeVisible();
     await expect(page.getByRole("progressbar", { name: "Performance loop progress" })).toHaveAttribute("aria-valuenow", "75");
     await expect(page.getByText("Ranking active")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Reset Log" })).toBeEnabled();
+    await expect(page.getByText("Ranking off")).toBeVisible();
+    await expect(page.getByText("Not enough logged posts to rank angles")).toBeVisible();
+    await expect(resetButton(page)).toBeEnabled();
     await expect.poll(() => calls.some((c) => c.key === "GET /api/perf")).toBe(true);
     expect(calls.find((c) => c.key === "GET /api/perf")).toBeTruthy();
   });
@@ -775,8 +972,8 @@ test.describe("week planner: performance panel", () => {
     logged = 0;
     await tab(page, "Brief").click();
     await perfTab(page).click();
-    await expect(page.getByText("0 / 20 posts logged")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Reset Log" })).toBeDisabled();
+    await expect(page.getByText("0 of 20 posts logged")).toBeVisible();
+    await expect(resetButton(page)).toBeDisabled();
   });
 
   test("ranked state lists angles in order with reasons, reach and counts", async ({ page }) => {
@@ -806,21 +1003,29 @@ test.describe("week planner: performance panel", () => {
     await setup(page, baseTable(fullWeek(), perfState({ enabled: false, loggedCount: 3 })));
     await perfTab(page).click();
     await expect(page.getByText("Performance loop is turned off in Settings.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Open Settings" })).toHaveAttribute("href", "/settings");
+    await expect(page.getByRole("heading", { name: "Ranked angle insights" })).toHaveCount(0);
   });
 
-  test("endpoint unavailable: explanation, buttons disabled", async ({ page }) => {
+  test("endpoint unavailable: explanation, retry, no logging controls", async ({ page }) => {
+    let down = true;
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      "GET /api/perf": (route: Route) => route.fulfill({ status: 500, json: { error: "boom" } }),
+      "GET /api/perf": (route: Route) => (down ? route.fulfill({ status: 500, json: { error: "boom" } }) : perfState({ loggedCount: 4 })),
     };
     await setup(page, table);
     await perfTab(page).click();
-    await expect(page.getByText("Performance endpoint (/api/perf) is not available right now. Week planning still works normally.")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Log metrics" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Reset Log" })).toBeDisabled();
+    await expect(panelAlert(page)).toHaveText("Could not load the performance log from /api/perf. Week planning still works. Check that the app is running, then try again.");
+    await expect(page.getByRole("button", { name: "Save reach" })).toHaveCount(0);
+    await expect(page.getByText("Log a post from outside this week")).toHaveCount(0);
+    await expect(resetButton(page)).toBeDisabled();
+    down = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("4 of 20 posts logged")).toBeVisible();
+    await expect(panelAlert(page)).toHaveCount(0);
   });
 
-  test("reset: DELETE, refetch, success status", async ({ page }) => {
+  test("reset: confirm, DELETE, refetch, success status", async ({ page }) => {
     let logged = 7;
     const table: ApiTable = {
       ...baseTable(fullWeek()),
@@ -832,10 +1037,18 @@ test.describe("week planner: performance panel", () => {
     };
     const calls = await setup(page, table);
     await perfTab(page).click();
-    await expect(page.getByText("7 / 20 posts logged")).toBeVisible();
-    await page.getByRole("button", { name: "Reset Log" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Performance log reset." })).toBeVisible();
-    await expect(page.getByText("0 / 20 posts logged")).toBeVisible();
+    await expect(page.getByText("7 of 20 posts logged")).toBeVisible();
+    await resetButton(page).click();
+    const dialog = page.getByRole("dialog", { name: "Reset the performance log?" });
+    await expect(dialog).toContainText("7 logged posts");
+    await dialog.getByRole("button", { name: "Keep log" }).click();
+    await expect(dialog).toBeHidden();
+    expect(calls.filter((c) => c.key === "DELETE /api/perf")).toHaveLength(0);
+
+    await resetButton(page).click();
+    await dialog.getByRole("button", { name: "Reset log" }).click();
+    await expect(toast(page, "Performance log reset.")).toBeVisible();
+    await expect(page.getByText("0 of 20 posts logged")).toBeVisible();
     expect(calls.filter((c) => c.key === "DELETE /api/perf")).toHaveLength(1);
   });
 
@@ -846,75 +1059,93 @@ test.describe("week planner: performance panel", () => {
     };
     await setup(page, table);
     await perfTab(page).click();
-    await page.getByRole("button", { name: "Reset Log" }).click();
+    await resetButton(page).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Reset log" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Log is locked." })).toBeVisible();
+    await expect(page.getByText("3 of 20 posts logged")).toBeVisible();
   });
 
-  test("log metrics for a selected post sends the strict payload", async ({ page }) => {
-    let logged = 2;
+  test("logging reach for posts in the table sends the strict payload per changed row", async ({ page }) => {
+    let entries: unknown[] = [{ date: DATES[0], post_id: `${DATES[0]}-linkedin`, platform: "linkedin", topic: "AI Ops", format: "text", reach: 900, followers: 500 }];
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      "GET /api/perf": () => perfState({ loggedCount: logged }),
-      "POST /api/perf": () => {
-        logged = 3;
+      "GET /api/perf": () => ({ ...perfState({ loggedCount: entries.length + 1 }), entries }),
+      "POST /api/perf": (_r: Route, body: unknown) => {
+        entries = [...entries, body];
         return { ok: true };
       },
     };
     const calls = await setup(page, table);
     await perfTab(page).click();
-    await page.getByRole("button", { name: "Log metrics" }).click();
-    await expect(page.getByRole("button", { name: "Hide metrics form" })).toBeVisible();
 
-    const postSelect = page.getByLabel("Post (optional)");
-    await expect(postSelect.locator("option")).toHaveCount(22);
-    await postSelect.selectOption({ label: `${DATES[1]} · instagram (text)` });
-    await expect(page.getByLabel("Topic (for angle ranking)")).toHaveCount(0);
-    await page.getByLabel("Reach").fill("1200");
-    await page.getByLabel("Followers").fill("540");
-    await page.getByRole("button", { name: "Save metrics" }).click();
+    const region = page.getByRole("region", { name: `Reach and followers by post, ${WEEK}` });
+    await expect(region.getByRole("spinbutton", { name: /^Reach, / })).toHaveCount(21);
+    await expect(region.getByRole("rowheader", { name: "Tuesday, Nov 24" })).toBeVisible();
+    await expect(region.getByRole("row").filter({ hasText: "Logged" })).toHaveCount(1);
+    await expect(reach(page, DATES[0], "linkedin")).toHaveValue("900");
+    await expect(reach(page, DATES[0], "linkedin")).toHaveAttribute("inputmode", "numeric");
+    await expect(page.getByRole("button", { name: "Save reach" })).toBeDisabled();
+    await expect(page.getByLabel("Topic")).toBeHidden();
 
-    await expect(page.getByRole("status").filter({ hasText: "Metrics logged." })).toBeVisible();
-    await expect(page.getByText("3 / 20 posts logged")).toBeVisible();
-    await expect(page.getByLabel("Reach")).toHaveValue("");
+    await reach(page, DATES[1], "instagram").fill("1200");
+    await followers(page, DATES[1], "instagram").fill("540");
+    await expect(page.getByText("1 row changed, not saved yet.")).toBeVisible();
+    await page.getByRole("button", { name: "Save reach" }).click();
+
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    await expect(page.getByText("3 of 20 posts logged")).toBeVisible();
+    await expect(reach(page, DATES[1], "instagram")).toHaveValue("1200");
+    await expect(region.getByRole("row").filter({ hasText: "Logged" })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Save reach" })).toBeDisabled();
     for (const dead of ["Likes", "Comments", "Shares"]) await expect(page.getByLabel(dead)).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
       { post_id: `${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
     ]);
   });
 
-  test("manual metrics entry uses today's date from the clock and the manual fields", async ({ page }) => {
+  test("manual entry uses today's date from the clock and the manual fields", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(emptyWeek()),
       "POST /api/perf": { ok: true },
     };
     const calls = await setup(page, table);
     await perfTab(page).click();
-    await page.getByRole("button", { name: "Log metrics" }).click();
-    await expect(page.getByLabel("Post (optional)").locator("option")).toHaveText(["General / manual entry"]);
+    await expect(page.getByRole("region", { name: `Reach and followers by post, ${WEEK}` })).toHaveCount(0);
+    await expect(page.getByText("This week has no posts yet. You can still log a post from another day below.")).toBeVisible();
     await expect(page.getByLabel("Date")).toHaveValue("2026-11-25");
-    await page.getByLabel("Platform").selectOption("facebook");
+    await page.getByLabel("Channel").selectOption("facebook");
     await page.getByLabel("Format").selectOption("carousel");
-    await page.getByLabel("Topic (for angle ranking)").fill("  HR  ");
-    await page.getByLabel("Reach").fill("300");
-    await page.getByRole("button", { name: "Save metrics" }).click();
-    await expect(page.getByRole("status").filter({ hasText: "Metrics logged." })).toBeVisible();
+    await page.getByLabel("Topic").fill("  HR  ");
+    await page.getByLabel("Reach", { exact: true }).fill("300");
+    await page.getByRole("button", { name: "Save entry" }).click();
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    await expect(page.getByLabel("Reach", { exact: true })).toHaveValue("");
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
       { post_id: "2026-11-25-facebook", date: "2026-11-25", platform: "facebook", topic: "HR", format: "carousel", reach: 300 },
     ]);
-    await page.getByRole("button", { name: "Hide metrics form" }).click();
-    await expect(page.getByLabel("Reach")).toHaveCount(0);
+    await page.getByText("Log a post from outside this week").click();
+    await expect(page.getByLabel("Reach", { exact: true })).toBeHidden();
   });
 
-  test("metrics save failure shows the API error", async ({ page }) => {
+  test("reach save failure shows the API error", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(fullWeek()),
       "POST /api/perf": (route: Route) => route.fulfill({ status: 400, json: { error: "Reach must be a number." } }),
     };
-    await setup(page, table);
+    const calls = await setup(page, table);
     await perfTab(page).click();
-    await page.getByRole("button", { name: "Log metrics" }).click();
-    await page.getByRole("button", { name: "Save metrics" }).click();
+    await reach(page, DATES[0], "linkedin").fill("12");
+    await page.getByRole("button", { name: "Save reach" }).click();
     await expect(page.getByRole("alert").filter({ hasText: "Reach must be a number." })).toBeVisible();
+    await expect(page.getByText("LinkedIn not saved. Reach must be a number.")).toBeVisible();
+    await expect(reach(page, DATES[0], "linkedin")).toHaveValue("12");
+    await expect(reach(page, DATES[0], "linkedin")).toHaveAttribute("aria-invalid", "true");
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect.poll(() => bodiesOf(calls, "POST /api/perf").length).toBe(2);
+
+    await page.getByText("Log a post from outside this week").click();
+    await page.getByRole("button", { name: "Save entry" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Reach must be a number." })).toHaveCount(2);
   });
 
   test("saving a rating on the schedule refreshes perf when the panel is opened", async ({ page }) => {
@@ -926,25 +1157,25 @@ test.describe("week planner: performance panel", () => {
       },
     };
     const calls = await setup(page, table);
-    await tab(page, "Schedule (21)").click();
-    await card(page, DATES[0], "linkedin").getByLabel("edit_rating").selectOption("5");
-    await expect(card(page, DATES[0], "linkedin").getByRole("status")).toHaveText("Saved rating (5/5).");
+    const c = await openCard(page, DATES[0], "linkedin");
+    await rating(c).selectOption("5");
+    await expect(c.getByRole("status")).toHaveText("Saved rating (5/5).");
     await perfTab(page).click();
-    await expect.poll(() => calls.filter((c) => c.key === "GET /api/perf").length).toBeGreaterThan(0);
-    await expect(page.getByText("0 / 20 posts logged")).toBeVisible();
+    await expect.poll(() => calls.filter((x) => x.key === "GET /api/perf").length).toBeGreaterThan(0);
+    await expect(page.getByText("0 of 20 posts logged")).toBeVisible();
   });
 });
 
 test.describe("week planner: local dates", () => {
   test.use({ timezoneId: "Asia/Kolkata" });
 
-  test("manual metrics date is the local day, not the UTC day, just after midnight in India", async ({ page }) => {
+  test("manual entry date is the local day, not the UTC day, just after midnight in India", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-11-25T20:00:00Z"));
     await mockApi(page, baseTable(emptyWeek()));
     await page.goto("/week");
-    await expect(page.getByRole("heading", { name: `Campaign brief (${WEEK})` })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Campaign brief" })).toBeVisible();
+    await expect(weekInput(page)).toHaveValue(WEEK);
     await tab(page, "Performance").click();
-    await page.getByRole("button", { name: "Log metrics" }).click();
     await expect(page.getByLabel("Date")).toHaveValue("2026-11-26");
   });
 });
@@ -952,15 +1183,16 @@ test.describe("week planner: local dates", () => {
 test.describe("week planner: tabs and keyboard", () => {
   test("arrow keys, Home and End move selection and focus; only the active tab is tabbable", async ({ page }) => {
     await setup(page, baseTable(emptyWeek()));
-    const tabs = page.getByRole("tablist", { name: "Week planner sections" }).getByRole("tab");
-    await expect(tabs).toHaveText(["Brief", "Pillar", "Schedule (21)", "Performance"]);
+    const tabs = page.getByRole("tablist", { name: "Week sections" }).getByRole("tab");
+    await expect(tabs).toHaveText(["Brief", "Pillar", "Schedule0/21 posts", "Performance"]);
 
-    const expectActive = async (name: string, panelId: string) => {
+    const expectActive = async (name: RegExp, id: string) => {
       const t = tab(page, name);
       await expect(t).toHaveAttribute("aria-selected", "true");
       await expect(t).toHaveAttribute("tabindex", "0");
       await expect(t).toBeFocused();
-      await expect(page.locator(`#${panelId}`)).toHaveAttribute("role", "tabpanel");
+      await expect(t).toHaveAttribute("aria-controls", `week-panel-${id}`);
+      await expect(page.locator(`#week-panel-${id}`)).toHaveAttribute("role", "tabpanel");
       await expect(page.getByRole("tab", { selected: false })).toHaveCount(3);
       for (const other of await page.getByRole("tab", { selected: false }).all()) {
         await expect(other).toHaveAttribute("tabindex", "-1");
@@ -969,23 +1201,23 @@ test.describe("week planner: tabs and keyboard", () => {
 
     await tab(page, "Brief").focus();
     await page.keyboard.press("ArrowRight");
-    await expectActive("Pillar", "panel-pillar");
+    await expectActive(/^Pillar/, "pillar");
     await page.keyboard.press("ArrowRight");
-    await expectActive("Schedule (21)", "panel-schedule");
+    await expectActive(/^Schedule/, "schedule");
     await page.keyboard.press("ArrowRight");
-    await expectActive("Performance", "panel-performance");
+    await expectActive(/^Performance/, "performance");
     await page.keyboard.press("ArrowRight");
-    await expectActive("Brief", "panel-brief");
+    await expectActive(/^Brief/, "brief");
     await page.keyboard.press("ArrowLeft");
-    await expectActive("Performance", "panel-performance");
+    await expectActive(/^Performance/, "performance");
     await page.keyboard.press("Home");
-    await expectActive("Brief", "panel-brief");
+    await expectActive(/^Brief/, "brief");
     await page.keyboard.press("End");
-    await expectActive("Performance", "panel-performance");
+    await expectActive(/^Performance/, "performance");
     await page.keyboard.press("ArrowUp");
-    await expectActive("Performance", "panel-performance");
+    await expectActive(/^Performance/, "performance");
 
-    await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "tab-performance");
+    await expect(page.getByRole("tabpanel")).toHaveAttribute("aria-labelledby", "week-tab-performance");
   });
 
   test("Tab from the tablist moves into the panel, not to the next tab", async ({ page }) => {
@@ -993,6 +1225,8 @@ test.describe("week planner: tabs and keyboard", () => {
     await tab(page, "Brief").focus();
     await page.keyboard.press("Tab");
     await expect(tab(page, "Pillar")).not.toBeFocused();
-    await expect(page.getByLabel("Campaign goal *")).toBeFocused();
+    await expect(page.locator("#week-panel-brief")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(goal(page)).toBeFocused();
   });
 });

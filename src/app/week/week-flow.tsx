@@ -40,7 +40,7 @@ export default function WeekFlow() {
 
 function Saved() {
   return (
-    <span className="inline-flex text-success-text">
+    <span className="inline-flex text-success-text max-sm:sr-only">
       <Icon name="check" size={16} />
       <span className="sr-only">saved</span>
     </span>
@@ -74,9 +74,8 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
       id: "schedule",
       label: "Schedule",
       meta: (
-        <span className="text-meta font-normal text-subtle tabular-nums">
-          {counts.total === 0 ? "0/21" : `${counts.reviewed}/${counts.total}`}
-          <span className="max-sm:sr-only">{counts.total === 0 ? " posts" : " reviewed"}</span>
+        <span className="text-meta font-normal text-subtle tabular-nums max-sm:sr-only">
+          {counts.total === 0 ? "0/21 posts" : `${counts.reviewed}/${counts.total} reviewed`}
         </span>
       ),
     },
@@ -93,7 +92,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
       />
       <WeekProblem model={model} />
       <div className="mt-8">
-        <Tabs idBase="week" label="Week sections" tabs={tabs} value={tab} onChange={setTab} />
+        <Tabs idBase="week" label="Week sections" tabs={tabs} value={tab} onChange={setTab} className="max-sm:grid max-sm:w-full max-sm:auto-cols-auto max-sm:*:px-2" />
       </div>
       <div className="mt-6">
         {tab === "brief" && <BriefPanel key={week} model={model} />}

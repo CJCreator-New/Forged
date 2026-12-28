@@ -15,10 +15,11 @@ for (const state of STATES) {
         await page.addInitScript((t) => window.localStorage.setItem("postline-theme", t), theme);
         await page.setViewportSize({ width, height: 900 });
         await mockApi(page, { ...baseTable(), ...(state.table ?? {}) });
+        const settle = state.settle !== false;
         await page.goto(state.path);
-        await page.waitForLoadState("networkidle");
+        if (settle) await page.waitForLoadState("networkidle");
         if (state.act) await state.act(page);
-        await page.waitForLoadState("networkidle");
+        if (settle) await page.waitForLoadState("networkidle");
         await page.evaluate(async () => {
           await document.fonts.ready;
           document.querySelectorAll("nextjs-portal").forEach((el) => el.remove());

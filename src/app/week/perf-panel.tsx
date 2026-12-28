@@ -21,7 +21,7 @@ const NET = "Could not reach /api/perf.";
 
 function Insight({ item, rank }: { item: RankedAngle; rank: number }) {
   return (
-    <Card as="li" pad="p-4" className="grid content-start gap-1">
+    <Card as="li" pad="p-4" className="grid grid-cols-1 content-start gap-1">
       <p className="text-meta text-subtle">
         <span className="text-xl font-semibold text-foreground tabular-nums">{Math.round(item.avgReach).toLocaleString("en-US")}</span> avg reach
       </p>
@@ -36,8 +36,8 @@ function Insight({ item, rank }: { item: RankedAngle; rank: number }) {
 
 function PerfSkeleton() {
   return (
-    <div role="status" aria-label="Loading the performance log" className="grid gap-8">
-      <Card pad="p-4 sm:p-6" className="grid gap-3">
+    <div role="status" aria-label="Loading the performance log" className="grid grid-cols-1 gap-8">
+      <Card pad="p-4 sm:p-6" className="grid grid-cols-1 gap-3">
         <Skeleton className="h-7 w-48" />
         <Skeleton className="h-2 w-full rounded-full" />
         <Skeleton className="h-4 w-72 max-w-full" />
@@ -89,7 +89,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
   const needed = `${remaining} more logged post${remaining === 1 ? "" : "s"} needed before angle ranking turns on.`;
 
   return (
-    <section {...tabPanelProps("week", "performance")} aria-busy={loading || undefined} className="grid gap-8">
+    <section {...tabPanelProps("week", "performance")} aria-busy={loading || undefined} className="grid grid-cols-1 gap-8">
       <div>
         <SectionHeader
           title="Performance loop"
@@ -125,7 +125,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
         </div>
       ) : (
         <>
-          <Card pad="p-4 sm:p-6" className="grid gap-3">
+          <Card pad="p-4 sm:p-6" className="grid grid-cols-1 gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
               <p className="text-sm text-muted">
                 <span className="text-xl font-semibold text-foreground tabular-nums">{loggedCount}</span> of <span className="tabular-nums">{threshold}</span> posts logged
@@ -161,7 +161,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
           </Card>
 
           {enabled && (
-            <section aria-labelledby="perf-insights-heading" className="grid gap-4">
+            <section aria-labelledby="perf-insights-heading" className="grid grid-cols-1 gap-4">
               <SectionHeader as="h3" id="perf-insights-heading" title="Ranked angle insights" description="Topic and format pairs, best average reach first." />
               {active && perf.ranked.length > 0 ? (
                 <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -181,7 +181,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
             </section>
           )}
 
-          <section aria-labelledby="perf-reach-heading" className="grid gap-4">
+          <section aria-labelledby="perf-reach-heading" className="grid grid-cols-1 gap-4">
             <SectionHeader
               as="h3"
               id="perf-reach-heading"

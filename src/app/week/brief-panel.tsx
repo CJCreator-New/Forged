@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Alert, Button, Card, Checkbox, Disclosure, Field, SectionHeader, Select, StatusText, TextArea, TextInput, tabPanelProps } from "@/components/ui";
-import { formatWeekRange } from "./helpers";
 import type { WeekModel } from "./use-week";
 
 type TextKey = "goal" | "audience" | "topic" | "angle" | "cta" | "link";
@@ -24,9 +23,9 @@ export function BriefPanel({ model }: { model: WeekModel }) {
   );
 
   return (
-    <section {...tabPanelProps("week", "brief")} aria-busy={loadingWeek || undefined} className="grid gap-6">
-      <SectionHeader title="Campaign brief" description={loadingWeek ? `Loading ${week}…` : `${week} · ${formatWeekRange(week)}`} />
-      <Card className="grid gap-6" pad="p-4 sm:p-6">
+    <section {...tabPanelProps("week", "brief")} aria-busy={loadingWeek || undefined} className="grid grid-cols-1 gap-6">
+      <SectionHeader title="Campaign brief" description={loadingWeek ? `Loading ${week}…` : `For ${week}. The pillar draft and all 21 posts are written from this.`} />
+      <Card className="grid grid-cols-1 gap-6" pad="p-4 sm:p-6">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field
             id="brief-goal"

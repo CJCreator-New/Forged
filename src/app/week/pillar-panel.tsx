@@ -69,7 +69,7 @@ export function PillarPanel({ model, draft, onDraft: setDraft, onGoToBrief }: Pr
   );
 
   return (
-    <section {...PANEL} aria-busy={loadingWeek || writing || undefined} className="grid gap-6">
+    <section {...PANEL} aria-busy={loadingWeek || writing || undefined} className="grid grid-cols-1 gap-6">
       <SectionHeader
         title="Pillar draft"
         description={
@@ -85,7 +85,7 @@ export function PillarPanel({ model, draft, onDraft: setDraft, onGoToBrief }: Pr
       />
 
       {loadingWeek || writing ? (
-        <Card pad="p-4 sm:p-6" className="grid gap-6">
+        <Card pad="p-4 sm:p-6" className="grid grid-cols-1 gap-6">
           <SkeletonText lines={8} className="max-w-[68ch]" />
           <StatusText size="xs">{writing ? "Writing the pillar draft. This can take a minute." : "Loading the pillar draft…"}</StatusText>
         </Card>
