@@ -24,6 +24,7 @@ import {
   readStatus,
   shiftIsoWeek,
   softIssues,
+  weekGenerateMessage,
 } from "./helpers";
 
 function entry(data: Record<string, unknown> = {}, body = "Hook line.\n\nSecond paragraph."): WeekDayPostEntry {
@@ -293,5 +294,53 @@ describe("week/helpers: reach table", () => {
       { date: "2026-11-23", rows: [rows[1]] },
     ]);
     expect(groupByDate([])).toEqual([]);
+  });
+});
+
+describe("week/helpers: weekGenerateMessage", () => {
+  it("reports total failure instead of claiming 21 posts generated", () => {
+    const out = weekGenerateMessage("posts", {
+      total: 21,
+      succeeded: 0,
+      failed: 21,
+      skipped: 0,
+      failures: [{ date: "2026-11-23", platform: "linkedin", error: "provider down" }],
+    });
+    expect(out.error).toBe(true);
+    expect(out.message).toContain("No posts were generated. Failed 21 of 21");
+    expect(out.message).toContain("2026-11-23 linkedin");
+    expect(out.message).not.toContain("21 posts generated");
+  });
+
+  it("reports partial failure with succeeded and failed counts", () => {
+    const out = weekGenerateMessage("all", {
+      total: 21,
+      succeeded: 19,
+      failed: 2,
+      skipped: 0,
+      failures: [
+        { date: "2026-11-23", platform: "instagram", error: "timeout" },
+        { date: "2026-11-24", platform: "facebook", error: "rate limit" },
+      ],
+    });
+    expect(out.error).toBe(true);
+    expect(out.message).toContain("Generated 19 of 21 posts. 2 failed");
+    expect(out.message).toContain("2026-11-23 instagram");
+    expect(out.message).toContain("2026-11-24 facebook");
+  });
+
+  it("reports accurate counts on success and skipped posts", () => {
+    expect(weekGenerateMessage("all", { total: 21, succeeded: 21, failed: 0, skipped: 0 })).toEqual({
+      error: false,
+      message: "Pillar draft and 21 posts generated.",
+    });
+    expect(weekGenerateMessage("posts", { total: 21, succeeded: 19, failed: 0, skipped: 2 })).toEqual({
+      error: false,
+      message: "19 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.",
+    });
+    expect(weekGenerateMessage("pillar")).toEqual({
+      error: false,
+      message: "Pillar draft generated and saved to pillar.md.",
+    });
   });
 });

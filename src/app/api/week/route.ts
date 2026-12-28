@@ -1,7 +1,14 @@
 import { route } from "../../../lib/http/handler";
-import { generateWeekPillar, generateWeekPosts } from "../../../lib/pipeline/week";
+import { generateWeekPillar, generateWeekPosts, type GenerateWeekPostsResult } from "../../../lib/pipeline/week";
 import { WeekPatchBody, WeekPostBody, WeekQuery } from "../../../lib/schemas/requests";
 import { listWeeks, readWeekState, updatePillarBody, updateWeekPost } from "../../../lib/store/weeks";
+
+function postFailureSummary(posts: GenerateWeekPostsResult): string {
+  const shown = posts.failures.slice(0, 5).map((f) => `${f.date} ${f.platform}`);
+  const extra = posts.failures.length - shown.length;
+  const suffix = extra > 0 ? ` and ${extra} more` : "";
+  return `Failed to generate ${posts.failed} of ${posts.total} posts (${shown.join(", ")}${suffix}).`;
+}
 
 export const GET = route({ query: WeekQuery, error: "Could not read week data." }, async ({ query }) =>
   query.week ? readWeekState(query.week) : { weeks: await listWeeks() },
@@ -11,10 +18,21 @@ export const POST = route(
   { body: WeekPostBody, error: "Could not generate the week plan. Check Settings and try again." },
   async ({ body }) => {
     const { week, postOpts } = body;
-    if (body.action === "posts") return { ok: true, action: "posts", ...(await generateWeekPosts(week, postOpts)) };
-    const pillar = await generateWeekPillar(week, body.brief);
+    if (body.action === "posts") {
+      const posts = await generateWeekPosts(week, postOpts);
+      if (posts.succeeded === 0 && posts.skipped === 0 && posts.failed > 0) {
+        return Response.json({ ok: false, action: "posts", error: postFailureSummary(posts), ...posts }, { status: 502 });
+      }
+      return { ok: true, action: "posts", ...posts };
+    }
+    const pillarOpts = body.confirmReplace !== undefined ? { confirmReplace: body.confirmReplace } : undefined;
+    const pillar = await generateWeekPillar(week, body.brief, pillarOpts);
     if (body.action === "pillar") return { ok: true, action: "pillar", week, pillar };
-    return { ok: true, action: "all", week, pillar, posts: await generateWeekPosts(week, postOpts) };
+    const posts = await generateWeekPosts(week, postOpts);
+    if (posts.succeeded === 0 && posts.skipped === 0 && posts.failed > 0) {
+      return Response.json({ ok: false, action: "all", error: postFailureSummary(posts), week, pillar, posts }, { status: 502 });
+    }
+    return { ok: true, action: "all", week, pillar, posts };
   },
 );
 

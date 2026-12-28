@@ -414,6 +414,84 @@ describe("exportWeekZip", () => {
     expect(entries[`days/${DATE_1}/linkedin.md`]).toBeDefined();
     expect(entries[`days/${DATE_1}/renders/instagram/alt.txt`]).toBeDefined();
   });
+
+  it("skips outdated week decks without deleting them and reports them in warnings and README", async () => {
+    await saveWeekPost({
+      week: WEEK,
+      date: DATE_1,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Format switched to text",
+      format: "text",
+      model: "openrouter/test",
+      body: "Valid text post whose deck is now outdated.",
+      length: "medium",
+      humanised: false,
+      reviewRequired: false,
+    });
+    const textDeckRel = await saveWeekDeck(WEEK, DATE_1, "linkedin", {
+      deck_id: `${DATE_1}-linkedin`,
+      channel: "linkedin",
+      size: { w: 1080, h: 1350 },
+      theme: "clean-light",
+      colors: { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#6b7280" },
+      styling: { corner: "rounded", card: "flat", padding: "medium" },
+      icons_on: false,
+      logo_on: false,
+      slides: [
+        { type: "cover", title: "Old Deck", body: "Old body", icon: null },
+        { type: "cta", title: "CTA", body: "Bye", icon: null },
+      ],
+    });
+
+    await saveWeekPost({
+      week: WEEK,
+      date: DATE_1,
+      platform: "instagram",
+      topic: "Ops",
+      angle: "Carousel post newer than deck",
+      format: "carousel",
+      model: "openrouter/test",
+      body: "Valid carousel post updated after deck.",
+      length: "medium",
+      humanised: false,
+      reviewRequired: false,
+    });
+    const staleDeckRel = await saveWeekDeck(WEEK, DATE_1, "instagram", {
+      deck_id: `${DATE_1}-instagram`,
+      channel: "instagram",
+      size: { w: 1080, h: 1350 },
+      theme: "clean-light",
+      colors: { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#6b7280" },
+      styling: { corner: "rounded", card: "flat", padding: "medium" },
+      icons_on: false,
+      logo_on: false,
+      slides: [
+        { type: "cover", title: "Stale Deck", body: "Stale body", icon: null },
+        { type: "cta", title: "CTA", body: "Bye", icon: null },
+      ],
+    });
+    const older = new Date(Date.now() - 60_000);
+    await fs.utimes(resolveContentPath(staleDeckRel), older, older);
+
+    const result = await exportWeekZip(WEEK);
+    expect(result.exportedPosts).toHaveLength(2);
+    expect(result.exportedDecks).toHaveLength(0);
+    expect(result.skippedDecks).toHaveLength(2);
+    expect(result.warnings).toHaveLength(2);
+
+    const entries = readZipEntries(result.buffer);
+    expect(entries[`days/${DATE_1}/renders/linkedin/alt.txt`]).toBeUndefined();
+    expect(entries[`days/${DATE_1}/renders/instagram/alt.txt`]).toBeUndefined();
+
+    const readme = entries["README.md"].toString("utf8");
+    expect(readme).toContain("## Skipped Outdated Decks");
+    expect(readme).toContain(`${DATE_1} (linkedin)`);
+    expect(readme).toContain(`${DATE_1} (instagram)`);
+
+    expect(await fs.stat(resolveContentPath(textDeckRel))).toBeDefined();
+    expect(await fs.stat(resolveContentPath(staleDeckRel))).toBeDefined();
+  });
 });
 
 describe("exportDeck edge cases", () => {

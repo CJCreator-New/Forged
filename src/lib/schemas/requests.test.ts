@@ -100,6 +100,36 @@ describe("request schemas", () => {
     expect(error(WeekPostBody, { week: WEEK, brief: "g", action: "nope" })).toMatch(/action must be/);
   });
 
+  it("WeekPostBody validates every brief field and confirmReplace", () => {
+    const validBrief = {
+      goal: "Launch Q4 guide",
+      audience: "Ops leads",
+      topic: "AI Ops",
+      angle: "Fix handoffs first",
+      cta: "Reply for checklist",
+      link: "https://example.com/guide",
+      key_points: ["Point 1", "Point 2"],
+      format: "text",
+      review_required: false,
+    };
+    expect(WeekPostBody.parse({ week: WEEK, brief: validBrief, confirmReplace: true })).toMatchObject({
+      week: WEEK,
+      action: "all",
+      confirmReplace: true,
+      brief: validBrief,
+    });
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", audience: 123 } })).toBe("brief.audience must be a string.");
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", cta: true } })).toBe("brief.cta must be a string.");
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", topic: ["a"] } })).toBe("brief.topic must be a string.");
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", angle: null } })).toBe("brief.angle must be a string.");
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", link: "not-a-url" } })).toBe(
+      "brief.link must be a valid http or https URL.",
+    );
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", link: 42 } })).toBe("brief.link must be a string.");
+    expect(error(WeekPostBody, { week: WEEK, brief: { goal: "g", extra: "bad" } })).toMatch(/Unrecognized key/);
+    expect(error(WeekPostBody, { week: WEEK, brief: "g", confirmReplace: "yes" })).toBe("confirmReplace must be a boolean.");
+  });
+
   it("WeekPatchBody splits pillar edits from post edits", () => {
     expect(WeekPatchBody.parse({ week: WEEK, pillar: "Text" })).toEqual({ kind: "pillar", week: WEEK, pillar: "Text" });
     expect(WeekPatchBody.parse({ week: WEEK, date: MON, channel: "linkedin", edit_rating: null, status: "reviewed" })).toEqual({

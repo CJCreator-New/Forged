@@ -192,11 +192,33 @@ export const WeekRegenerateBody = z
 
 const BRIEF_REQUIRED = "A campaign brief (string or object with goal) is required.";
 const BriefText = z.string().trim().min(1, BRIEF_REQUIRED).max(GOAL_MAX, tooLong("The brief", GOAL_MAX));
-const BRIEF_CAPS = { goal: GOAL_MAX, audience: SHORT_MAX, cta: SHORT_MAX, topic: TOPIC_MAX, angle: ANGLE_MAX, link: LINK_MAX };
+const briefString = (field: string, max: number) =>
+  z.string(typed(`brief.${field} must be a string.`)).max(max, tooLong(field, max)).optional();
 const BriefObject = z
   .object(
     {
-      goal: z.string(typed(BRIEF_REQUIRED)).refine((g) => g.trim() !== "", BRIEF_REQUIRED),
+      goal: z
+        .string(typed(BRIEF_REQUIRED))
+        .refine((g) => g.trim() !== "", BRIEF_REQUIRED)
+        .refine((g) => g.length <= GOAL_MAX, tooLong("goal", GOAL_MAX)),
+      audience: briefString("audience", SHORT_MAX),
+      cta: briefString("cta", SHORT_MAX),
+      topic: briefString("topic", TOPIC_MAX),
+      angle: briefString("angle", ANGLE_MAX),
+      link: z
+        .string(typed("brief.link must be a string."))
+        .max(LINK_MAX, tooLong("link", LINK_MAX))
+        .refine((v) => {
+          const t = v.trim();
+          if (!t) return true;
+          try {
+            const url = new URL(t);
+            return url.protocol === "http:" || url.protocol === "https:";
+          } catch {
+            return false;
+          }
+        }, "brief.link must be a valid http or https URL.")
+        .optional(),
       format: z.enum(["text", "carousel"], choice("brief.format must be text or carousel.")).optional(),
       review_required: z.boolean(typed("brief.review_required must be a boolean.")).optional(),
       key_points: z
@@ -205,9 +227,8 @@ const BriefObject = z
     },
     typed(BRIEF_REQUIRED),
   )
-  .passthrough()
+  .strict()
   .superRefine((b, ctx) => {
-    checkCaps(b, BRIEF_CAPS, ctx);
     const points = Array.isArray(b.key_points) ? b.key_points.join("") : (b.key_points ?? "");
     if (points.length > KEY_POINTS_MAX) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: tooLong("key_points", KEY_POINTS_MAX), path: ["key_points"] });
@@ -226,6 +247,7 @@ export const WeekPostBody = z
       week: WeekField,
       action: z.enum(["all", "pillar", "posts"], choice('action must be "all", "pillar", or "posts".')).default("all"),
       brief: z.unknown(),
+      confirmReplace: z.boolean(typed("confirmReplace must be a boolean.")).optional(),
       length: Length.optional(),
       format: Format.optional(),
       concurrency: z
@@ -254,7 +276,13 @@ export const WeekPostBody = z
     if (b.action === "posts") return { week: b.week, action: b.action, postOpts };
     const brief = Brief.safeParse(b.brief);
     if (!brief.success) return fail(ctx, brief.error.issues[0]?.message ?? BRIEF_REQUIRED);
-    return { week: b.week, action: b.action, brief: brief.data, postOpts };
+    return {
+      week: b.week,
+      action: b.action,
+      brief: brief.data,
+      postOpts,
+      ...(b.confirmReplace !== undefined ? { confirmReplace: b.confirmReplace } : {}),
+    };
   });
 
 const PATCH_MISSING = "Provide either pillar or date + channel with fields to update.";
