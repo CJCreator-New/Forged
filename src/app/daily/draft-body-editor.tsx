@@ -18,11 +18,11 @@ type DraftHeaderProps = {
 export function DraftHeader(props: DraftHeaderProps) {
   const { name, headingId, meta, canCopy, copied, editing, saving, doneDisabled, hasDiff } = props;
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5">
-      <h3 id={headingId} className="wrap-anywhere text-base font-semibold text-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5">
+      <h3 id={headingId} className="min-w-0 wrap-anywhere text-base font-semibold text-foreground">
         {name} draft
       </h3>
-      <div className="-my-2 -mr-2 flex shrink-0 items-center justify-end">
+      <div className="-my-2 -mr-2 ml-auto flex max-w-full flex-wrap items-center justify-end">
         {hasDiff && (
           <Button type="button" variant="ghost" icon="history" aria-label={`Compare ${name} draft with the text before humanise`} onClick={props.onShowDiff}>
             <span className="max-sm:sr-only">Compare</span>
@@ -50,7 +50,7 @@ export function DraftHeader(props: DraftHeaderProps) {
           <span className="max-sm:sr-only">{editing ? "Done" : "Edit"}</span>
         </Button>
       </div>
-      <p className="col-span-full text-meta tabular-nums text-subtle">{meta}</p>
+      <p className="w-full text-meta tabular-nums text-subtle">{meta}</p>
     </div>
   );
 }

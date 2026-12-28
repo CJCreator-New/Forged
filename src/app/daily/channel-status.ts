@@ -47,6 +47,11 @@ export function sameSnapshot(a: ChannelSnapshot | undefined, b: ChannelSnapshot)
   return a !== undefined && a.status === b.status && a.chars === b.chars && a.passed === b.passed;
 }
 
+export function tabName(channel: string, status: string, chars: number | null): string {
+  if (chars === null) return `${channel}, ${status}`;
+  return `${channel}, ${status}, ${chars} ${chars === 1 ? "character" : "characters"}`;
+}
+
 export type StatusLook = { label: string; icon: IconName; ink: string };
 
 export const STATUS_LOOK: Record<ChannelStatus, StatusLook> = {

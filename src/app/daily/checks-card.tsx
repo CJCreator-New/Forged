@@ -3,14 +3,21 @@ import { Badge, Button, Card, Icon, cx, type IconName } from "@/components/ui";
 import type { LintState } from "@/lib/client/parsers";
 import { checksSummary, noteText } from "./helpers";
 
-type RowProps = { icon: IconName; ink: string; text: string };
+type RowsProps = { label: string; id?: string; icon: IconName; ink: string; items: string[] };
 
-function Row({ icon, ink, text }: RowProps) {
+function Rows({ label, id, icon, ink, items }: RowsProps) {
+  if (items.length === 0) return null;
   return (
-    <li className="flex items-start gap-2 text-sm">
-      <Icon name={icon} size={16} className={cx("mt-0.5", ink)} />
-      <span className="min-w-0 wrap-anywhere text-foreground">{text}</span>
-    </li>
+    <div role="group" aria-label={label} className="mt-3">
+      <ul id={id} className="grid grid-cols-1 gap-2">
+        {items.map((text, i) => (
+          <li key={i} className="flex items-start gap-2 text-sm">
+            <Icon name={icon} size={16} className={cx("mt-0.5", ink)} />
+            <span className="min-w-0 wrap-anywhere text-foreground">{text}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -39,27 +46,9 @@ export function ChecksCard({ name, headingId, lint, hardListId, notes, checking,
           {passed ? "Passed" : "Needs a fix"}
         </Badge>
       </div>
-      {hard.length > 0 && (
-        <ul id={hardListId} aria-label="Blocking issues" className="mt-3 grid gap-2">
-          {hard.map((issue, i) => (
-            <Row key={i} icon="circle-x" ink="text-danger-text" text={issue.message} />
-          ))}
-        </ul>
-      )}
-      {soft.length > 0 && (
-        <ul aria-label="Warnings" className="mt-3 grid gap-2">
-          {soft.map((issue, i) => (
-            <Row key={i} icon="triangle-alert" ink="text-warning-text" text={issue.message} />
-          ))}
-        </ul>
-      )}
-      {notes.length > 0 && (
-        <ul aria-label="Notes" className="mt-3 grid gap-2">
-          {notes.map((note, i) => (
-            <Row key={i} icon="info" ink="text-subtle" text={noteText(note)} />
-          ))}
-        </ul>
-      )}
+      <Rows label="Blocking issues" id={hardListId} icon="circle-x" ink="text-danger-text" items={hard.map((issue) => issue.message)} />
+      <Rows label="Warnings" icon="triangle-alert" ink="text-warning-text" items={soft.map((issue) => issue.message)} />
+      <Rows label="Notes" icon="info" ink="text-subtle" items={notes.map(noteText)} />
       <p className="mt-3 text-meta tabular-nums text-subtle">{checksSummary(hard.length, soft.length)}</p>
       <div className="mt-1 -mb-1.5 flex flex-wrap items-center gap-x-2">
         <Button

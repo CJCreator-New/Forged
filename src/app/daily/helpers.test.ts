@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildCarouselHref,
   checksSummary,
+  clip,
   computeLineDiff,
   countLabel,
   extractIdeaSlug,
@@ -73,6 +74,15 @@ describe("daily UI helpers", () => {
     expect(countLabel(0, "angle", "angles")).toBe("0 angles");
     expect(checksSummary(0, 1)).toBe("0 blocking issues · 1 warning");
     expect(checksSummary(1, 2)).toBe("1 blocking issue · 2 warnings");
+  });
+
+  it("clips long text to one short line", () => {
+    expect(clip("Ops automation", 90)).toBe("Ops automation");
+    expect(clip("  spaced\n\nout   topic ", 90)).toBe("spaced out topic");
+    expect(clip("abcdefghij", 10)).toBe("abcdefghij");
+    expect(clip("abcdefghijk", 10)).toBe("abcdefghi…");
+    expect(clip("abcd efgh ijkl", 6)).toBe("abcd…");
+    expect(clip("", 10)).toBe("");
   });
 
   it("explains draft notes in plain words", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelStatus, initialSnapshot, sameSnapshot, STATUS_LOOK, type ChannelFacts, type ChannelStatus } from "./channel-status";
+import { channelStatus, initialSnapshot, sameSnapshot, STATUS_LOOK, tabName, type ChannelFacts, type ChannelStatus } from "./channel-status";
 
 const clean: ChannelFacts = {
   hasPath: true,
@@ -50,6 +50,12 @@ describe("channel status", () => {
     expect(sameSnapshot({ ...snap, chars: 4 }, snap)).toBe(false);
     expect(sameSnapshot({ ...snap, status: "fix" }, snap)).toBe(false);
     expect(sameSnapshot({ ...snap, passed: false }, snap)).toBe(false);
+  });
+
+  it("names a tab by channel, status and size", () => {
+    expect(tabName("LinkedIn", "passed", 283)).toBe("LinkedIn, passed, 283 characters");
+    expect(tabName("Instagram", "needs a fix", 1)).toBe("Instagram, needs a fix, 1 character");
+    expect(tabName("Facebook", "not drafted", null)).toBe("Facebook, not drafted");
   });
 
   it("gives every status words and an icon, never colour alone", () => {

@@ -3,7 +3,7 @@
 import { useState, type Ref } from "react";
 import { Alert, Button, EmptyState, Icon, Skeleton, SkeletonText, Spinner, Tabs, cls, cx, tabPanelProps, type TabItem } from "@/components/ui";
 import { platformLabel } from "@/lib/client/parsers";
-import { STATUS_LOOK, initialSnapshot, type ChannelSnapshot } from "./channel-status";
+import { STATUS_LOOK, initialSnapshot, tabName, type ChannelSnapshot } from "./channel-status";
 import ResultCard from "./result-card";
 import { ViewHeader } from "./view-header";
 import type { DraftResult, PostLength } from "./helpers";
@@ -29,22 +29,24 @@ type DraftsStepProps = {
 
 function tabOf(r: DraftResult, snapshot: ChannelSnapshot): TabItem<string> {
   const look = STATUS_LOOK[snapshot.status];
+  const name = platformLabel(r.platform);
+  const drafted = r.path !== "";
   return {
     id: r.platform,
     label: (
-      <span className="inline-flex items-center gap-1.5 max-sm:-mx-2">
-        {snapshot.status === "working" ? <Spinner className={look.ink} /> : <Icon name={look.icon} size={16} className={look.ink} />}
-        <span>{platformLabel(r.platform)}</span>
-        <span className="sr-only">, {look.label}</span>
-      </span>
-    ),
-    meta:
-      r.path === "" ? undefined : (
-        <span className="text-xs font-normal tabular-nums text-subtle max-md:hidden">
-          {snapshot.chars}
-          <span className="sr-only"> characters</span>
+      <>
+        <span aria-hidden="true" className="inline-flex items-center gap-1.5 max-sm:-mx-2">
+          {snapshot.status === "working" ? <Spinner className={look.ink} /> : <Icon name={look.icon} size={16} className={look.ink} />}
+          {name}
         </span>
-      ),
+        <span className="sr-only">{tabName(name, look.label, drafted ? snapshot.chars : null)}</span>
+      </>
+    ),
+    meta: drafted ? (
+      <span aria-hidden="true" className="text-xs font-normal tabular-nums text-subtle max-md:hidden">
+        {snapshot.chars}
+      </span>
+    ) : undefined,
   };
 }
 
@@ -53,13 +55,13 @@ function DraftsSkeleton() {
     <div aria-hidden="true" className="@container mt-6">
       <div className={SPLIT}>
         <div className={cx(cls.card, "min-w-0")}>
-          <div className="grid gap-4 p-4 sm:p-6">
+          <div className="grid grid-cols-1 gap-4 p-4 sm:p-6">
             <div className="flex items-start justify-between gap-3">
-              <div className="grid gap-2">
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="h-3 w-48" />
+              <div className="grid min-w-0 flex-1 gap-2">
+                <Skeleton className="h-5 w-32 max-w-full" />
+                <Skeleton className="h-3 w-48 max-w-full" />
               </div>
-              <Skeleton className="h-8 w-28" />
+              <Skeleton className="h-8 w-20 shrink-0" />
             </div>
             <SkeletonText lines={8} className="max-w-[68ch] py-1" />
           </div>

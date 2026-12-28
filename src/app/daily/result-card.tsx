@@ -212,7 +212,6 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
             <CardError message={errorIn("review")} onRetry={retry} disabled={core.isBusy} />
           </ReviewCard>
           <FileCard
-            name={name}
             headingId={id("file-title")}
             path={r.path}
             exported={meta.exported}

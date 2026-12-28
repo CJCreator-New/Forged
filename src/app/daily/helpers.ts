@@ -145,3 +145,9 @@ export function countLabel(count: number, one: string, many: string): string {
 export function checksSummary(hard: number, soft: number): string {
   return `${countLabel(hard, "blocking issue", "blocking issues")} · ${countLabel(soft, "warning", "warnings")}`;
 }
+
+export function clip(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (flat.length <= max) return flat;
+  return `${flat.slice(0, max - 1).trimEnd()}…`;
+}

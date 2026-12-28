@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { useId, type ReactNode, type Ref } from "react";
 import { Alert, Badge, Button, EmptyState, Skeleton, SkeletonText, buttonClass } from "@/components/ui";
-import { countLabel, sourceLinks, type Angle } from "./helpers";
+import { clip, countLabel, sourceLinks, type Angle } from "./helpers";
 import { ViewHeader } from "./view-header";
 
 const GRID = "mt-6 grid grid-cols-1 gap-4 @2xl:grid-cols-2 @4xl:grid-cols-3";
 const SHELL = "flex flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-1";
+const TOPIC_SHOWN = 60;
 
 type AnglesStepProps = {
   headingRef?: Ref<HTMLHeadingElement>;
@@ -108,11 +109,12 @@ export function AnglesStep(props: AnglesStepProps) {
   const { headingRef, topic, loading, error, angles, selected } = props;
   const name = useId();
   const ready = !loading && error === "" && angles.length > 0;
+  const about = clip(topic, TOPIC_SHOWN);
   const description = loading
-    ? `Getting angles for “${topic}”. This can take a minute.`
+    ? `Getting angles for “${about}”. This can take a minute.`
     : ready
-      ? `${countLabel(angles.length, "angle", "angles")} for “${topic}”. Select one, then draft it.`
-      : `For “${topic}”.`;
+      ? `${countLabel(angles.length, "angle", "angles")} for “${about}”. Select one, then draft it.`
+      : `For “${about}”.`;
   return (
     <section aria-labelledby="daily-angles-title" className="@container">
       <ViewHeader
