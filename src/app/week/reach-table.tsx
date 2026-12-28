@@ -44,14 +44,19 @@ export function ReachTable({ week, rows, entries, onSaved }: Props) {
       const failed: Record<string, string> = {};
       for (const row of dirty) {
         const entry = byId.get(row.id);
+        const metric = (key: ReachKey) => {
+          const val = reachValue(drafts[row.id], entry, key);
+          if (val.trim() !== "") return val;
+          return loggedValue(entry, key) !== "" ? "" : undefined;
+        };
         const payload = buildPerfPostPayload({
           postId: row.id,
           date: row.date,
           platform: row.platform,
           topic: row.topic,
           format: row.format,
-          reach: reachValue(drafts[row.id], entry, "reach"),
-          followers: reachValue(drafts[row.id], entry, "followers"),
+          reach: metric("reach"),
+          followers: metric("followers"),
         });
         const r = await apiJson("POST /api/perf", { body: payload, networkError: NET });
         if (r.ok) saved.push(row.id);

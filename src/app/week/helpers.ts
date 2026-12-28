@@ -185,6 +185,14 @@ export interface BuildPerfPayloadInput {
   followers?: string;
 }
 
+function parseOptionalMetric(raw: string | undefined): number | null | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
+}
+
 export function buildPerfPostPayload(input: BuildPerfPayloadInput): BodyOf<"POST /api/perf"> {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(input.date)
     ? input.date
@@ -200,14 +208,10 @@ export function buildPerfPostPayload(input: BuildPerfPayloadInput): BodyOf<"POST
     ...(input.format === "text" || input.format === "carousel" ? { format: input.format } : {}),
   };
 
-  if (input.reach !== undefined && input.reach.trim() !== "") {
-    const n = Number(input.reach);
-    if (Number.isFinite(n) && n >= 0) payload.reach = n;
-  }
-  if (input.followers !== undefined && input.followers.trim() !== "") {
-    const n = Number(input.followers);
-    if (Number.isFinite(n) && n >= 0) payload.followers = n;
-  }
+  const reach = parseOptionalMetric(input.reach);
+  if (reach !== undefined) payload.reach = reach;
+  const followers = parseOptionalMetric(input.followers);
+  if (followers !== undefined) payload.followers = followers;
 
   return payload;
 }
@@ -240,6 +244,10 @@ export function briefFromData(data: Record<string, unknown> | undefined): BriefF
     format: d.format === "carousel" ? "carousel" : "text",
     reviewRequired: d.review_required === true,
   };
+}
+
+export function isStaleWeekReply(targetWeek: string, currentWeek: string, token: number, latestToken: number): boolean {
+  return token !== latestToken || currentWeek !== targetWeek;
 }
 
 export function buildBriefPayload(b: BriefForm): Record<string, unknown> {

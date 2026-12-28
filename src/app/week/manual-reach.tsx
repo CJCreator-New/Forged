@@ -34,7 +34,14 @@ export function ManualReach({ primary, open, onToggle, onSaved }: Props) {
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    const payload = buildPerfPostPayload({ date, platform, topic, format, reach: metrics.reach, followers: metrics.followers });
+    const payload = buildPerfPostPayload({
+      date,
+      platform,
+      topic,
+      format,
+      reach: metrics.reach.trim() === "" ? undefined : metrics.reach,
+      followers: metrics.followers.trim() === "" ? undefined : metrics.followers,
+    });
     const r = await run("save", () => apiJson("POST /api/perf", { body: payload, networkError: NET }));
     if (!r) return;
     if (!r.ok) return setError(errorText(r.data, "Could not save performance metrics."));
