@@ -7,7 +7,7 @@ import { ROOT } from "./scan";
 const BASELINE_FILE = path.join(ROOT, "config/comment-baseline.json");
 
 async function countComments(): Promise<Record<string, number>> {
-  const eslint = new ESLint({ cwd: ROOT, overrideConfig: { rules: { "local/no-comments": ["error", { baseline: {} }] } } });
+  const eslint = new ESLint({ cwd: ROOT, ruleFilter: ({ ruleId }) => ruleId === "local/no-comments", overrideConfig: { rules: { "local/no-comments": ["error", { baseline: {} }] } } });
   const counts: Record<string, number> = {};
   for (const result of await eslint.lintFiles(["."])) {
     const n = result.messages.filter((m) => m.ruleId === "local/no-comments").length;
