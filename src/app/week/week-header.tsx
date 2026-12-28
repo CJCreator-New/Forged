@@ -58,7 +58,7 @@ export function WeekActions({ model, exportPrimary }: { model: WeekModel; export
             if (e.target.value) model.selectWeek(e.target.value);
           }}
         >
-          <option value="">{savedWeeks.length === 0 ? "No saved weeks" : "Saved weeks"}</option>
+          <option value="">{savedWeeks.length === 0 && !model.loadingWeek ? "No saved weeks" : "Saved weeks"}</option>
           {savedWeeks.map((w) => (
             <option key={w} value={w}>
               {w}
@@ -97,7 +97,7 @@ export function WeekProblem({ model }: { model: WeekModel }) {
   const mine = model.problem?.scope === "week" ? model.problem : null;
   return (
     <div className="flex flex-wrap items-start gap-2 has-[p]:mt-6">
-      <Alert mode="live" className="min-w-0 flex-1">
+      <Alert mode="live" className="min-w-0 grow basis-72">
         {mine?.message}
       </Alert>
       {mine?.again && (

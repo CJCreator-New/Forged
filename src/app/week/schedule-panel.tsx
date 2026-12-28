@@ -12,7 +12,7 @@ import type { PostActions } from "./use-post-actions";
 import type { WeekModel } from "./use-week";
 
 const DAYS = "week-day";
-const LAYOUT = "grid gap-4 @2xl:grid-cols-[18rem_minmax(0,1fr)] @2xl:items-start @2xl:gap-6 @4xl:grid-cols-[22rem_minmax(0,1fr)]";
+const LAYOUT = "grid gap-4 @2xl:grid-cols-[18rem_minmax(0,1fr)] @2xl:items-start @2xl:gap-6 @4xl:grid-cols-[20rem_minmax(0,1fr)]";
 
 type Props = {
   model: WeekModel;

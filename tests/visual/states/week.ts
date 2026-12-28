@@ -186,6 +186,7 @@ export const STATES: State[] = [
     act: async (page) => {
       await openSchedule(page);
       await page.getByRole("button", { name: "Next week" }).click();
+      await page.mouse.move(0, 0);
       await expect(page.getByText("Loading the schedule…").first()).toBeVisible();
     },
   },

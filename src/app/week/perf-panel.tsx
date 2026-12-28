@@ -101,7 +101,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
           }
         />
         <div className="flex flex-wrap items-start gap-2 has-[p]:mt-4">
-          <Alert mode="live" className="min-w-0 flex-1">
+          <Alert mode="live" className="min-w-0 grow basis-72">
             {error}
           </Alert>
           {error && (
@@ -116,7 +116,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
         <PerfSkeleton />
       ) : unavailable || !perf ? (
         <div className="flex flex-wrap items-start gap-2">
-          <Alert mode="bare" className="min-w-0 flex-1">
+          <Alert mode="bare" className="min-w-0 grow basis-72">
             Could not load the performance log from /api/perf. Week planning still works. Check that the app is running, then try again.
           </Alert>
           <Button type="button" variant="secondary" icon="refresh-cw" loading={busy === "load"} onClick={() => void run("load", () => loadPerf())}>

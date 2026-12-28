@@ -169,7 +169,7 @@ export function ReachTable({ week, rows, entries, onSaved }: Props) {
           </StatusText>
         </div>
         <div className="flex flex-wrap items-start gap-2 has-[p]:mt-4">
-          <Alert mode="live" className="min-w-0 flex-1">
+          <Alert mode="live" className="min-w-0 grow basis-72">
             {error}
           </Alert>
           {error && (

@@ -121,7 +121,7 @@ export function BriefPanel({ model }: { model: WeekModel }) {
                 : "Saves the brief, then writes 7 days for LinkedIn, Instagram and Facebook."}
           </StatusText>
           <div className="flex flex-wrap items-start gap-2 has-[p]:mt-3">
-            <Alert mode="live" className="min-w-0 flex-1">
+            <Alert mode="live" className="min-w-0 grow basis-72">
               {mine?.message}
             </Alert>
             {mine?.again && (

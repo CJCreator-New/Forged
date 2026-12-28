@@ -174,7 +174,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
           </div>
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-x-1 gap-y-2">
           {status === "draft" && (
             <Button
               type="button"
@@ -246,7 +246,7 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
         )}
 
         <div className="flex flex-wrap items-start gap-2 has-[p]:mt-3">
-          <Alert mode="live" size="xs" className="min-w-0 flex-1">
+          <Alert mode="live" size="xs" className="min-w-0 grow basis-72">
             {error}
           </Alert>
           {error && again && (
