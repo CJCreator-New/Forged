@@ -73,7 +73,11 @@ describe("route wrapper", () => {
   });
 
   it("hands the parsed body, query and params to the handler", async () => {
-    const fn = vi.fn((ctx: { body: unknown; query: unknown; params: unknown }) => ({ ...ctx, request: undefined }));
+    const fn = vi.fn((ctx: { body: unknown; query: unknown; params: unknown; signal: AbortSignal }) => ({
+      ...ctx,
+      request: undefined,
+      signal: undefined,
+    }));
     const h = route({ body: z.object({ n: z.number() }), query: z.object({ q: z.string() }) }, fn);
     const req = new Request("http://127.0.0.1:3000/api/test?q=hi", { method: "POST", headers: LOCAL, body: '{"n":1}' });
     const res = await h(req, { params: Promise.resolve({ week: "2026-W48" }) });
