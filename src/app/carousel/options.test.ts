@@ -3,6 +3,7 @@ import { THEMES as THEME_PALETTES } from "../../lib/deck/themes";
 import {
   badColorFields,
   basePaletteOf,
+  bodyLine,
   CHANNELS,
   clampIndex,
   colorOverrides,
@@ -172,6 +173,12 @@ describe("summaries", () => {
     expect(folderOf(["daily/2026-11-24/renders/linkedin/slide-01.png", "daily/2026-11-24/renders/linkedin/deck.pdf"])).toBe("content/daily/2026-11-24/renders/linkedin");
     expect(folderOf(["slide-01.png"])).toBe("content");
     expect(folderOf([])).toBe("content");
+  });
+
+  it("bodyLine joins the lines of a slide body and drops blank ones", () => {
+    expect(bodyLine("Where work waits\nWhy nobody sees it")).toBe("Where work waits · Why nobody sees it");
+    expect(bodyLine(" one \n\n two ")).toBe("one · two");
+    expect(bodyLine("")).toBe("");
   });
 
   it("deckRef names the date and channel, or says the date is missing", () => {

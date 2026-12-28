@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageHeader, PageShell, Skeleton, SkeletonText, cx } from "@/components/ui";
 import { loadSwitches } from "../load-switches";
 import CarouselFlow from "./carousel-flow";
-import { SLIDE_SIZE, STAGE_WELL, WORKBENCH } from "./section";
+import { SLIDE_SIZE, STAGE_WELL, Workbench } from "./section";
 
 export const metadata: Metadata = { title: "Carousel" };
 
@@ -34,7 +34,7 @@ async function CarouselWithParams({ searchParams }: { searchParams: SearchParams
 
 function WorkbenchSkeleton() {
   return (
-    <div role="status" aria-label="Loading the carousel studio" className={WORKBENCH}>
+    <Workbench role="status" aria-label="Loading the carousel studio">
       <div className="grid grid-cols-1 gap-3">
         <Skeleton className="h-6 w-32" />
         <div className={STAGE_WELL}>
@@ -50,7 +50,7 @@ function WorkbenchSkeleton() {
           <Skeleton className="h-10 w-full" />
         </div>
       </div>
-    </div>
+    </Workbench>
   );
 }
 

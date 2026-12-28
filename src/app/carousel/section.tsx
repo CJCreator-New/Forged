@@ -1,11 +1,19 @@
-import type { InputHTMLAttributes, ReactNode, Ref } from "react";
+import type { HTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
 import { Alert, Button, Card, Segmented } from "@/components/ui";
 import type { Opt, RenderGate } from "./options";
 
-export const WORKBENCH = "mt-8 grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:items-start xl:gap-10";
 export const STAGE_WELL = "grid place-items-center rounded-xl border border-border bg-sunken p-4";
-export const SLIDE_SIZE = "w-full max-w-64 md:max-w-[max(14rem,calc((100dvh-20rem)*4/5))]";
+export const SLIDE_SIZE = "w-full max-w-64 @2xl:max-w-[max(14rem,calc((100dvh-20rem)*4/5))]";
+export const PREVIEW_STICKY = "top-[calc(var(--topbar)+1.5rem)] lg:top-8 @2xl:not-short:sticky @2xl:not-short:z-(--z-sticky)";
 export const GROUP_LABEL = "text-overline uppercase text-subtle";
+
+export function Workbench({ children, ...rest }: Omit<HTMLAttributes<HTMLDivElement>, "className">) {
+  return (
+    <div {...rest} className="@container mt-8">
+      <div className="grid grid-cols-1 gap-8 @2xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @2xl:items-start @4xl:gap-10">{children}</div>
+    </div>
+  );
+}
 
 type PanelProps = { id: string; title: string; description?: ReactNode; headingRef?: Ref<HTMLHeadingElement>; children: ReactNode };
 
@@ -44,6 +52,7 @@ export function Choice<V extends string>({ id, label, name, options, value, onCh
         name={name}
         labelledBy={id}
         fill
+        className="@max-3xs:grid-flow-row"
         value={value}
         options={options.map((o) => ({
           value: o.value,
@@ -73,7 +82,7 @@ export function GateNote({ gate, makes, disabled, onTurnOn, onSave }: GateNotePr
   const off = gate === "off";
   return (
     <Alert mode="bare" role="note" tone="warning">
-      <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <span className="flex flex-col items-start gap-2">
         <span className="min-w-0">
           {off ? `Rendering is off. Turn it on to make ${makes}.` : `Rendering is on but not saved yet. Save it to make ${makes}.`}
         </span>
@@ -89,7 +98,7 @@ type RetryProps = { message: string; label: string; disabled?: boolean; onRetry?
 
 export function ErrorWithRetry({ message, label, disabled, onRetry }: RetryProps) {
   return (
-    <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <span className="flex flex-col items-start gap-2">
       <span className="min-w-0 wrap-break-word">{message}</span>
       {onRetry && (
         <Button type="button" variant="secondary" size="sm" icon="refresh-cw" disabled={disabled} onClick={onRetry}>

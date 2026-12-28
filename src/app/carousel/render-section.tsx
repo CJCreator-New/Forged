@@ -35,18 +35,18 @@ function useFocusOnChange<T>(value: T, ready: boolean) {
   return target;
 }
 
-function RenderResult({ files, skipped, rendering, expected }: { files: string[]; skipped: boolean; rendering: boolean; expected: number }) {
+function RenderResult({ files, rendering, expected }: { files: string[]; rendering: boolean; expected: number }) {
   const heading = useFocusOnChange(files, files.length > 0);
   const { copy, failed } = useCopy();
 
   if (rendering) {
     return (
-      <div role="status" aria-label="Rendering the slide images" className="grid grid-cols-1 gap-3">
+      <div role="status" aria-label="Rendering the slide images" className="grid grid-cols-1 gap-3 border-t border-border pt-6">
         <p className="flex items-center gap-2 text-sm text-muted">
           <Spinner />
           Rendering the slide images. This can take a minute.
         </p>
-        <div className={cx(cls.well, "grid gap-3 p-4")}>
+        <div className="grid gap-2 rounded-lg border border-border p-4">
           {Array.from({ length: expected }, (_, i) => (
             <Skeleton key={i} className="h-4 w-full max-w-md" />
           ))}
@@ -57,16 +57,9 @@ function RenderResult({ files, skipped, rendering, expected }: { files: string[]
 
   if (files.length === 0) {
     return (
-      <>
-        <Alert mode="live" role="status" tone="warning">
-          {skipped && "Rendering is off, so no images were made. Turn it on, then render again."}
-        </Alert>
-        {!skipped && (
-          <EmptyState icon="images" title="No images yet">
-            Render the deck to get one PNG per slide and a PDF. The files are saved on this computer.
-          </EmptyState>
-        )}
-      </>
+      <EmptyState icon="images" title="No images yet">
+        Render the deck to get one PNG per slide and a PDF. The files are saved on this computer.
+      </EmptyState>
     );
   }
 
@@ -110,6 +103,7 @@ function ExportSummaryBox({ exported }: { exported: ExportSummary }) {
   const pdf = str(exported.pdf);
   const altPath = str(exported.altPath);
   const altText = str(exported.altText);
+  const pair = "grid grid-cols-1 gap-x-4 gap-y-0.5 @sm:grid-cols-[6rem_minmax(0,1fr)] @sm:items-baseline";
   const term = "text-subtle";
   const path = cx(cls.path, "break-all");
   return (
@@ -117,19 +111,25 @@ function ExportSummaryBox({ exported }: { exported: ExportSummary }) {
       <h4 id="export-summary" ref={heading} tabIndex={-1} className="w-fit text-sm font-semibold text-foreground">
         Deck export summary
       </h4>
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm @sm:grid-cols-[8rem_minmax(0,1fr)] @sm:gap-y-2">
+      <dl className="grid grid-cols-1 gap-2 text-sm">
         {deckPath && (
-          <>
+          <div className={pair}>
             <dt className={term}>Deck JSON</dt>
             <dd className={path}>content/{deckPath}</dd>
-          </>
+          </div>
         )}
-        <dt className={term}>PNG slides</dt>
-        <dd className="text-foreground tabular-nums">{Array.isArray(exported.pngs) ? exported.pngs.length : 0}</dd>
-        <dt className={term}>PDF</dt>
-        <dd className={pdf ? path : "text-foreground"}>{pdf ? `content/${pdf}` : "None"}</dd>
-        <dt className={term}>Alt text file</dt>
-        <dd className={altPath ? path : "text-foreground"}>{altPath ? `content/${altPath}` : "Generated from slides"}</dd>
+        <div className={pair}>
+          <dt className={term}>PNG slides</dt>
+          <dd className="text-foreground tabular-nums">{Array.isArray(exported.pngs) ? exported.pngs.length : 0}</dd>
+        </div>
+        <div className={pair}>
+          <dt className={term}>PDF</dt>
+          <dd className={pdf ? path : "text-foreground"}>{pdf ? `content/${pdf}` : "None"}</dd>
+        </div>
+        <div className={pair}>
+          <dt className={term}>Alt text file</dt>
+          <dd className={altPath ? path : "text-foreground"}>{altPath ? `content/${altPath}` : "Generated from slides"}</dd>
+        </div>
       </dl>
       {altText && (
         <div>
@@ -155,9 +155,12 @@ export function RenderPanel({ headingRef, output, loaded, isBusy, busy, date, ch
             </Button>
             <p className="text-meta text-subtle">One PNG per slide, plus a PDF of the deck.</p>
           </div>
+          <Alert mode="live" role="status" tone="warning" className="not-empty:mt-3">
+            {output.skipped && "Rendering is off, so no images were made. Turn it on, then render again."}
+          </Alert>
           {error}
         </div>
-        <RenderResult files={output.files} skipped={output.skipped} rendering={rendering} expected={slideCount > 0 ? slideCount + 1 : 4} />
+        <RenderResult files={output.files} rendering={rendering} expected={slideCount > 0 ? slideCount + 1 : 4} />
       </Panel>
 
       <Card as="section" aria-labelledby="export-title" className="@container grid grid-cols-1 gap-4" pad="p-4 sm:p-6">

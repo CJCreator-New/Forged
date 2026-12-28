@@ -7,7 +7,7 @@ import { useAction, useMountLoad, type RunOptions } from "@/lib/client/use-actio
 import { SlidesPanel } from "./deck-section";
 import { basePaletteOf, DATE_RE, initialStage, isPrefilled, previewPalette, STAGE_LABELS, STAGES, stageStates, type FeatureRow, type Stage } from "./options";
 import { RenderPanel } from "./render-section";
-import { ErrorWithRetry, WORKBENCH } from "./section";
+import { ErrorWithRetry, PREVIEW_STICKY, Workbench } from "./section";
 import { LookPanel } from "./settings-section";
 import { SlidePreview } from "./slide-preview";
 import { useCarouselSettings, type FlowKey } from "./use-carousel-settings";
@@ -80,9 +80,9 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   );
 
   return (
-    <div className={WORKBENCH}>
+    <Workbench>
       <SlidePreview
-        className="md:sticky md:top-[calc(var(--topbar)+1.5rem)] md:z-(--z-sticky) lg:top-8 short:md:static"
+        className={PREVIEW_STICKY}
         settings={settings}
         palette={palette}
         logo={logo.logo}
@@ -94,11 +94,11 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
       />
 
       <div role="group" aria-label="Carousel controls" aria-busy={!loaded} className="grid min-w-0 grid-cols-1 gap-4">
-        <Stepper label="Carousel stages" steps={steps} />
+        <Stepper label="Carousel stages" steps={steps} className="@max-xs:grid-flow-row" />
 
         {loadError && (
           <Alert mode="bare">
-            <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span className="flex flex-col items-start gap-2">
               <span className="min-w-0">{loadError} The built-in defaults are shown. Reload the page to try again.</span>
               <Button type="button" variant="secondary" size="sm" icon="refresh-cw" onClick={() => window.location.reload()}>
                 Reload page
@@ -165,6 +165,6 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
           />
         )}
       </div>
-    </div>
+    </Workbench>
   );
 }

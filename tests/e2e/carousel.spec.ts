@@ -420,7 +420,6 @@ test.describe("make the slides", () => {
     await third.click();
     await expect(preview(page).getByText("Slide 3 of 4")).toBeVisible();
     await expect(preview(page).getByRole("heading", { name: "42%" })).toBeVisible();
-    await expect(third).toContainText("Previewing");
     await expect(third).toHaveAttribute("aria-current", "true");
     await page.getByRole("button", { name: "Next slide" }).click();
     await expect(preview(page).getByText("Slide 4 of 4")).toBeVisible();

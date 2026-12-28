@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode, type Ref } from "react";
 import { Alert, Badge, Button, Card, EmptyState, Field, Icon, Skeleton, Spinner, TextInput, cls, cx } from "@/components/ui";
-import { CHANNELS, plural, type RenderGate } from "./options";
+import { CHANNELS, bodyLine, plural, type RenderGate } from "./options";
 import { Choice, GateNote, Panel } from "./section";
 import type { DeckState } from "./use-deck";
 
@@ -21,7 +21,7 @@ type Props = {
   onContinue: () => void;
 };
 
-const ROW = "grid w-full grid-cols-[1.75rem_minmax(0,1fr)] gap-x-2 px-4 py-3 text-left -outline-offset-2 transition-colors";
+const ROW = "grid w-full grid-cols-[1.75rem_minmax(0,1fr)_1rem] gap-x-2 px-4 py-3 text-left -outline-offset-2";
 
 function DeckCard({ deck, making, onContinue }: Pick<Props, "deck" | "making" | "onContinue">) {
   const { slides, safeSlideIdx } = deck;
@@ -72,9 +72,10 @@ function DeckCard({ deck, making, onContinue }: Pick<Props, "deck" | "making" | 
           {plural(slides.length, "slide", "slides")} ready
         </Badge>
       </div>
-      <p className="text-meta text-subtle">
-        Saved on this computer: <span className={cx(cls.path, "break-all")}>content/{deck.deckPath}</span>
-      </p>
+      <div className="grid gap-0.5">
+        <p className="text-meta text-subtle">Saved on this computer</p>
+        <p className={cx(cls.path, "break-all")}>content/{deck.deckPath}</p>
+      </div>
       <ol aria-label="Slides in this deck" className="divide-y divide-border overflow-hidden rounded-lg border border-border">
         {slides.map((s, i) => {
           const active = i === safeSlideIdx;
@@ -89,26 +90,23 @@ function DeckCard({ deck, making, onContinue }: Pick<Props, "deck" | "making" | 
               >
                 <span className={cx("pt-0.5 text-sm font-semibold tabular-nums", active ? "text-accent-text" : "text-subtle")}>{i + 1}</span>
                 <span className="grid min-w-0 gap-0.5">
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="min-w-0 text-base font-medium text-foreground wrap-break-word">{s.title}</span>
-                    {active && (
-                      <Badge tone="accent" icon="eye">
-                        Previewing
-                      </Badge>
-                    )}
-                  </span>
+                  <span className="text-base font-medium text-foreground wrap-break-word">{s.title}</span>
                   <span className="line-clamp-2 text-sm text-muted wrap-break-word">
                     <span className="text-overline text-subtle uppercase">{s.type}</span>
-                    {s.body && ` · ${s.body}`}
+                    {s.body && ` · ${bodyLine(s.body)}`}
                   </span>
                 </span>
+                <span className="pt-1 text-accent-text">{active && <Icon name="eye" size={16} />}</span>
               </button>
             </li>
           );
         })}
       </ol>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-meta text-subtle">Pick a slide to see it in the preview.</p>
+        <p className="flex items-center gap-1.5 text-meta text-subtle">
+          <Icon name="eye" size={16} />
+          Marks the slide in the preview. Pick another to see it.
+        </p>
         <Button type="button" variant="primary" onClick={onContinue}>
           Continue to render
           <Icon name="arrow-right" size={16} />
@@ -145,7 +143,7 @@ export function SlidesPanel({ headingRef, deck, loaded, isBusy, making, prefille
           </div>
           {badColors && (
             <Alert mode="bare" role="note" tone="danger">
-              <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+              <span className="flex flex-col items-start gap-2">
                 <span className="min-w-0">A colour override is not a hex value, so the slides cannot be made yet.</span>
                 <Button type="button" variant="secondary" size="sm" onClick={onFixColors}>
                   Fix colour overrides

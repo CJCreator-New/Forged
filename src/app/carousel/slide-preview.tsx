@@ -43,7 +43,7 @@ export function SlidePreview({ settings, palette: pc, logo, channel, slides, ind
 
       <div className={STAGE_WELL}>
         <div className={cx("@container ring-1 ring-border", SLIDE_SIZE, radiusClass(corner))}>
-          <div className={cx("flex aspect-4/5 flex-col justify-between", radiusClass(corner), paddingClass(padding))} style={cardStyle(card, pc)}>
+          <div className={cx("flex aspect-4/5 flex-col justify-between overflow-hidden", radiusClass(corner), paddingClass(padding))} style={cardStyle(card, pc)}>
             <div className="flex items-center justify-between gap-2">
               <span className={CHIP} style={{ borderColor: pc.accent, color: pc.accent }}>
                 {slide.type}
@@ -60,11 +60,11 @@ export function SlidePreview({ settings, palette: pc, logo, channel, slides, ind
               </div>
             </div>
 
-            <div className="my-auto min-w-0 py-3">
+            <div className="my-auto min-w-0 py-2">
               <div className="mb-3 h-1 w-10 rounded-full" style={{ backgroundColor: pc.accent }} />
-              <h3 className="text-base font-bold tracking-tight wrap-break-word @3xs:text-lg @xs:text-xl">{slide.title}</h3>
+              <h3 className="line-clamp-4 text-base font-bold tracking-tight wrap-break-word @3xs:text-lg @xs:text-xl">{slide.title}</h3>
               {slide.body && (
-                <p className="mt-2 text-xs whitespace-pre-line wrap-break-word @3xs:text-meta @xs:text-sm" style={{ color: pc.muted }}>
+                <p className="mt-2 line-clamp-4 text-xs whitespace-pre-line wrap-break-word @3xs:text-meta @xs:text-sm" style={{ color: pc.muted }}>
                   {slide.body}
                 </p>
               )}
@@ -94,9 +94,9 @@ export function SlidePreview({ settings, palette: pc, logo, channel, slides, ind
         <IconButton label="Next slide" icon="chevron-right" variant="secondary" disabled={index >= lastIdx} onClick={() => onSelect((i) => Math.min(lastIdx, i + 1))} />
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3 xl:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3">
         {look.map(([term, value]) => (
-          <div key={term} className="grid min-w-0 gap-0.5">
+          <div key={term} className="grid min-w-0 content-start gap-0.5">
             <dt className="text-overline text-subtle uppercase">{term}</dt>
             <dd className="text-meta font-medium text-foreground">{value}</dd>
           </div>

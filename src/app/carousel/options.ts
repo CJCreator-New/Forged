@@ -153,4 +153,11 @@ export function folderOf(files: readonly string[]): string {
   return cut > 0 ? `content/${first.slice(0, cut)}` : "content";
 }
 
+export const bodyLine = (body: string) =>
+  body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join(" · ");
+
 export const deckRef = (date: string, channel: Channel) => `${date || "no date yet"} · ${labelOf(CHANNELS, channel)}`;
