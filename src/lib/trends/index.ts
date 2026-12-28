@@ -7,7 +7,7 @@ import {
   type TrendItem,
 } from "./client";
 import { getSearchCallCounts, resetSearchCallCounts, type SearchCallCounts } from "./counter";
-import { buildTrendQuery, buildTrendQueryPrompt, fallbackTrendQuery } from "./query";
+import { buildTrendQuery, buildTrendQueryPrompt, escapePromptXml, fallbackTrendQuery } from "./query";
 
 export {
   MAX_TAVILY_RESULTS,
@@ -64,15 +64,11 @@ export async function fetchTrends(topic: string): Promise<FetchTrendsResult> {
   };
 }
 
-function stripTrendContextTags(text: string): string {
-  return text.replace(/<\/?trend_context>/gi, "");
-}
-
 export function formatTrendContext(items: TrendItem[]): string {
   if (items.length === 0) return "none";
   const lines = items.map(
     (item, idx) =>
-      `${idx + 1}. Title: ${stripTrendContextTags(item.title)}\n   URL: ${item.url}\n   Summary: ${stripTrendContextTags(item.snippet) || "No summary available."}`,
+      `${idx + 1}. Title: ${escapePromptXml(item.title)}\n   URL: ${escapePromptXml(item.url)}\n   Summary: ${escapePromptXml(item.snippet) || "No summary available."}`,
   );
   return ["<trend_context>", ...lines, "</trend_context>"].join("\n");
 }

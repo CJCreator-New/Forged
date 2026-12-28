@@ -67,6 +67,62 @@ describe("callModel", () => {
     expect(res.attempts).toHaveLength(2);
   });
 
+  it("falls back on HTTP 408 and succeeds with the next model", async () => {
+    fetchMock.mockResolvedValueOnce(status(408)).mockResolvedValueOnce(ok("recovered"));
+    const res = await callModel("ideas", { user: "hi" });
+    expect(res.text).toBe("recovered");
+    expect(res.attempts).toHaveLength(2);
+    expect(res.model).toBe(res.attempts[1]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back when a chat-completions reply is truncated (finish_reason: length)", async () => {
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: "partial" }, finish_reason: "length" }],
+            usage: { prompt_tokens: 3, completion_tokens: 100, total_tokens: 103 },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(ok("complete"));
+    const res = await callModel("ideas", { user: "hi" });
+    expect(res.text).toBe("complete");
+    expect(res.attempts).toHaveLength(2);
+    expect(res.model).toBe(res.attempts[1]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("falls back when an Anthropic reply is truncated (stop_reason: max_tokens)", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test-trunc";
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "anthropic:claude-3-5-sonnet-latest",
+      fallback: ["openrouter:or/model"],
+    });
+    fetchMock
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            content: [{ type: "text", text: "cut off" }],
+            stop_reason: "max_tokens",
+            usage: { input_tokens: 10, output_tokens: 4096 },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(ok("from fallback"));
+    try {
+      const res = await callModel("ideas", { user: "hi" });
+      expect(res.text).toBe("from fallback");
+      expect(res.attempts).toEqual(["claude-3-5-sonnet-latest", "or/model"]);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
+    }
+  });
+
   it("throws naming the variable when the key is missing, without any key value", async () => {
     delete process.env.OPENROUTER_API_KEY;
     await expect(callModel("ideas", { user: "hi" })).rejects.toThrow("OPENROUTER_API_KEY");
