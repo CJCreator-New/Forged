@@ -58,12 +58,12 @@ export function KeysSection({ state }: { state: DetailsState }) {
         </Alert>
       )}
       <div className="@container">
-        <Table label="API keys">
+        <Table label="API key status">
           <thead>
             <Tr>
               <Th>Key</Th>
               <Th className="@max-xl:hidden">Used for</Th>
-              <Th>Status</Th>
+              <Th className="w-32">Status</Th>
             </Tr>
           </thead>
           <tbody>
@@ -75,7 +75,7 @@ export function KeysSection({ state }: { state: DetailsState }) {
                   <code className={cls.path}>{envName}</code>
                 </Td>
                 <Td className="text-muted @max-xl:hidden">{purpose}</Td>
-                <Td className="whitespace-nowrap">
+                <Td className="w-32 whitespace-nowrap">
                   <KeyStatus phase={phase} set={details.keys[field]} />
                 </Td>
               </Tr>
@@ -107,7 +107,7 @@ function ModelRows({ models }: { models: Record<string, ModelRoute> }) {
         const route = models[task];
         return (
           <Tr key={task}>
-            <Td className="font-mono text-xs font-medium break-words text-foreground">{task}</Td>
+            <Td className="w-24 font-mono text-xs font-medium wrap-anywhere text-foreground">{task}</Td>
             <Td>
               <span className="block font-mono text-xs break-all text-foreground">{route.primary}</span>
               <div className="mt-3 grid gap-1.5 @2xl:hidden">
@@ -151,7 +151,7 @@ export function ModelsSection({ state }: { state: DetailsState }) {
           <Table label="Model routing">
             <thead>
               <Tr>
-                <Th>Task</Th>
+                <Th className="w-24">Task</Th>
                 <Th>Primary model</Th>
                 <Th className="@max-2xl:hidden">Fallbacks</Th>
               </Tr>

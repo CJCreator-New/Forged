@@ -19,3 +19,8 @@ export function activeSection(tops: readonly { id: string; top: number }[], line
   for (const section of tops) if (section.top <= line) current = section.id;
   return current;
 }
+
+export function sectionFromHash(hash: string): string | null {
+  const id = hash.startsWith("#") ? hash.slice(1) : hash;
+  return SECTIONS.some((s) => s.id === id) ? id : null;
+}

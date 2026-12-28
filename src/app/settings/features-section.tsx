@@ -31,6 +31,9 @@ const STYLING_ROWS = [
   ["Padding", "padding", PADDINGS],
 ] as const;
 
+const wrapping = (ids: readonly string[]) =>
+  ids.map((value) => ({ value, label: <span className="py-1 text-center leading-tight whitespace-normal">{label(value)}</span> }));
+
 const THEME_OPTIONS = THEME_NAMES.map((t) => ({ value: t, label: label(t), swatch: [THEMES[t].bg, THEMES[t].text, THEMES[t].accent] }));
 
 const NUMBER_FIELD = "@2xl:row-span-4 @2xl:grid-rows-subgrid";
@@ -56,7 +59,7 @@ function SaveBar({ f, barRef }: { f: FeatureForm; barRef: React.Ref<HTMLDivEleme
             <StatusText ink={dirty ? "foreground" : f.status ? "success" : "muted"} className={dirty ? "font-medium" : undefined}>
               {dirty ? unsavedSummary(f.changed) : f.status || unsavedSummary(f.changed)}
             </StatusText>
-            {dirty && <p className="text-meta text-subtle">{f.changed.map((key) => FEATURE_LABELS[key]).join(", ")}</p>}
+            <p className="text-meta text-subtle @max-md:hidden">{dirty ? f.changed.map((key) => FEATURE_LABELS[key]).join(", ") : "Changes take effect after you save."}</p>
           </div>
         </div>
         <Button type="submit" variant="primary" icon="save" loading={saving} disabled={f.off}>
@@ -152,7 +155,7 @@ export function FeaturesSection({ f }: { f: FeatureForm }) {
               <RadioCards name="theme" className="grid gap-2 @md:flex @md:flex-wrap" value={form.theme} options={THEME_OPTIONS} onChange={(theme) => set({ theme })} disabled={off} />
             </div>
           </StackRow>
-          <DisclosureRow titleId="styling-title" title={FEATURE_LABELS.styling} keyName="styling" dirty={dirty("styling")} summary={stylingText(saved.styling)}>
+          <DisclosureRow titleId="styling-title" title={FEATURE_LABELS.styling} keyName="styling" dirty={dirty("styling")} summary={stylingText(form.styling)}>
             {STYLING_ROWS.map(([title, key, ids]) => (
               <div key={key} className="grid gap-1.5 @2xl:grid-cols-[6rem_auto] @2xl:items-center @2xl:justify-start @2xl:gap-4">
                 <span id={`styling-${key}-title`} className="text-sm text-muted">
@@ -163,9 +166,9 @@ export function FeaturesSection({ f }: { f: FeatureForm }) {
                   labelledBy={`styling-${key}-title`}
                   size="md"
                   fill
-                  className="@2xl:w-auto"
+                  className="@2xl:w-96"
                   value={form.styling[key]}
-                  options={opts(ids)}
+                  options={wrapping(ids)}
                   onChange={(v) => set({ styling: { ...form.styling, [key]: v } })}
                   disabled={off}
                 />
@@ -173,7 +176,7 @@ export function FeaturesSection({ f }: { f: FeatureForm }) {
             ))}
             <p className="text-meta text-subtle">Default: {stylingText(defaults.styling)}.</p>
           </DisclosureRow>
-          <DisclosureRow titleId="logo-title" title={FEATURE_LABELS.logo} keyName="logo" dirty={dirty("logo")} summary={logoText(saved.logo)}>
+          <DisclosureRow titleId="logo-title" title={FEATURE_LABELS.logo} keyName="logo" dirty={dirty("logo")} summary={logoText(form.logo)}>
             <div className="grid gap-2">
               <Switch
                 id="logo-enabled"
@@ -217,7 +220,9 @@ export function FeaturesSection({ f }: { f: FeatureForm }) {
                 label={
                   <span className="flex items-baseline justify-between gap-2">
                     <span>Opacity</span>
-                    <span className="font-mono text-xs font-normal text-muted tabular-nums">{form.logo.opacity.toFixed(2)}</span>
+                    <span aria-hidden="true" className="font-mono text-xs font-normal text-muted tabular-nums">
+                      {form.logo.opacity.toFixed(2)}
+                    </span>
                   </span>
                 }
               >
@@ -286,14 +291,12 @@ export function FeaturesSection({ f }: { f: FeatureForm }) {
           </div>
         </FeatureGroup>
 
-        <div className="grid gap-4">
-          <SaveBar f={f} barRef={barRef} />
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
-            <p className="min-w-0 flex-1 basis-56 text-meta text-subtle">Reset puts every feature back to its default and saves straight away.</p>
-            <Button type="button" variant="secondary" size="sm" icon="rotate-ccw" loading={f.busy === "reset"} disabled={off} onClick={f.reset}>
-              Reset to defaults
-            </Button>
-          </div>
+        <SaveBar f={f} barRef={barRef} />
+        <div className="-mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1">
+          <p className="min-w-0 flex-1 basis-56 text-meta text-subtle">Reset puts every feature back to its default and saves straight away.</p>
+          <Button type="button" variant="secondary" size="sm" icon="rotate-ccw" loading={f.busy === "reset"} disabled={off} onClick={f.reset}>
+            Reset to defaults
+          </Button>
         </div>
       </form>
     </section>

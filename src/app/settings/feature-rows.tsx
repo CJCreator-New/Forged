@@ -114,7 +114,7 @@ export function DisclosureRow({ summary, children, ...title }: RowTitleProps & {
           </span>
         }
       >
-        <div role="group" aria-labelledby={title.titleId} className="grid gap-4 pb-3 pl-6">
+        <div role="group" aria-labelledby={title.titleId} className="grid gap-4 pb-3 @md:pl-6">
           {children}
         </div>
       </Disclosure>

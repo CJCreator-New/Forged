@@ -1,29 +1,43 @@
 import { expect, type Page } from "@playwright/test";
 import { voiceEmpty } from "../mocks";
-import { fail, type State } from "./types";
+import { fail, hold, type State } from "./types";
 import { LONG_GUIDE, NEW_GUIDE, SAMPLE_TEXTS } from "./voice.mocks";
 
-const never = () => new Promise<never>(() => {});
 const sample = (page: Page, n: number) => page.getByRole("main").getByLabel(`Sample ${n}`, { exact: true });
+
+async function guideShown(page: Page) {
+  await expect(page.getByRole("main").getByRole("heading", { name: "Current guide" })).toBeVisible();
+}
+
+async function formShown(page: Page) {
+  await expect(sample(page, 1)).toBeEnabled();
+}
 
 async function fillSamples(page: Page, count: number) {
   for (let n = 1; n <= count; n++) await sample(page, n).fill(SAMPLE_TEXTS[n - 1]);
 }
 
 export const STATES: State[] = [
-  { name: "voice-filled", path: "/voice" },
-  { name: "voice-empty", path: "/voice", table: { "GET /api/voice": voiceEmpty } },
+  { name: "voice-filled", path: "/voice", act: guideShown },
+  { name: "voice-empty", path: "/voice", table: { "GET /api/voice": voiceEmpty }, act: formShown },
   {
     name: "voice-loading",
-    path: "/settings",
+    path: "/voice",
+    settle: false,
+    table: { "GET /api/voice": hold },
     act: async (page) => {
-      await page.route("**/api/voice", never);
-      await page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: /^Voice/ }).press("Enter");
       await expect(page.getByRole("status", { name: "Loading voice guide" })).toBeVisible();
     },
   },
-  { name: "voice-error", path: "/voice", table: { "GET /api/voice": fail(500, "Could not read voice profile.") } },
-  { name: "voice-long", path: "/voice", table: { "GET /api/voice": { exists: true, content: LONG_GUIDE } } },
+  {
+    name: "voice-error",
+    path: "/voice",
+    table: { "GET /api/voice": fail(500, "Could not read voice profile.") },
+    act: async (page) => {
+      await expect(page.getByRole("main").getByRole("alert").filter({ hasText: "Could not read voice profile." })).toBeVisible();
+    },
+  },
+  { name: "voice-long", path: "/voice", table: { "GET /api/voice": { exists: true, content: LONG_GUIDE } }, act: guideShown },
   {
     name: "voice-rebuild",
     path: "/voice",
@@ -50,7 +64,7 @@ export const STATES: State[] = [
   {
     name: "voice-building",
     path: "/voice",
-    table: { "GET /api/voice": voiceEmpty, "POST /api/voice": never },
+    table: { "GET /api/voice": voiceEmpty, "POST /api/voice": hold },
     act: async (page) => {
       await fillSamples(page, 3);
       await page.getByRole("button", { name: "Build voice guide" }).click();

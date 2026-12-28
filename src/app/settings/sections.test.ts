@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SECTIONS, TRACKED_IDS, activeSection } from "./sections";
+import { SECTIONS, TRACKED_IDS, activeSection, sectionFromHash } from "./sections";
 
 const tops = (...values: number[]) => values.map((top, i) => ({ id: `s${i}`, top }));
 
@@ -27,5 +27,18 @@ describe("section list", () => {
     const ids = SECTIONS.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(TRACKED_IDS).toEqual(["drafting", "carousel", "performance", "keys", "models", "usage"]);
+  });
+});
+
+describe("sectionFromHash", () => {
+  it("accepts the hash of any listed section, with or without the leading #", () => {
+    expect(sectionFromHash("#models")).toBe("models");
+    expect(sectionFromHash("features")).toBe("features");
+  });
+
+  it("ignores an empty or unknown hash", () => {
+    expect(sectionFromHash("")).toBeNull();
+    expect(sectionFromHash("#")).toBeNull();
+    expect(sectionFromHash("#logo-opacity")).toBeNull();
   });
 });
