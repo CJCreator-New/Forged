@@ -57,6 +57,7 @@ export const STATES: State[] = [
   {
     name: "week-brief-generating",
     path: "/week",
+    settle: false,
     table: { ...empty, "POST /api/week": hold },
     act: async (page) => {
       await expect(page.getByLabel("Campaign goal")).toBeEnabled();
@@ -88,6 +89,7 @@ export const STATES: State[] = [
     name: "week-loading",
     path: "/week",
     settle: false,
+    held: ["GET /api/week"],
     table: {
       "GET /api/week": (route: Route) => (new URL(route.request().url()).searchParams.get("week") ? hold() : { weeks: ["2026-W49", "2026-W48"] }),
     },
@@ -175,6 +177,8 @@ export const STATES: State[] = [
   {
     name: "week-schedule-loading",
     path: "/week",
+    settle: false,
+    held: ["GET /api/week"],
     table: {
       ...filled,
       "GET /api/week": (route: Route) => {
@@ -248,6 +252,7 @@ export const STATES: State[] = [
   {
     name: "week-perf-loading",
     path: "/week",
+    settle: false,
     table: { ...filled, "GET /api/perf": hold },
     act: async (page) => {
       await openTab(page, /Performance/);

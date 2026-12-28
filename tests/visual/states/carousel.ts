@@ -57,6 +57,7 @@ export const STATES: State[] = [
   {
     name: "carousel-loading",
     path: PREFILLED,
+    settle: false,
     table: { "PATCH /api/features": SAVE_OK, "POST /api/deck": hold },
     act: async (page) => {
       await makeSlides(page);
@@ -103,6 +104,7 @@ export const STATES: State[] = [
   {
     name: "carousel-rendering",
     path: PREFILLED,
+    settle: false,
     table: { "PATCH /api/features": SAVE_OK, "POST /api/deck": deckOk, "POST /api/render": hold },
     act: async (page) => {
       await makeSlides(page);

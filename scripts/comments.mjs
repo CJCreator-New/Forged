@@ -57,8 +57,9 @@ function makeTool(collected, targets) {
                 cursor = end;
               }
               output += text.slice(cursor);
-              if (!/^\s*\n/.test(text)) output = output.replace(/^\s*\n/, "");
-              if (!/\n[ \t]*\n[ \t]*\n/.test(text)) output = output.replace(/\n([ \t]*\n){2,}/g, "\n\n");
+              const eol = text.includes("\r\n") ? "\r\n" : "\n";
+              if (!/^\s*\r?\n/.test(text)) output = output.replace(/^\s*\r?\n/, "");
+              if (!/\r?\n[ \t]*\r?\n[ \t]*\r?\n/.test(text)) output = output.replace(/\r?\n([ \t]*\r?\n){2,}/g, `${eol}${eol}`);
               context.report({ loc: { line: 1, column: 0 }, message: "delete", fix: (fixer) => fixer.replaceTextRange([0, text.length], output) });
             },
           };

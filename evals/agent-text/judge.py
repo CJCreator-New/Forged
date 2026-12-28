@@ -26,7 +26,7 @@ results = json.load(open(f"{E}/runs/judge.json")) if os.path.exists(f"{E}/runs/j
 os.makedirs(f"{E}/blind", exist_ok=True)
 for gpath in grades:
     g = json.load(open(gpath)); rid = g["id"]
-    if rid in results: continue
+    if results.get(rid, {}).get("score") is not None: continue
     label = hashlib.sha256(("salt42" + rid).encode()).hexdigest()[:8]
     diff = blind(open(f"{E}/runs/{rid}.diff").read())[:120000]
     open(f"{E}/blind/{label}.diff", "w").write(diff)
@@ -34,11 +34,17 @@ for gpath in grades:
     r = subprocess.run(["claude", "-p", "--model", "claude-opus-5-5", "--output-format", "json", "--tools", ""],
                        input=prompt, capture_output=True, text=True, cwd="/tmp", timeout=900,
                        env={k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_ADDITIONAL_DIRECTORIES", "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD")})
+    if r.returncode != 0:
+        print(label, f"command failed ({r.returncode}): {r.stdout[:200]} {r.stderr[:200]}")
+        continue
     try:
         txt = json.loads(r.stdout)["result"]
         j = json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
+        if j.get("score") is None:
+            raise ValueError("missing score")
     except Exception as e:
-        j = {"score": None, "reason": f"parse error: {r.stdout[:200]} {r.stderr[:200]}"}
+        print(label, f"parse error ({e}): {r.stdout[:200]} {r.stderr[:200]}")
+        continue
     results[rid] = {"label": label, **j}
     json.dump(results, open(f"{E}/runs/judge.json", "w"), indent=1)
     print(label, j)
