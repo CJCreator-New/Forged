@@ -46,3 +46,16 @@ jobs:
       - run: npm ci
       - run: npx playwright install --only-shell chromium
       - run: npm run e2e
+  render:
+    runs-on: ubuntu-latest
+    env:
+      POSTLINE_RENDER_TEST: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --only-shell chromium
+      - run: npx vitest run src/lib/render/render.integration.test.ts
