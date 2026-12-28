@@ -5,7 +5,7 @@ import { Alert, Button, Stepper, type Step } from "@/components/ui";
 import { todayLocal } from "@/lib/client/api";
 import { useAction, useMountLoad, type RunOptions } from "@/lib/client/use-action";
 import { SlidesPanel } from "./deck-section";
-import { basePaletteOf, DATE_RE, initialStage, isPrefilled, previewPalette, STAGE_LABELS, STAGES, stageStates, type FeatureRow, type Stage } from "./options";
+import { basePaletteOf, DATE_RE, initialStage, isPrefilled, previewPalette, previewState, STAGE_LABELS, STAGES, stageStates, type FeatureRow, type Stage } from "./options";
 import { RenderPanel } from "./render-section";
 import { ErrorWithRetry, PREVIEW_STICKY, Workbench } from "./section";
 import { LookPanel } from "./settings-section";
@@ -72,6 +72,7 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
   const steps: Step[] = STAGES.map((id) => ({ id, label: STAGE_LABELS[id], state: states[id], onSelect: () => goTo(id) }));
   const basePalette = basePaletteOf(settings.theme);
   const palette = previewPalette(settings.theme, deck.colors);
+  const preview = previewState(deck.savedDeck, settings, palette, deck.channel, deck.angle, deck.topic);
 
   const errorSlot = (
     <Alert mode="live" className="not-empty:mt-3">
@@ -83,13 +84,13 @@ export default function CarouselFlow({ initialDate = "", initialTopic = "", init
     <Workbench>
       <SlidePreview
         className={PREVIEW_STICKY}
-        settings={settings}
-        palette={palette}
+        settings={preview.settings}
+        palette={preview.palette}
         logo={logo.logo}
-        channel={deck.channel}
-        slides={deck.displaySlides}
+        channel={preview.channel}
+        slides={preview.slides}
         index={deck.safeSlideIdx}
-        isSample={deck.isSample}
+        isSample={preview.isSample}
         onSelect={deck.setActiveSlideIdx}
       />
 

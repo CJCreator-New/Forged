@@ -1,6 +1,6 @@
 import { PLATFORM_LABELS } from "../../lib/client/parsers";
 import type { ResponseOf } from "../../lib/client/api";
-import type { Slide } from "../../lib/deck/schema";
+import type { Deck, Slide } from "../../lib/deck/schema";
 import { CARDS as CARD_IDS, CORNERS as CORNER_IDS, PADDINGS as PADDING_IDS, type Card, type Corner, type Padding } from "../../lib/deck/styling";
 import { DEFAULT_THEME, HEX_RE, THEME_NAMES, THEMES as THEME_PALETTES, type Colors as Palette, type ThemeName } from "../../lib/deck/themes";
 import { PLATFORMS, type Channel } from "../../lib/schemas/enums";
@@ -161,3 +161,56 @@ export const bodyLine = (body: string) =>
     .join(" · ");
 
 export const deckRef = (date: string, channel: Channel) => `${date || "no date yet"} · ${labelOf(CHANNELS, channel)}`;
+
+export type SavedDeckState = { deck: Deck | null; path: string; activeSlideIdx: number; skipped: boolean };
+
+export function applyDeckResponse(
+  prev: SavedDeckState,
+  res: { ok: boolean; data: unknown },
+  errFallback: (d: unknown) => string,
+): { next: SavedDeckState; error: string; replaced: boolean } {
+  if (!res.ok) return { next: prev, error: errFallback(res.data), replaced: false };
+  const d = res.data;
+  if (d !== null && typeof d === "object") {
+    if ("skipped" in d && d.skipped === true) {
+      return { next: { ...prev, skipped: true }, error: "", replaced: false };
+    }
+    if ("error" in d && typeof d.error === "string") {
+      const errs = "errors" in d && Array.isArray(d.errors) ? d.errors.join(" ") : "";
+      return { next: prev, error: `${d.error} ${errs}`.trim(), replaced: false };
+    }
+    if ("deck" in d && d.deck !== null && typeof d.deck === "object") {
+      const path = "path" in d ? String(d.path ?? "") : "";
+      return { next: { deck: d.deck as Deck, path, activeSlideIdx: 0, skipped: false }, error: "", replaced: true };
+    }
+  }
+  return { next: prev, error: "", replaced: false };
+}
+
+export function previewState(
+  savedDeck: Deck | null,
+  settings: CarouselSettings,
+  palette: Palette,
+  channel: Channel,
+  angle: string,
+  topic: string,
+): { settings: CarouselSettings; palette: Palette; channel: Channel; slides: PreviewSlide[]; isSample: boolean } {
+  if (savedDeck) {
+    return {
+      isSample: false,
+      slides: savedDeck.slides,
+      channel: savedDeck.channel,
+      palette: savedDeck.colors,
+      settings: {
+        ...settings,
+        theme: savedDeck.theme,
+        corner: savedDeck.styling.corner,
+        card: savedDeck.styling.card,
+        padding: savedDeck.styling.padding,
+        icons: savedDeck.icons_on,
+        logoOn: savedDeck.logo_on,
+      },
+    };
+  }
+  return { isSample: true, slides: sampleSlides(angle, topic, channel), channel, palette, settings };
+}
