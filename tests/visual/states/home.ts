@@ -41,7 +41,7 @@ export const STATES: State[] = [
       "GET /api/features": fail(500, "Could not load settings."),
     },
     act: async (page) => {
-      await expect(readiness(page).getByText("Unavailable")).toHaveCount(3);
+      await expect(readiness(page).getByText("Unavailable", { exact: true })).toHaveCount(3);
     },
   },
   {
