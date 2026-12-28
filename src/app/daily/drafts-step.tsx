@@ -24,6 +24,9 @@ type DraftsStepProps = {
   snapshots: Record<string, ChannelSnapshot>;
   onSnapshot: (platform: string, snapshot: ChannelSnapshot) => void;
   onRetry: () => void;
+  onRetryChannel?: (platform: string) => void;
+  retryingPlatforms?: Record<string, boolean>;
+  channelErrors?: Record<string, string>;
   onBackToAngles: () => void;
 };
 
@@ -157,6 +160,9 @@ export function DraftsStep(props: DraftsStepProps) {
               picked={props.picked}
               defaultLength={props.defaultLength}
               onSnapshot={props.onSnapshot}
+              onRetryChannel={props.onRetryChannel}
+              retrying={Boolean(props.retryingPlatforms?.[r.platform])}
+              retryError={props.channelErrors?.[r.platform] ?? ""}
               onBackToAngles={props.onBackToAngles}
             />
           </div>

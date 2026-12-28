@@ -69,7 +69,10 @@ export interface Endpoints {
   "GET /api/settings": { res: SettingsResponse };
   "GET /api/voice": { res: Out<typeof readVoiceProfile> };
   "POST /api/voice": { body: { samples: string[] }; res: Out<typeof generateVoiceProfile> };
-  "POST /api/ideas": { body: z.input<typeof IdeasBody>; res: { date: string; topic: string; path: string; angles: Angle[] } };
+  "POST /api/ideas": {
+    body: z.input<typeof IdeasBody>;
+    res: { date: string; topic: string; path: string; angles: Angle[]; trendError?: string };
+  };
   "POST /api/draft": { body: z.input<typeof DraftBody>; res: { results: DraftItem[] } };
   "GET /api/pick": { query: { date: string; platform: string }; res: Out<typeof getDailyPostState> };
   "POST /api/pick": { body: In<typeof pickIdeaAngle>; res: Out<typeof pickIdeaAngle> };

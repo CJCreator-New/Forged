@@ -52,17 +52,27 @@ const AnglesSchema = z.array(AngleSchema).min(5).max(10);
 
 export type Angle = z.infer<typeof AngleSchema>;
 
+async function nextAvailableIdeaSlug(date: string, baseSlug: string): Promise<string> {
+  if (!(await exists(ideaPath(date, baseSlug)))) return baseSlug;
+  for (let n = 2; n < 1000; n++) {
+    const suffix = `-${n}`;
+    const candidate = `${baseSlug.slice(0, 60 - suffix.length).replace(/-+$/g, "")}${suffix}`;
+    if (!(await exists(ideaPath(date, candidate)))) return candidate;
+  }
+  throw new ConflictError(`Too many ideas files already exist for this topic on ${date}.`);
+}
+
 export interface GenerateAnglesResult {
   path: string;
   angles: Angle[];
   draftable: Angle[];
+  trendError?: string;
 }
 
 export async function generateAngles(input: { date: string; topic: string }): Promise<GenerateAnglesResult> {
   const topic = input.topic;
   if (typeof topic !== "string" || topic.trim() === "") throw new Error("Topic must be a non-empty string.");
-  const target = ideaPath(input.date, slugify(topic));
-  await assertNoneExist([target]);
+  const slug = await nextAvailableIdeaSlug(input.date, slugify(topic));
 
   const trendOn = trendMode();
   const trends = trendOn ? await fetchTrends(topic) : { query: "", items: [], sourceUrls: [] };
@@ -86,11 +96,17 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
   const savedPath = await saveIdeas({
     date: input.date,
     topic,
+    slug,
     model: ideasModel,
     angles,
     trendSources: trendOn ? trends.sourceUrls : [],
   });
-  return { path: savedPath, angles, draftable: angles.filter((a) => a.format !== "carousel") };
+  return {
+    path: savedPath,
+    angles,
+    draftable: angles.filter((a) => a.format !== "carousel"),
+    ...(trendOn && trends.error ? { trendError: trends.error } : {}),
+  };
 }
 
 export interface PlatformResult {

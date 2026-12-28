@@ -6,21 +6,54 @@ type VariantsPanelProps = {
   headingId: string;
   variants: VariantItem[];
   selectedIndex: number | null;
+  originalBody?: string | null;
   isBusy: boolean;
   onSelect: (v: VariantItem) => void;
+  onRevertOriginal?: () => void;
 };
 
 const CARD = "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-1";
 const CARD_IN_USE = "flex min-w-0 flex-col gap-3 rounded-xl border border-accent bg-accent-soft p-4 forced-colors:outline-2";
 
-export function VariantsPanel({ name, headingId, variants, selectedIndex, isBusy, onSelect }: VariantsPanelProps) {
+export function VariantsPanel({ name, headingId, variants, selectedIndex, originalBody, isBusy, onSelect, onRevertOriginal }: VariantsPanelProps) {
+  const hasOriginal = typeof originalBody === "string";
+  const originalInUse = selectedIndex === null;
+  const originalLead = hasOriginal ? (originalBody.split(/\r?\n/)[0] ?? "") : "";
   return (
     <section aria-labelledby={headingId}>
       <h3 id={headingId} className="text-base font-semibold text-foreground">
         Variants
       </h3>
-      <p className="mt-0.5 text-meta text-subtle">Pick the version to keep. You can switch back at any time.</p>
+      <p className="mt-0.5 text-meta text-subtle">Compare with the original and pick the version to keep. You can switch back at any time.</p>
       <ul className="mt-3 grid grid-cols-1 gap-4 @xl:grid-cols-2">
+        {hasOriginal && (
+          <li key="original" className={originalInUse ? CARD_IN_USE : CARD}>
+            <div className="flex min-h-(--control-sm) items-center justify-between gap-2">
+              <span className="text-overline uppercase text-subtle">Original</span>
+              {originalInUse ? (
+                <Badge tone="accent" icon="check">
+                  In use
+                </Badge>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  aria-label={`Use original draft for ${name}`}
+                  onClick={onRevertOriginal}
+                  disabled={isBusy || !onRevertOriginal}
+                >
+                  Use original
+                </Button>
+              )}
+            </div>
+            {originalLead && <p className="wrap-anywhere text-base font-medium text-foreground">{originalLead}</p>}
+            <p className="text-meta tabular-nums text-subtle">{originalBody.length} characters</p>
+            <Disclosure flush summary="Read original in full" className="mt-auto">
+              <div className="whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{originalBody}</div>
+            </Disclosure>
+          </li>
+        )}
         {variants.map((v) => {
           const inUse = selectedIndex === v.variant_index;
           const hard = v.lint?.hard ?? [];

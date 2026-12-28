@@ -17,6 +17,7 @@ export function useLengthRegen(r: DraftResult, date: string, defaultLength: Post
 
   async function regenerate() {
     const { body, reviewRequired, usedTopic, picked } = ctx;
+    if (!(await body.saveEdits())) return;
     const req = { date, platform: r.platform, length: selectedLength, topic: usedTopic, angle: picked };
     const data = await act("length", "POST /api/length", req, { before: () => setLengthNote("") });
     if (!data) return;
@@ -45,6 +46,7 @@ export function useHumanise(r: DraftResult, date: string, core: CardCore, ctx: H
 
   async function humanise() {
     const { body, reviewRequired, activeLength } = ctx;
+    if (!(await body.saveEdits())) return;
     const previousText = body.currentBody;
     await run("humanise", async () => {
       setHumaniseNote("");
