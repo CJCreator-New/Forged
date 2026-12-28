@@ -114,7 +114,7 @@ describe("local guard", () => {
       }),
     ));
 
-  it.each([
+  it.each<Record<string, string>>([
     { host: "localhost:99999" },
     { host: "localhost", "x-forwarded-for": "127.0.0.999" },
     { host: "localhost", "x-real-ip": "127.0.0.256" },
