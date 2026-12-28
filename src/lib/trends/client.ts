@@ -74,38 +74,40 @@ export async function searchTavily(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   recordTavilyCall();
 
-  let res: Response;
-  try {
-    res = await fetch(TAVILY_SEARCH_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        api_key: apiKey,
-        query: q,
-        max_results: maxResults,
-        search_depth: "basic",
-        include_answer: false,
-      }),
-      signal: controller.signal,
-    });
-  } catch {
-    console.warn("[trends] provider=tavily status=network_error");
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (!res.ok) {
-    console.warn(`[trends] provider=tavily status=http_${res.status}`);
-    return [];
-  }
-
   let data: TavilyResponseRaw;
   try {
-    data = (await res.json()) as TavilyResponseRaw;
-  } catch {
-    console.warn("[trends] provider=tavily status=invalid_json");
-    return [];
+    let res: Response;
+    try {
+      res = await fetch(TAVILY_SEARCH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          api_key: apiKey,
+          query: q,
+          max_results: maxResults,
+          search_depth: "basic",
+          include_answer: false,
+        }),
+        signal: controller.signal,
+      });
+    } catch {
+      console.warn("[trends] provider=tavily status=network_error");
+      return [];
+    }
+
+    if (!res.ok) {
+      console.warn(`[trends] provider=tavily status=http_${res.status}`);
+      return [];
+    }
+
+    try {
+      data = (await res.json()) as TavilyResponseRaw;
+    } catch {
+      console.warn("[trends] provider=tavily status=invalid_json");
+      return [];
+    }
+  } finally {
+    clearTimeout(timer);
   }
 
   if (!Array.isArray(data.results)) return [];
@@ -143,38 +145,40 @@ export async function scrapeWithFirecrawl(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   recordFirecrawlCall();
 
-  let res: Response;
-  try {
-    res = await fetch(FIRECRAWL_SCRAPE_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        url: url.trim(),
-        formats: ["markdown"],
-      }),
-      signal: controller.signal,
-    });
-  } catch {
-    console.warn("[trends] provider=firecrawl status=network_error");
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (!res.ok) {
-    console.warn(`[trends] provider=firecrawl status=http_${res.status}`);
-    return null;
-  }
-
   let data: FirecrawlResponseRaw;
   try {
-    data = (await res.json()) as FirecrawlResponseRaw;
-  } catch {
-    console.warn("[trends] provider=firecrawl status=invalid_json");
-    return null;
+    let res: Response;
+    try {
+      res = await fetch(FIRECRAWL_SCRAPE_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          url: url.trim(),
+          formats: ["markdown"],
+        }),
+        signal: controller.signal,
+      });
+    } catch {
+      console.warn("[trends] provider=firecrawl status=network_error");
+      return null;
+    }
+
+    if (!res.ok) {
+      console.warn(`[trends] provider=firecrawl status=http_${res.status}`);
+      return null;
+    }
+
+    try {
+      data = (await res.json()) as FirecrawlResponseRaw;
+    } catch {
+      console.warn("[trends] provider=firecrawl status=invalid_json");
+      return null;
+    }
+  } finally {
+    clearTimeout(timer);
   }
 
   if (data?.success === false) return null;

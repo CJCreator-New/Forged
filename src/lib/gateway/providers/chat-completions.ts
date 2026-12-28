@@ -21,11 +21,15 @@ export async function callChatCompletions(
     providerLabel,
     timeoutMs,
   )) as {
-    choices?: { message?: { content?: string | null } }[];
+    choices?: { message?: { content?: string | null }; finish_reason?: string | null }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
   };
 
-  const text = data.choices?.[0]?.message?.content;
+  const choice = data.choices?.[0];
+  if (choice?.finish_reason === "length" || choice?.finish_reason === "max_tokens") {
+    throw new RetryableError(`truncated response (finish_reason: ${choice.finish_reason})`);
+  }
+  const text = choice?.message?.content;
   if (!text) throw new RetryableError("empty response");
   const u = data.usage ?? {};
   const inTokens = u.prompt_tokens ?? 0;

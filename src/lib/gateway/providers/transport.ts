@@ -58,7 +58,7 @@ export async function postJsonWithTimeout(
     }
 
     if (res.status === 404) throw new SkipModelError("HTTP 404");
-    if (res.status === 429 || res.status >= 500) {
+    if (res.status === 408 || res.status === 429 || res.status >= 500) {
       throw new RetryableError(`HTTP ${res.status}`);
     }
     if (!res.ok) throw new UpstreamError(`${providerLabel} returned HTTP ${res.status}`);
