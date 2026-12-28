@@ -13,7 +13,7 @@ export function useLengthRegen(r: DraftResult, date: string, defaultLength: Post
   const [activeLength, setActiveLength] = useState<PostLength>(r.length ?? defaultLength);
   const [selectedLength, setSelectedLength] = useState<PostLength>(r.length ?? defaultLength);
   const [lengthNote, setLengthNote] = useState("");
-  const { act, applyLint, runLint, setStatus } = core;
+  const { name, act, applyLint, runLint, done } = core;
 
   async function regenerate() {
     const { body, reviewRequired, usedTopic, picked } = ctx;
@@ -29,7 +29,7 @@ export function useLengthRegen(r: DraftResult, date: string, defaultLength: Post
     if (typeof data.previousPath === "string" && data.previousPath !== "") {
       setLengthNote(`Previous version kept at content/${data.previousPath}.`);
     }
-    setStatus(`Regenerated at ${nextLength} length.`);
+    done(`${name} draft regenerated at ${nextLength} length.`);
   }
 
   return { activeLength, selectedLength, setSelectedLength, lengthNote, regenerate };
@@ -40,8 +40,8 @@ type HumaniseContext = { body: DraftBody; reviewRequired: boolean; activeLength:
 export function useHumanise(r: DraftResult, date: string, core: CardCore, ctx: HumaniseContext) {
   const [diff, setDiff] = useState<BodyDiff | null>(r.rawBody ? { before: r.rawBody, after: r.body, changes: [] } : null);
   const [humaniseNote, setHumaniseNote] = useState("");
-  const [showDiff, setShowDiff] = useState(Boolean(r.rawBody));
-  const { run, applyLint, runLint, setError, setStatus } = core;
+  const [showDiff, setShowDiff] = useState(false);
+  const { name, run, applyLint, runLint, setError, done } = core;
 
   async function humanise() {
     const { body, reviewRequired, activeLength } = ctx;
@@ -59,14 +59,14 @@ export function useHumanise(r: DraftResult, date: string, core: CardCore, ctx: H
       const changes = Array.isArray(data.changes) ? data.changes : [];
       setDiff({ before: previousText, after: rewrite, changes });
       body.replaceBody(rewrite);
-      setShowDiff(true);
       if (data.lint) applyLint(data.lint);
       else await runLint(rewrite, reviewRequired, activeLength);
-      setStatus("Humanise pass applied.");
+      done(`${name} draft humanised.`, { label: "See changes", run: () => setShowDiff(true) });
     });
   }
 
-  const toggleDiff = () => setShowDiff((v) => !v);
+  const openDiff = () => setShowDiff(true);
+  const closeDiff = () => setShowDiff(false);
 
-  return { diff, humaniseNote, showDiff, humanise, toggleDiff };
+  return { diff, humaniseNote, showDiff, humanise, openDiff, closeDiff };
 }

@@ -1,8 +1,10 @@
 import { parseLint } from "../../lib/client/parsers";
-import type { DraftItem, PickedDraftItem, SavedVariant, VariantItem } from "../../lib/schemas/api";
+import type { DraftItem, PickedDraftItem, ResponseOf, SavedVariant, VariantItem } from "../../lib/schemas/api";
 import type { PostLength, PostStatus } from "../../lib/schemas/enums";
 
 export type { PostLength, VariantItem };
+
+export type Angle = ResponseOf<"POST /api/ideas">["angles"][number];
 
 export type DraftResult = Omit<DraftItem, "variants"> &
   Partial<Pick<PickedDraftItem, "rawBody">> & {
@@ -99,7 +101,7 @@ const NOTE_TEXT: Record<string, string> = {
 };
 
 export function noteText(n: string): string {
-  if (n.startsWith("error:")) return "This platform failed. Nothing was saved for it.";
+  if (n.startsWith("error:")) return "This channel failed. Nothing was saved for it.";
   return NOTE_TEXT[n] ?? n;
 }
 
@@ -114,4 +116,32 @@ export function mapSavedVariants(variants: SavedVariant[]): VariantItem[] {
       lint: { hard, soft: lint?.soft ?? [], passed: hard.length === 0 },
     };
   });
+}
+
+export type SourceLink = { href: string; label: string };
+
+export function sourceLinks(urls: readonly string[] | undefined): SourceLink[] {
+  const out: SourceLink[] = [];
+  const seen = new Set<string>();
+  for (const raw of urls ?? []) {
+    let url: URL;
+    try {
+      url = new URL(raw);
+    } catch {
+      continue;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") continue;
+    if (seen.has(url.href)) continue;
+    seen.add(url.href);
+    out.push({ href: url.href, label: url.hostname.replace(/^www\./, "") });
+  }
+  return out;
+}
+
+export function countLabel(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+export function checksSummary(hard: number, soft: number): string {
+  return `${countLabel(hard, "blocking issue", "blocking issues")} · ${countLabel(soft, "warning", "warnings")}`;
 }

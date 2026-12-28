@@ -1,18 +1,33 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { useToast, type ToastInput } from "@/components/ui";
 import { apiJson, type ApiError, type ApiKey, type BodyOf } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
-import { parseLint, type LintState } from "@/lib/client/parsers";
-import { errMsg, type Busy } from "./result-card-model";
+import { parseLint, platformLabel, type LintState } from "@/lib/client/parsers";
+import { errMsg, type Area, type Busy } from "./result-card-model";
 import type { DraftResult, PostLength } from "./helpers";
 
 export type PickFields = Omit<BodyOf<"PATCH /api/pick">, "date" | "platform">;
 type ActOptions = { before?: () => void; err?: (d: ApiError) => string };
 
 export function useCardCore(r: DraftResult, date: string) {
+  const name = platformLabel(r.platform);
   const [lint, setLint] = useState<LintState>({ hard: r.hard, soft: r.soft, passed: r.passed });
   const { busy, error, status, setError, setStatus, run } = useAction<Busy>();
+  const [area, setArea] = useState<Area>("draft");
+  const areaRef = useRef<Area>("draft");
+  const toast = useToast();
+
+  function begin(next: Area) {
+    areaRef.current = next;
+    setArea(next);
+  }
+
+  function done(message: string, action?: ToastInput["action"]) {
+    if (areaRef.current === "checks" || areaRef.current === "review") setStatus(message);
+    else toast({ message, action });
+  }
 
   const applyLint = (value: unknown) => {
     const next = parseLint(value);
@@ -36,7 +51,7 @@ export function useCardCore(r: DraftResult, date: string) {
 
   const patchPick = (fields: PickFields) => act("pick", "PATCH /api/pick", { date, platform: r.platform, ...fields });
 
-  return { busy, isBusy: busy !== "", error, status, setError, setStatus, run, lint, applyLint, runLint, act, patchPick };
+  return { name, busy, isBusy: busy !== "", error, status, area, setError, run, lint, applyLint, runLint, act, patchPick, begin, done };
 }
 
 export type CardCore = ReturnType<typeof useCardCore>;
