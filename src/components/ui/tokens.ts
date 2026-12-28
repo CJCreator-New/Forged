@@ -94,7 +94,7 @@ export const STATUS_INK = { muted: "text-muted", success: "text-success-text", f
 export type StatusInk = keyof typeof STATUS_INK;
 
 export const TABLE = {
-  wrap: "overflow-x-auto rounded-xl border border-border bg-surface shadow-1",
+  wrap: "relative overflow-x-auto rounded-xl border border-border bg-surface shadow-1",
   table: "w-full border-collapse text-left text-sm [&_tbody_tr:last-child_td]:border-b-0",
   th: "border-b border-border bg-sunken px-4 py-2.5 text-overline font-semibold uppercase text-subtle",
   td: "border-b border-border px-4 py-3 align-top",

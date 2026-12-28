@@ -22,7 +22,7 @@ type Props = {
   onContinue: () => void;
 };
 
-const ROW = "grid w-full grid-cols-[1.75rem_minmax(0,1fr)_1rem] gap-x-2 px-4 py-3 text-left -outline-offset-2";
+const ROW = "grid w-full grid-cols-[1.75rem_minmax(0,1fr)_1rem] gap-x-2 px-4 py-3 text-left -outline-offset-2 @max-3xs:grid-cols-1 @max-3xs:px-3";
 
 function DeckCard({ deck, making, onContinue }: Pick<Props, "deck" | "making" | "onContinue">) {
   const { slides, safeSlideIdx } = deck;
@@ -92,7 +92,7 @@ function DeckCard({ deck, making, onContinue }: Pick<Props, "deck" | "making" | 
                 <span className={cx("pt-0.5 text-sm font-semibold tabular-nums", active ? "text-accent-text" : "text-subtle")}>{i + 1}</span>
                 <span className="grid min-w-0 gap-0.5">
                   <span className="text-base font-medium text-foreground wrap-break-word">{s.title}</span>
-                  <span title={s.body ? bodyLine(s.body) : undefined} className="line-clamp-2 text-sm text-muted wrap-break-word">
+                  <span title={s.body ? bodyLine(s.body) : undefined} className="line-clamp-2 text-sm @max-3xs:line-clamp-none text-muted wrap-break-word">
                     <span className="text-overline text-subtle uppercase">{s.type}</span>
                     {s.body && ` · ${bodyLine(s.body)}`}
                   </span>

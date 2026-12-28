@@ -81,7 +81,7 @@ export function PillarPanel({ model, draft, onDraft: setDraft, onGoToBrief }: Pr
             "The long-form piece the 21 posts are cut from."
           )
         }
-        actions={modelName && <Badge icon="cpu" className="py-0.5 whitespace-normal wrap-anywhere">{modelName}</Badge>}
+        actions={modelName && <Badge icon="cpu" wrap>{modelName}</Badge>}
       />
 
       {loadingWeek || writing ? (

@@ -73,7 +73,7 @@ export function SectionNav() {
     <nav aria-label="Settings sections" className="min-w-0 @4xl:order-2">
       <div className="@4xl:sticky @4xl:top-8">
         <p className="hidden text-overline uppercase text-subtle @4xl:mb-3 @4xl:block">On this page</p>
-        <ul className="-mx-1 flex gap-2 overflow-x-auto p-1 @4xl:mx-0 @4xl:flex-col @4xl:gap-0 @4xl:overflow-visible @4xl:border-l @4xl:border-border @4xl:p-0">
+        <ul className="relative -mx-1 flex gap-2 overflow-x-auto p-1 @4xl:mx-0 @4xl:flex-col @4xl:gap-0 @4xl:overflow-visible @4xl:border-l @4xl:border-border @4xl:p-0">
           {SECTIONS.map((section) => (
             <li key={section.id} className={cx("shrink-0", section.parent && "@max-4xl:hidden")}>
               <a

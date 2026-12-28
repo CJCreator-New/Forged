@@ -44,7 +44,7 @@ export function Tabs<T extends string>({ idBase, label, tabs, value, onChange, f
       role="tablist"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={cx("max-w-full auto-cols-fr grid-flow-col gap-1 overflow-x-auto rounded-xl border border-border bg-sunken p-1", fill ? "grid w-full" : "inline-grid", className)}
+      className={cx("relative max-w-full auto-cols-fr grid-flow-col gap-1 overflow-x-auto rounded-xl border border-border bg-sunken p-1", fill ? "grid w-full" : "inline-grid", className)}
     >
       {tabs.map((t) => {
         const selected = t.id === value;
