@@ -13,7 +13,7 @@ vi.mock("../features/flags", () => ({
 const page = vi.hoisted(() => ({
   setContent: vi.fn<(html: string, opts?: unknown) => Promise<void>>(async () => {}),
   setViewportSize: vi.fn(async () => {}),
-  screenshot: vi.fn(async () => Buffer.from("")),
+  screenshot: vi.fn<(opts?: { path?: string; type?: string }) => Promise<Buffer>>(async () => Buffer.from("")),
   pdf: vi.fn(async () => Buffer.from("")),
   close: vi.fn(async () => {}),
 }));
@@ -79,6 +79,44 @@ describe("renderDeck", () => {
     page.screenshot.mockRejectedValueOnce(new Error("boom"));
     await expect(renderDeck({ date: DATE, deck: sampleDeck("linkedin") })).rejects.toThrow("boom");
     expect(page.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves no broken output folder or temp folder when a render fails halfway, allowing a retry", async () => {
+    const rendersRoot = resolveContentPath(`daily/${DATE}/renders`);
+    const targetDir = resolveContentPath(`daily/${DATE}/renders/linkedin`);
+    let calls = 0;
+    try {
+      page.screenshot.mockImplementation(async (opts?: { path?: string }) => {
+        calls += 1;
+        if (opts?.path) fs.writeFileSync(opts.path, "png");
+        if (calls === 3) throw new Error("halfway failure");
+        return Buffer.from("");
+      });
+
+      await expect(renderDeck({ date: DATE, deck: sampleDeck("linkedin") })).rejects.toThrow("halfway failure");
+      expect(fs.existsSync(targetDir)).toBe(false);
+      expect(fs.existsSync(rendersRoot) ? fs.readdirSync(rendersRoot) : []).toEqual([]);
+
+      page.screenshot.mockImplementation(async (opts?: { path?: string }) => {
+        if (opts?.path) fs.writeFileSync(opts.path, "png");
+        return Buffer.from("");
+      });
+      const retry = await renderDeck({ date: DATE, deck: sampleDeck("linkedin") });
+      expect(retry.skipped).toBe(false);
+      expect(fs.existsSync(targetDir)).toBe(true);
+      expect(fs.readdirSync(rendersRoot)).toEqual(["linkedin"]);
+      expect(fs.existsSync(resolveContentPath(`daily/${DATE}/renders/linkedin/alt.txt`))).toBe(true);
+    } finally {
+      page.screenshot.mockImplementation(async () => Buffer.from(""));
+    }
+  });
+
+  it("replaces an empty existing render folder when a render succeeds", async () => {
+    const targetDir = resolveContentPath(`daily/${DATE}/renders/instagram`);
+    fs.mkdirSync(targetDir, { recursive: true });
+    const r = await renderDeck({ date: DATE, deck: sampleDeck("instagram") });
+    expect(r.skipped).toBe(false);
+    expect(fs.existsSync(resolveContentPath(`daily/${DATE}/renders/instagram/alt.txt`))).toBe(true);
   });
 
   it("still closes the pooled browser after idle timeout when opening a page fails", async () => {

@@ -173,45 +173,68 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
     const slideHtml = deck.slides.map((_s, i) => buildSlideHtml(deck, i, htmlOptions));
     const deckHtml = deck.channel === "linkedin" ? buildDeckHtml(deck, htmlOptions) : "";
 
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.dirname(dir), { recursive: true });
+    const tmpName = `.${deck.channel}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const tmpRelDir = `daily/${input.date}/renders/${tmpName}`;
+    const tmpDir = resolveContentPath(tmpRelDir);
+    fs.mkdirSync(tmpDir, { recursive: true });
     const files: string[] = [];
     const rel = (name: string) => `${relDir}/${name}`;
+    const tmpRel = (name: string) => `${tmpRelDir}/${name}`;
+    let committed = false;
 
-    let page: Awaited<ReturnType<Browser["newPage"]>>;
     try {
-      page = await (await getPooledBrowser()).newPage();
-    } catch (err) {
-      scheduleIdleClose(opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
-      throw err;
-    }
-    try {
-      await page.setViewportSize({ width: deck.size.w, height: deck.size.h });
-      for (let i = 0; i < slideHtml.length; i++) {
-        const name = `slide-${String(i + 1).padStart(2, "0")}.png`;
-        await page.setContent(slideHtml[i], { waitUntil: "load" });
-        await page.screenshot({ path: resolveContentPath(rel(name)), type: "png" });
-        files.push(rel(name));
+      let page: Awaited<ReturnType<Browser["newPage"]>>;
+      try {
+        page = await (await getPooledBrowser()).newPage();
+      } catch (err) {
+        scheduleIdleClose(opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
+        throw err;
       }
-      if (deck.channel === "linkedin") {
-        await page.setContent(deckHtml, { waitUntil: "load" });
-        await page.pdf({
-          path: resolveContentPath(rel("deck.pdf")),
-          width: `${deck.size.w}px`,
-          height: `${deck.size.h}px`,
-          printBackground: true,
-          margin: { top: "0", right: "0", bottom: "0", left: "0" },
-        });
-        files.push(rel("deck.pdf"));
+      try {
+        await page.setViewportSize({ width: deck.size.w, height: deck.size.h });
+        for (let i = 0; i < slideHtml.length; i++) {
+          const name = `slide-${String(i + 1).padStart(2, "0")}.png`;
+          await page.setContent(slideHtml[i], { waitUntil: "load" });
+          await page.screenshot({ path: resolveContentPath(tmpRel(name)), type: "png" });
+          files.push(rel(name));
+        }
+        if (deck.channel === "linkedin") {
+          await page.setContent(deckHtml, { waitUntil: "load" });
+          await page.pdf({
+            path: resolveContentPath(tmpRel("deck.pdf")),
+            width: `${deck.size.w}px`,
+            height: `${deck.size.h}px`,
+            printBackground: true,
+            margin: { top: "0", right: "0", bottom: "0", left: "0" },
+          });
+          files.push(rel("deck.pdf"));
+        }
+      } finally {
+        if (typeof page.close === "function") {
+          await page.close().catch(() => {});
+        }
+        scheduleIdleClose(opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
       }
+
+      fs.writeFileSync(resolveContentPath(tmpRel("alt.txt")), altText(deck) + "\n", { encoding: "utf8", flag: "wx" });
+      files.push(rel("alt.txt"));
+
+      if (fs.existsSync(dir)) {
+        if (fs.readdirSync(dir).length > 0) {
+          throw new UnprocessableError(`Render folder already has files: content/${relDir}. Nothing was changed.`);
+        }
+        fs.rmdirSync(dir);
+      }
+      fs.renameSync(tmpDir, dir);
+      committed = true;
+      return { skipped: false, files };
     } finally {
-      if (typeof page.close === "function") {
-        await page.close().catch(() => {});
+      if (!committed) {
+        try {
+          fs.rmSync(tmpDir, { recursive: true, force: true });
+        } catch {}
       }
-      scheduleIdleClose(opts.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS);
     }
-
-    fs.writeFileSync(resolveContentPath(rel("alt.txt")), altText(deck) + "\n", { encoding: "utf8", flag: "wx" });
-    files.push(rel("alt.txt"));
-    return { skipped: false, files };
   });
 }
