@@ -53,7 +53,7 @@ export const MUTANTS = [
     ],
   },
   {
-    id: "fuzz-loopback-bounds", bug: "local guard accepted 127.0.0.999 / localhost:99999 (unbounded octets and ports)", test: SEC, title: "accepts a request only when host is loopback",
+    id: "fuzz-loopback-bounds", bug: "local guard accepted 127.0.0.999 / localhost:99999 (unbounded octets and ports)", test: SEC, title: "rejects out-of-range octets and ports",
     edits: [
       { file: "src/lib/local-guard.ts", find: 'const OCTET = "(?:25[0-5]|2[0-4]\\\\d|1\\\\d{2}|[1-9]?\\\\d)";', replace: 'const OCTET = "\\\\d{1,3}";' },
       { file: "src/lib/local-guard.ts", find: "${PORT}$`", replace: "(?::\\\\d{1,5})?$`" },

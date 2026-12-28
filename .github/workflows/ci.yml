@@ -5,6 +5,10 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [typecheck, lint, test]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -18,7 +22,7 @@ jobs:
           cache: ${{ steps.deps.outputs.cache-hit != 'true' && 'npm' || '' }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
-      - run: npm run check
+      - run: npm run ${{ matrix.task }}
   mutants:
     # Every historical bug is put back one at a time; its property test must fail.
     runs-on: ubuntu-latest
@@ -39,6 +43,12 @@ jobs:
   e2e:
     # Click-through tests with every /api call mocked. Screenshot baselines are a local gate only.
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"]
+    env:
+      E2E_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -52,5 +62,5 @@ jobs:
           cache: ${{ steps.deps.outputs.cache-hit != 'true' && 'npm' || '' }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --only-shell chromium
       - run: npm run e2e

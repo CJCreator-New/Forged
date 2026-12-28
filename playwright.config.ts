@@ -5,10 +5,14 @@ const PORT = Number(process.env.E2E_PORT ?? 3100);
 const PREINSTALLED = "/opt/pw-browsers/chromium";
 const executablePath = process.env.PW_CHROMIUM ?? (fs.existsSync(PREINSTALLED) ? PREINSTALLED : undefined);
 
+const [current, total] = (process.env.E2E_SHARD ?? "1/1").split("/").map(Number);
+
 export default defineConfig({
   testDir: "tests",
   fullyParallel: true,
   retries: 0,
+  shard: { current, total },
+  workers: process.env.CI ? "100%" : undefined,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
