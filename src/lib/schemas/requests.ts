@@ -273,6 +273,7 @@ export const WeekPatchBody = z
       platform: z.unknown(),
       status: z.enum(POST_STATUSES, choice(`status must be one of: ${POST_STATUSES.join(", ")}.`)).optional(),
       review_required: z.boolean(typed("review_required must be a boolean.")).optional(),
+      health_claim_override: z.boolean(typed("health_claim_override must be a boolean.")).optional(),
       edit_rating: z
         .enum(EDIT_RATINGS, choice(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`))
         .nullable()
@@ -295,8 +296,8 @@ export const WeekPatchBody = z
     } catch (err) {
       return fail(ctx, messageOf(err, "Invalid channel."));
     }
-    const { status, review_required, edit_rating, rendered, format, body } = b;
-    const patch: WeekPostPatch = defined({ status, review_required, edit_rating, rendered, format, body });
+    const { status, review_required, health_claim_override, edit_rating, rendered, format, body } = b;
+    const patch: WeekPostPatch = defined({ status, review_required, health_claim_override, edit_rating, rendered, format, body });
     return { kind: "post" as const, week: b.week, date, platform, patch };
   });
 

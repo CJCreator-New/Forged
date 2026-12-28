@@ -98,6 +98,18 @@ export function hardIssues(post: WeekDayPostEntry) {
   return parseIssues(lint?.hard);
 }
 
+export function isHealthClaimLintIssue(issue: { id?: string }): boolean {
+  return issue.id === "H4";
+}
+
+export function blockingIssues(post: WeekDayPostEntry) {
+  const hard = hardIssues(post);
+  if (post.data.health_claim_override === true) {
+    return hard.filter((issue) => !isHealthClaimLintIssue(issue));
+  }
+  return hard;
+}
+
 export function softIssues(post: WeekDayPostEntry) {
   const lint = post.data.lint && typeof post.data.lint === "object" ? post.data.lint : undefined;
   return parseIssues(lint?.soft);
@@ -105,7 +117,7 @@ export function softIssues(post: WeekDayPostEntry) {
 
 export function cellState(post: WeekDayPostEntry | null): CellState {
   if (!post) return "empty";
-  if (hardIssues(post).length > 0) return "blocked";
+  if (blockingIssues(post).length > 0) return "blocked";
   const status = readStatus(post.data);
   return status === "draft" && post.data.review_required === true ? "needs-review" : status;
 }
@@ -125,7 +137,7 @@ export function countPosts(posts: readonly (WeekDayPostEntry | null)[]): PostCou
     counts.total += 1;
     if (status !== "draft") counts.reviewed += 1;
     if (status === "exported") counts.exported += 1;
-    if (hardIssues(post).length > 0) counts.blocked += 1;
+    if (blockingIssues(post).length > 0) counts.blocked += 1;
   }
   return counts;
 }

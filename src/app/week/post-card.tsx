@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Icon, Select, 
 import { issueLabel, PLATFORM_LABELS } from "@/lib/client/parsers";
 import type { Channel, PostStatus } from "@/lib/schemas/enums";
 import type { WeekDayPostEntry } from "@/lib/schemas/week";
-import { editRatingToNumber, hardIssues, plural, ratingToEditRating, readStatus, softIssues } from "./helpers";
+import { blockingIssues, editRatingToNumber, hardIssues, isHealthClaimLintIssue, plural, ratingToEditRating, readStatus, softIssues } from "./helpers";
 import type { PostActions } from "./use-post-actions";
 
 const STATUS_BADGE: Record<PostStatus, { word: string; tone: Tone; icon: IconName }> = {
@@ -88,7 +88,11 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
   const { busy, error, status: note, pendingReview, again } = actions.view(target);
   const status = readStatus(cur.data);
   const badge = STATUS_BADGE[status];
-  const hard = hardIssues(cur).map(issueLabel);
+  const rawHard = hardIssues(cur);
+  const hard = rawHard.map(issueLabel);
+  const hasHealthClaim = rawHard.some(isHealthClaimLintIssue);
+  const healthClaimOverridden = cur.data.health_claim_override === true;
+  const blocking = blockingIssues(cur);
   const soft = softIssues(cur).map(issueLabel);
   const body = cur.body.trim();
   const locked = busy !== "";
@@ -121,9 +125,14 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {hard.length > 0 && (
+            {blocking.length > 0 && (
               <Badge tone="danger" icon="circle-x">
                 Blocked
+              </Badge>
+            )}
+            {blocking.length === 0 && hasHealthClaim && healthClaimOverridden && (
+              <Badge tone="warning" icon="triangle-alert">
+                Health claim overridden
               </Badge>
             )}
             {status === "draft" && reviewChecked && (
@@ -146,9 +155,27 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
 
       <div className="border-t border-border px-4 py-3 @md:px-6">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
-          <Checkbox checked={reviewChecked} disabled={locked} onChange={(e) => void actions.setReviewRequired(target, cur, e.target.checked)}>
-            Needs review before export
-          </Checkbox>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+            <Checkbox checked={reviewChecked} disabled={locked} onChange={(e) => void actions.setReviewRequired(target, cur, e.target.checked)}>
+              Needs review before export
+            </Checkbox>
+            {(hasHealthClaim || healthClaimOverridden) && (
+              <Checkbox
+                checked={healthClaimOverridden}
+                disabled={locked}
+                onChange={(e) =>
+                  void actions.patchPost(
+                    target,
+                    cur,
+                    { health_claim_override: e.target.checked },
+                    e.target.checked ? "Health claim override enabled." : "Health claim override removed.",
+                  )
+                }
+              >
+                Override health claim block for this post
+              </Checkbox>
+            )}
+          </div>
           <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
             <label htmlFor={`${id}-rating`} className="text-sm font-medium text-foreground">
               Edit rating
@@ -222,8 +249,8 @@ export default function WeekPostCard({ week, date, dayName, channel, post, actio
             icon="download"
             className="ml-auto"
             loading={busy === "export"}
-            disabled={locked || hard.length > 0}
-            aria-describedby={hard.length > 0 ? `${lintId}-summary ${lintId}-list` : undefined}
+            disabled={locked || blocking.length > 0}
+            aria-describedby={blocking.length > 0 ? `${lintId}-summary ${lintId}-list` : undefined}
             aria-label={`${busy === "export" ? "Exporting" : "Export"} ${label}`}
             onClick={() => void actions.exportPost(target, cur, label)}
           >

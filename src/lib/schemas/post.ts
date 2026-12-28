@@ -33,6 +33,7 @@ export const PostFrontmatterSchema = z
     edit_rating: EditRatingSchema.nullable().optional(),
     review_required: z.boolean().optional(),
     reviewed: z.boolean().optional(),
+    health_claim_override: z.boolean().optional(),
     lint: StoredLintSchema.optional(),
     variant_index: z.number().int().optional(),
     selected: z.boolean().optional(),
