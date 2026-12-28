@@ -128,7 +128,7 @@ function loadLogo(deck: Deck, logoPath?: string): LogoRenderOptions | null {
       const abs = resolveContentPath(rel);
       if (!fs.existsSync(abs)) continue;
       const buf = fs.readFileSync(abs);
-      const check = validateLogoFile({ name: path.basename(abs), sizeBytes: buf.length, head: buf.subarray(0, 1024) });
+      const check = validateLogoFile({ name: path.basename(abs), sizeBytes: buf.length, head: buf });
       if (!check.ok) return null;
       const aspect = check.kind === "png" ? pngAspect(buf) : svgAspect(buf.toString("utf8"));
       const mime = check.kind === "png" ? "image/png" : "image/svg+xml";

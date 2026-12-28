@@ -7,7 +7,6 @@ const DELETE = /\b(?:fs|fsp|promises)\.(?:rm|rmdir|unlink)(?:Sync)?\(/;
 const WRITERS = new Set([
   "src/app/api/features/route.ts",
   "src/app/api/logo/route.ts",
-  "src/lib/pipeline/voice.ts",
   "src/lib/render/render.ts",
   "src/lib/store/atomic.ts",
   "src/lib/store/decks.ts",

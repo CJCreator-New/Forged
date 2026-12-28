@@ -3,6 +3,7 @@ import { LOGO_MAX_BYTES, validateLogoFile } from "../../../lib/assets/logo";
 import { logo } from "../../../lib/features/flags";
 import { ValidationError } from "../../../lib/http/errors";
 import { route } from "../../../lib/http/handler";
+import { writeFileAtomic } from "../../../lib/store/atomic";
 import { resolveContentPath } from "../../../lib/store/paths";
 
 const KINDS = ["png", "svg"] as const;
@@ -65,14 +66,14 @@ export const POST = route({ error: "Could not save the logo." }, async ({ reques
   if (file.size > LOGO_MAX_BYTES) return tooBig();
 
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const check = validateLogoFile({ name: file.name, sizeBytes: file.size, head: bytes.subarray(0, 1024) });
+  const check = validateLogoFile({ name: file.name, sizeBytes: file.size, head: bytes });
   if (!check.ok) throw new ValidationError(check.message);
 
+  const target = resolveContentPath(`assets/logo.${check.kind}`);
+  await writeFileAtomic(target, bytes);
   for (const k of KINDS) {
     if (k !== check.kind) await fs.rm(resolveContentPath(`assets/logo.${k}`), { force: true });
   }
-  await fs.mkdir(resolveContentPath("assets"), { recursive: true });
-  await fs.writeFile(resolveContentPath(`assets/logo.${check.kind}`), bytes);
   return {
     ok: true,
     message: `Logo saved as a ${check.kind.toUpperCase()} file. Any older logo was replaced.`,
