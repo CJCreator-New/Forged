@@ -14,7 +14,13 @@ import {
 
 let tmpDirs: string[] = [];
 
-function makeTempConfigDir(): { root: string; configDir: string; featuresFile: string; modelsFile: string } {
+function makeTempConfigDir(): {
+  root: string;
+  configDir: string;
+  featuresFile: string;
+  featuresLocalFile: string;
+  modelsFile: string;
+} {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "postline-config-"));
   tmpDirs.push(root);
   const configDir = path.join(root, "config");
@@ -23,6 +29,7 @@ function makeTempConfigDir(): { root: string; configDir: string; featuresFile: s
     root,
     configDir,
     featuresFile: path.join(configDir, "features.json"),
+    featuresLocalFile: path.join(configDir, "features.local.json"),
     modelsFile: path.join(configDir, "models.json"),
   };
 }
@@ -162,7 +169,7 @@ describe("readFeaturesConfig caching & fallbacks", () => {
     expect(next.performance_loop.min_posts).toBe(20);
   });
 
-  it("falls back to FEATURE_DEFAULTS on ENOENT, deletion after warm cache, malformed JSON, and invalid schema", () => {
+  it("falls back to FEATURE_DEFAULTS on ENOENT and deletion after warm cache, and throws on invalid JSON or schema", () => {
     const { root, featuresFile } = makeTempConfigDir();
     vi.spyOn(process, "cwd").mockReturnValue(root);
 
@@ -175,10 +182,55 @@ describe("readFeaturesConfig caching & fallbacks", () => {
     expect(readFeaturesConfig()).toEqual(FEATURE_DEFAULTS);
 
     fs.writeFileSync(featuresFile, "{not-valid-json", "utf8");
-    expect(readFeaturesConfig()).toEqual(FEATURE_DEFAULTS);
+    expect(() => readFeaturesConfig()).toThrow(/Invalid config\/features\.json/);
 
     fs.writeFileSync(featuresFile, JSON.stringify({ variants: 99 }), "utf8");
-    expect(readFeaturesConfig()).toEqual(FEATURE_DEFAULTS);
+    expect(() => readFeaturesConfig()).toThrow(/Invalid config\/features\.json/);
+  });
+
+  it("overlays config/features.local.json on top of config/features.json including nested objects", () => {
+    const { root, featuresFile, featuresLocalFile } = makeTempConfigDir();
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+
+    fs.writeFileSync(
+      featuresFile,
+      JSON.stringify({ ...FEATURE_DEFAULTS, variants: 3, logo: { ...FEATURE_DEFAULTS.logo, size: "large" } }),
+      "utf8",
+    );
+    fs.writeFileSync(
+      featuresLocalFile,
+      JSON.stringify({ trend_mode: true, logo: { enabled: true, opacity: 0.8 } }),
+      "utf8",
+    );
+
+    expect(readFeaturesConfig()).toEqual({
+      ...FEATURE_DEFAULTS,
+      trend_mode: true,
+      variants: 3,
+      logo: { ...FEATURE_DEFAULTS.logo, enabled: true, size: "large", opacity: 0.8 },
+    });
+
+    fs.unlinkSync(featuresLocalFile);
+    expect(readFeaturesConfig().trend_mode).toBe(false);
+    expect(readFeaturesConfig().variants).toBe(3);
+  });
+
+  it("throws explicit errors when config/features.local.json has invalid JSON, non-object JSON, or invalid schema", () => {
+    const { root, featuresFile, featuresLocalFile } = makeTempConfigDir();
+    vi.spyOn(process, "cwd").mockReturnValue(root);
+    fs.writeFileSync(featuresFile, JSON.stringify(FEATURE_DEFAULTS), "utf8");
+
+    fs.writeFileSync(featuresLocalFile, "{not-valid-json", "utf8");
+    expect(() => readFeaturesConfig()).toThrow(/Invalid config\/features\.local\.json/);
+
+    fs.writeFileSync(featuresLocalFile, JSON.stringify(["array"]), "utf8");
+    expect(() => readFeaturesConfig()).toThrow(/Invalid config\/features\.local\.json/);
+
+    fs.writeFileSync(featuresLocalFile, JSON.stringify({ variants: 99 }), "utf8");
+    expect(() => readFeaturesConfig()).toThrow(/Invalid config\/features\.local\.json/);
+
+    fs.writeFileSync(featuresLocalFile, `\uFEFF${JSON.stringify({ trend_mode: true })}`, "utf8");
+    expect(readFeaturesConfig().trend_mode).toBe(true);
   });
 
   it("rethrows non-ENOENT I/O errors from statSync", () => {

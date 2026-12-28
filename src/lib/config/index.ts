@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { z } from "zod";
+import { z } from "zod";
 import { FEATURE_DEFAULTS } from "../features/defaults";
 import { isEnoent } from "../store/fs-utils";
 import {
@@ -30,7 +30,13 @@ interface CacheEntry<T> {
   result: CachedResult<T>;
 }
 
+export const FEATURES_DEFAULTS_FILE = "features.json";
+export const FEATURES_LOCAL_FILE = "features.local.json";
+
+const FeaturesLocalRawSchema = z.record(z.string(), z.unknown());
+
 const featuresCache = new Map<string, CacheEntry<FeaturesConfig>>();
+const featuresLocalCache = new Map<string, CacheEntry<Record<string, unknown>>>();
 const modelsCache = new Map<string, CacheEntry<ModelsConfig>>();
 
 function toStamp(stat: fs.Stats): StatStamp {
@@ -134,23 +140,60 @@ function loadCachedJson<T>(
   return { kind: "ok", data: checked.data, file };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function mergeFeaturesOverlay(
+  base: FeaturesConfig,
+  overlay: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...base };
+  for (const [key, value] of Object.entries(overlay)) {
+    const baseValue = (base as Record<string, unknown>)[key];
+    if (isPlainObject(baseValue) && isPlainObject(value)) {
+      merged[key] = { ...baseValue, ...value };
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 export function clearConfigCache(filePath?: string): void {
   if (filePath === undefined) {
     featuresCache.clear();
+    featuresLocalCache.clear();
     modelsCache.clear();
     return;
   }
   const resolved = path.resolve(filePath);
   featuresCache.delete(resolved);
+  featuresLocalCache.delete(resolved);
   modelsCache.delete(resolved);
 }
 
 export function readFeaturesConfig(): FeaturesConfig {
-  const outcome = loadCachedJson("features.json", featuresCache, FeaturesConfigSchema);
-  if (outcome.kind === "ok") {
-    return cloneFeatures(outcome.data);
+  const defaultsOutcome = loadCachedJson(FEATURES_DEFAULTS_FILE, featuresCache, FeaturesConfigSchema);
+  if (defaultsOutcome.kind === "invalid") {
+    throw new Error(`Invalid config/${FEATURES_DEFAULTS_FILE}: ${defaultsOutcome.message}`);
   }
-  return cloneFeatures(FEATURE_DEFAULTS);
+  const base = defaultsOutcome.kind === "ok" ? defaultsOutcome.data : FEATURE_DEFAULTS;
+
+  const localOutcome = loadCachedJson(FEATURES_LOCAL_FILE, featuresLocalCache, FeaturesLocalRawSchema);
+  if (localOutcome.kind === "invalid") {
+    throw new Error(`Invalid config/${FEATURES_LOCAL_FILE}: ${localOutcome.message}`);
+  }
+  if (localOutcome.kind === "missing") {
+    return cloneFeatures(base);
+  }
+
+  const merged = mergeFeaturesOverlay(base, localOutcome.data);
+  const checked = FeaturesConfigSchema.safeParse(merged);
+  if (!checked.success) {
+    throw new Error(`Invalid config/${FEATURES_LOCAL_FILE}: ${checked.error.message}`);
+  }
+  return cloneFeatures(checked.data);
 }
 
 export function readModelsConfig(): ModelsRoutingMap {

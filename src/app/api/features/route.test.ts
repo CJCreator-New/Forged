@@ -3,8 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
+const mockListSwitches = vi.fn(() => [{ key: "icons", defaultValue: false, currentValue: false }]);
+
 vi.mock("../../../lib/features/switches", () => ({
-  listSwitches: () => [{ key: "icons", defaultValue: false, currentValue: false }],
+  listSwitches: () => mockListSwitches(),
 }));
 
 import { GET, PATCH } from "./route";
@@ -23,8 +25,10 @@ const original = {
   performance_loop: { enabled: true, min_posts: 20, min_group: 3 },
   linter_soft_warnings: true,
 };
-const file = () => path.join(tmp, "config", "features.json");
-const read = () => JSON.parse(fs.readFileSync(file(), "utf8"));
+const defaultsFile = () => path.join(tmp, "config", "features.json");
+const localFile = () => path.join(tmp, "config", "features.local.json");
+const readDefaults = () => JSON.parse(fs.readFileSync(defaultsFile(), "utf8"));
+const readLocal = () => JSON.parse(fs.readFileSync(localFile(), "utf8"));
 
 const req = (body: unknown, headers: Record<string, string> = { host: "127.0.0.1:3000" }) =>
   new Request("http://127.0.0.1:3000/api/features", {
@@ -34,9 +38,11 @@ const req = (body: unknown, headers: Record<string, string> = { host: "127.0.0.1
   });
 
 beforeEach(() => {
+  mockListSwitches.mockReset();
+  mockListSwitches.mockReturnValue([{ key: "icons", defaultValue: false, currentValue: false }]);
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "postline-feat-"));
   fs.mkdirSync(path.join(tmp, "config"));
-  fs.writeFileSync(file(), JSON.stringify(original));
+  fs.writeFileSync(defaultsFile(), JSON.stringify(original));
   vi.spyOn(process, "cwd").mockReturnValue(tmp);
 });
 afterEach(() => {
@@ -50,9 +56,20 @@ describe("/api/features", () => {
     expect((await GET(new Request("http://x/api/features", { headers: { host: "evil.com" } }))).status).toBe(403);
   });
 
+  it("GET returns 422 with clear error when settings file is invalid", async () => {
+    mockListSwitches.mockImplementationOnce(() => {
+      throw new Error("Invalid config/features.local.json: Unexpected token");
+    });
+    const res = await GET(new Request("http://x/api/features", { headers: { host: "127.0.0.1:3000" } }));
+    expect(res.status).toBe(422);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toMatch(/Invalid config\/features\.local\.json/);
+  });
+
   it("PATCH rejects non-local", async () => {
     expect((await PATCH(req({ icons: true }, { host: "evil.com" }))).status).toBe(403);
-    expect(read()).toEqual(original);
+    expect(readDefaults()).toEqual(original);
+    expect(fs.existsSync(localFile())).toBe(false);
   });
 
   it("PATCH rejects unknown keys and empty objects", async () => {
@@ -60,7 +77,8 @@ describe("/api/features", () => {
     for (const body of bodies) {
       expect((await PATCH(req(body))).status).toBe(400);
     }
-    expect(read()).toEqual(original);
+    expect(readDefaults()).toEqual(original);
+    expect(fs.existsSync(localFile())).toBe(false);
   });
 
   it("PATCH rejects wrong types and out-of-range values", async () => {
@@ -96,10 +114,11 @@ describe("/api/features", () => {
     for (const body of bodies) {
       expect((await PATCH(req(body))).status).toBe(400);
     }
-    expect(read()).toEqual(original);
+    expect(readDefaults()).toEqual(original);
+    expect(fs.existsSync(localFile())).toBe(false);
   });
 
-  it("PATCH updates all 11 switches and all 5 logo sub-fields cleanly", async () => {
+  it("PATCH writes all 11 switches and all 5 logo sub-fields to config/features.local.json and leaves defaults untouched", async () => {
     const res = await PATCH(
       req({
         trend_mode: true,
@@ -116,7 +135,8 @@ describe("/api/features", () => {
       }),
     );
     expect(res.status).toBe(200);
-    expect(read()).toEqual({
+    expect(readDefaults()).toEqual(original);
+    expect(readLocal()).toEqual({
       trend_mode: true,
       humanise: false,
       carousel_render: true,
@@ -129,7 +149,7 @@ describe("/api/features", () => {
       performance_loop: { enabled: false, min_posts: 25, min_group: 4 },
       linter_soft_warnings: false,
     });
-    expect(fs.readFileSync(file(), "utf8")).toContain('\n  "theme"');
+    expect(fs.readFileSync(localFile(), "utf8")).toContain('\n  "theme"');
   });
 
   it("PATCH merges partial nested objects and accepts variants=1 (off)", async () => {
@@ -142,11 +162,43 @@ describe("/api/features", () => {
       }),
     );
     expect(res.status).toBe(200);
-    const after = read();
+    expect(readDefaults()).toEqual(original);
+    const after = readLocal();
     expect(after.variants).toBe(1);
     expect(after.logo).toEqual({ enabled: false, corner: "top-right", size: "medium", opacity: 0.6, all_slides: false });
     expect(after.styling).toEqual({ corner: "very-rounded", card: "flat", padding: "medium" });
     expect(after.performance_loop).toEqual({ enabled: true, min_posts: 10, min_group: 3 });
     expect(after.trend_mode).toBe(false);
+  });
+
+  it("PATCH copies existing non-default choices from config/features.json into local file once without modifying defaults", async () => {
+    const existingChoices = { ...original, icons: true, variants: 3 };
+    fs.writeFileSync(defaultsFile(), JSON.stringify(existingChoices));
+
+    const first = await PATCH(req({ trend_mode: true }));
+    expect(first.status).toBe(200);
+    expect(readDefaults()).toEqual(existingChoices);
+    expect(readLocal().icons).toBe(true);
+    expect(readLocal().variants).toBe(3);
+    expect(readLocal().trend_mode).toBe(true);
+
+    const second = await PATCH(req({ icons: false }));
+    expect(second.status).toBe(200);
+    expect(readDefaults()).toEqual(existingChoices);
+    expect(readLocal().icons).toBe(false);
+    expect(readLocal().variants).toBe(3);
+    expect(readLocal().trend_mode).toBe(true);
+  });
+
+  it("PATCH returns 422 with clear error when config/features.local.json is invalid JSON or fails schema", async () => {
+    fs.writeFileSync(localFile(), "{broken", "utf8");
+    const badJsonRes = await PATCH(req({ trend_mode: true }));
+    expect(badJsonRes.status).toBe(422);
+    expect(((await badJsonRes.json()) as { error: string }).error).toMatch(/Invalid config\/features\.local\.json/);
+
+    fs.writeFileSync(localFile(), JSON.stringify({ variants: 99 }), "utf8");
+    const badSchemaRes = await PATCH(req({ trend_mode: true }));
+    expect(badSchemaRes.status).toBe(422);
+    expect(((await badSchemaRes.json()) as { error: string }).error).toMatch(/Invalid config\/features\.local\.json/);
   });
 });
