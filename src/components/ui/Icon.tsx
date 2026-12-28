@@ -16,6 +16,7 @@ export function Icon({ name, size = 18, className }: IconProps) {
       viewBox="0 0 24 24"
       width={size}
       height={size}
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
       fill="none"
       stroke="currentColor"
       strokeWidth={1.75}
