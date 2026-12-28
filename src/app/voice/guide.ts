@@ -1,6 +1,6 @@
 export type GuideBlock =
   | { kind: "heading"; level: 1 | 2 | 3; text: string }
-  | { kind: "list"; ordered: boolean; items: string[] }
+  | { kind: "list"; ordered: boolean; start?: number; items: string[] }
   | { kind: "quote"; text: string }
   | { kind: "code"; text: string }
   | { kind: "paragraph"; text: string };
@@ -9,7 +9,7 @@ export type InlinePart = { kind: "text" | "strong" | "code"; text: string };
 
 const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const BULLET = /^\s*[-*+]\s+(.*)$/;
-const NUMBERED = /^\s*\d+[.)]\s+(.*)$/;
+const NUMBERED = /^\s*(\d+)[.)]\s+(.*)$/;
 const QUOTE = /^\s*>\s?(.*)$/;
 const FENCE = /^\s*(```|~~~)/;
 const INLINE = /(\*\*[^*\n]+\*\*|`[^`\n]+`)/;
@@ -49,12 +49,21 @@ export function parseGuide(markdown: string): GuideBlock[] {
     }
     const last = joinable ? blocks[blocks.length - 1] : undefined;
     const bullet = BULLET.exec(line);
-    const numbered = bullet ? null : NUMBERED.exec(line);
-    const item = bullet ?? numbered;
-    if (item) {
-      const ordered = numbered !== null;
-      if (last?.kind === "list" && last.ordered === ordered) last.items.push(item[1].trim());
-      else push({ kind: "list", ordered, items: [item[1].trim()] }, true);
+    if (bullet) {
+      if (last?.kind === "list" && !last.ordered) last.items.push(bullet[1].trim());
+      else push({ kind: "list", ordered: false, items: [bullet[1].trim()] }, true);
+      continue;
+    }
+    const numbered = NUMBERED.exec(line);
+    if (numbered) {
+      const num = Number.parseInt(numbered[1], 10);
+      const text = numbered[2].trim();
+      const expectedNext = last?.kind === "list" && last.ordered ? (last.start ?? 1) + last.items.length : null;
+      if (last?.kind === "list" && last.ordered && num === expectedNext) {
+        last.items.push(text);
+      } else {
+        push({ kind: "list", ordered: true, ...(num !== 1 ? { start: num } : {}), items: [text] }, true);
+      }
       continue;
     }
     const quote = QUOTE.exec(line);

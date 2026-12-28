@@ -57,7 +57,7 @@ function Block({ block }: { block: GuideBlock }) {
       </li>
     ));
     return block.ordered ? (
-      <ol className="mt-3 grid list-decimal gap-2 pl-5 marker:text-subtle first:mt-0">{items}</ol>
+      <ol start={block.start} className="mt-3 grid list-decimal gap-2 pl-5 marker:text-subtle first:mt-0">{items}</ol>
     ) : (
       <ul className="mt-3 grid list-disc gap-2 pl-5 marker:text-subtle first:mt-0">{items}</ul>
     );

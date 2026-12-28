@@ -34,6 +34,14 @@ describe("parseGuide", () => {
     ]);
   });
 
+  it("preserves starting numbers and splits non-consecutive numbered lists", () => {
+    expect(parseGuide("3. Third\n4. Fourth\n\n1. One\n5. Five")).toEqual([
+      { kind: "list", ordered: true, start: 3, items: ["Third", "Fourth"] },
+      { kind: "list", ordered: true, items: ["One"] },
+      { kind: "list", ordered: true, start: 5, items: ["Five"] },
+    ]);
+  });
+
   it("caps heading depth at 3 and drops closing hashes", () => {
     expect(parseGuide("##### Deep ##")).toEqual([{ kind: "heading", level: 3, text: "Deep" }]);
   });

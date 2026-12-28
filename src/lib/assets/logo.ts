@@ -8,19 +8,29 @@ const MSG_TYPE = "Only PNG or SVG logos are allowed.";
 const MSG_SIZE = "Logo files must be 2 MB or smaller.";
 const MSG_PNG_READ = "Could not read the PNG size.";
 const MSG_PNG_WIDTH = "PNG logos must be at least 400 pixels wide.";
+const MSG_SVG_UNSAFE = "SVG logos must not contain scripts, event handlers, or external references.";
 
 export type LogoCheck = { ok: true; kind: "png" | "svg" } | { ok: false; message: string };
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const DISALLOWED_SVG_PATTERN =
+  /<\s*(?:script|foreignObject|iframe|object|embed|applet)\b|\bon[a-z]+\s*=|(?:javascript|vbscript)\s*:|\bdata\s*:\s*text\/html\b|<!\s*entity\b|<!\s*doctype\b/i;
 
 function hasPngSignature(head: Uint8Array): boolean {
   if (head.length < PNG_SIGNATURE.length) return false;
   return PNG_SIGNATURE.every((b, i) => head[i] === b);
 }
 
-function looksLikeSvg(head: Uint8Array): boolean {
-  const text = new TextDecoder("utf-8").decode(head.subarray(0, 1024));
-  return text.replace(/^﻿/, "").trimStart().toLowerCase().includes("<svg");
+function decodeSvg(bytes: Uint8Array): string {
+  return new TextDecoder("utf-8").decode(bytes).replace(/^\uFEFF/, "");
+}
+
+function hasSvgTag(text: string): boolean {
+  return text.trimStart().toLowerCase().includes("<svg");
+}
+
+function hasDisallowedSvgContent(text: string): boolean {
+  return DISALLOWED_SVG_PATTERN.test(text);
 }
 
 export function validateLogoFile(input: {
@@ -35,11 +45,15 @@ export function validateLogoFile(input: {
 
   const { head } = input;
   if (isPngName && !hasPngSignature(head)) return { ok: false, message: MSG_TYPE };
-  if (isSvgName && !looksLikeSvg(head)) return { ok: false, message: MSG_TYPE };
+  const svgText = isSvgName ? decodeSvg(head) : "";
+  if (isSvgName && !hasSvgTag(svgText)) return { ok: false, message: MSG_TYPE };
 
   if (input.sizeBytes > LOGO_MAX_BYTES) return { ok: false, message: MSG_SIZE };
 
-  if (isSvgName) return { ok: true, kind: "svg" };
+  if (isSvgName) {
+    if (hasDisallowedSvgContent(svgText)) return { ok: false, message: MSG_SVG_UNSAFE };
+    return { ok: true, kind: "svg" };
+  }
 
   if (head.length < 24) return { ok: false, message: MSG_PNG_READ };
   const width = ((head[16] << 24) | (head[17] << 16) | (head[18] << 8) | head[19]) >>> 0;
