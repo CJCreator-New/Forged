@@ -24,10 +24,17 @@ const THEME_OPTIONS = [
   { value: "dark", label: "Dark", icon: "moon" },
 ] as const;
 
-function systemTheme(): ThemeMode {
-  const stored = window.localStorage.getItem(THEME_KEY);
+export function systemTheme(
+  win: { localStorage?: Pick<Storage, "getItem">; matchMedia?: (query: string) => { matches: boolean } } = window,
+): ThemeMode {
+  let stored: string | null = null;
+  try {
+    stored = win.localStorage?.getItem(THEME_KEY) ?? null;
+  } catch {
+    stored = null;
+  }
   if (stored === "light" || stored === "dark") return stored;
-  return window.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  return win.matchMedia?.("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 function readTheme(): ThemeMode | null {

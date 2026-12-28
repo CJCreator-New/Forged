@@ -37,6 +37,7 @@ import {
   cx,
   tabPanelProps,
 } from "./index";
+import { shouldCloseOnBackdropClick } from "./Dialog";
 import { ICON_NODES } from "./icon-nodes";
 import { nextTab } from "./Tabs";
 import { BUTTON_SIZE, BUTTON_VARIANT, CONTROL_SIZE, TONE, controlClass, iconButtonClass } from "./tokens";
@@ -345,6 +346,15 @@ describe("small pieces", () => {
     expect(out).toMatch(/^<dialog aria-labelledby="[^"]+"/);
     expect(out).not.toContain("body");
     expect(html(h(Dialog, { open: true, onClose: noop, title: "Export week" }, "body"))).toContain("<h2");
+  });
+  it("shouldCloseOnBackdropClick closes only when pointer press began on the dialog backdrop", () => {
+    const dialog = {} as EventTarget;
+    const inner = {} as EventTarget;
+    expect(shouldCloseOnBackdropClick(false, dialog, dialog)).toBe(false);
+    expect(shouldCloseOnBackdropClick(true, dialog, dialog)).toBe(true);
+    expect(shouldCloseOnBackdropClick(false, inner, dialog)).toBe(false);
+    expect(shouldCloseOnBackdropClick(true, inner, dialog)).toBe(false);
+    expect(shouldCloseOnBackdropClick(true, null, null)).toBe(false);
   });
   it("RadioCards checks the active option and marks it beyond colour", () => {
     const out = html(h(RadioCards, { name: "t", value: "b", options: [{ value: "a", label: "A" }, { value: "b", label: "B", swatch: ["red"] }], onChange: noop }));

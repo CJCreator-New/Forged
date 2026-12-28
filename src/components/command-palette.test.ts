@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { filterCommands, type Command } from "./command-palette";
+import { describe, expect, it, vi } from "vitest";
+import { filterCommands, scrollOptionIntoView, type Command } from "./command-palette";
 
 const noop = () => {};
 const COMMANDS: Command[] = [
@@ -19,5 +19,18 @@ describe("filterCommands", () => {
   });
   it("returns nothing when no command matches", () => {
     expect(filterCommands(COMMANDS, "zzz")).toEqual([]);
+  });
+});
+
+describe("scrollOptionIntoView", () => {
+  it("scrolls the highlighted option into view using nearest block alignment", () => {
+    const scrollIntoView = vi.fn();
+    scrollOptionIntoView({ scrollIntoView });
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
+  });
+  it("is a no-op for missing elements or environments without scrollIntoView", () => {
+    expect(() => scrollOptionIntoView(null)).not.toThrow();
+    expect(() => scrollOptionIntoView(undefined)).not.toThrow();
+    expect(() => scrollOptionIntoView({})).not.toThrow();
   });
 });
