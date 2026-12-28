@@ -112,7 +112,9 @@ function inspectStop(arg: { index: number; minWidth: number }): Stop {
   const rects = Array.from(box.getClientRects()).sort((a, b) => b.width * b.height - a.width * a.height);
   const rect = rects[0] ?? box.getBoundingClientRect();
   const view = q.viewport();
-  const fits = rect.width <= view.width && rect.height <= view.height;
+  const root = getComputedStyle(document.documentElement);
+  const padding = (parseFloat(root.scrollPaddingTop) || 0) + (parseFloat(root.scrollPaddingBottom) || 0);
+  const fits = rect.width <= view.width && rect.height <= view.height - padding;
   const seen = { left: Math.max(rect.left, 0), top: Math.max(rect.top, 0), right: Math.min(rect.right, view.width), bottom: Math.min(rect.bottom, view.height) };
   const overlaps = seen.right - seen.left > 1 && seen.bottom - seen.top > 1;
   const inside = fits ? rect.left >= -1 && rect.top >= -1 && rect.right <= view.width + 1 && rect.bottom <= view.height + 1 : overlaps;
@@ -158,6 +160,7 @@ export async function walkFocus(page: Page, mode: FocusMode, limit = MAX_STOPS):
   const modal = await page.evaluate(armFocus, CALM);
   for (let presses = 0; presses < limit + 2 && stops < limit; presses++) {
     await page.keyboard.press("Tab");
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     const stop = await page.evaluate(inspectStop, { index: stops, minWidth: MIN_WIDTH });
     if (stop.body) {
       if (stops === 0 || lost) {

@@ -46,11 +46,13 @@ function RenderResult({ files, rendering, expected }: { files: string[]; renderi
           <Spinner />
           Rendering the slide images. This can take a minute.
         </p>
+        <Skeleton className="h-15 w-full max-w-prose @md:h-10" />
         <div className="grid gap-2 rounded-lg border border-border p-4">
           {Array.from({ length: expected }, (_, i) => (
-            <Skeleton key={i} className="h-4 w-full max-w-md" />
+            <Skeleton key={i} className="h-8 w-full max-w-md @md:h-4" />
           ))}
         </div>
+        <Skeleton className="h-20 w-full max-w-md @md:h-8" />
       </div>
     );
   }

@@ -32,6 +32,10 @@ ADR 0004 froze every screen's original class strings so a refactor could not mov
 9. **Accessibility floor.** Focus is the browser outline in `focus-ring`, 2 px with a 2 px offset, set once in `globals.css`; `outline-none` needs a visible replacement on the same element or its label. Selection is never colour alone: selected items also change weight, gain a border or a check, and get an outline under `forced-colors`. Layout uses logical, wrapping, container-aware rules with no fixed heights on text.
 10. **Copy.** Sentence case. Labels start with the verb and name the object ("Copy draft", "Export week"). Errors start with what failed, then the fix. Placeholders are examples, never labels.
 
+### How it is checked
+
+`npm run test:quality` drives every state in `tests/visual/states/` through a browser: layout shift while data arrives, a full Tab walk in light, dark and forced colours, reflow at 320 px and at enlarged text, the five states, lead words of headings and controls, one primary action per view, and token contrast. `tests/quality/selftest.spec.ts` plants a defect of each kind and expects the detector to report it. Judgements that need people (five-second tests, first-click tests, a real screen reader) are not automated.
+
 ### Deliberate trade-offs
 
 - **Calm over dense.** One channel per tab and 40 px controls show less at once than the old stacked cards. The page is several times shorter and the next action is always in view.
@@ -49,4 +53,4 @@ ADR 0004 froze every screen's original class strings so a refactor could not mov
 
 ## Code
 
-`src/app/globals.css`, `src/app/layout.tsx`, `src/components/ui/tokens.ts`, `src/components/ui/index.ts`, `src/components/ui/ui.test.ts`, `src/components/ui/icon-nodes.ts`, `scripts/gen-icons.mjs`, `src/components/nav.tsx`, `src/components/command-palette.tsx`, `src/app/error.tsx`, `src/app/not-found.tsx`, `src/app/loading.tsx`, `tests/visual/states/index.ts`, `tests/e2e/nav.spec.ts`
+`src/app/globals.css`, `src/app/layout.tsx`, `src/components/ui/tokens.ts`, `src/components/ui/index.ts`, `src/components/ui/ui.test.ts`, `src/components/ui/icon-nodes.ts`, `scripts/gen-icons.mjs`, `src/components/nav.tsx`, `src/components/command-palette.tsx`, `src/app/error.tsx`, `src/app/not-found.tsx`, `src/app/loading.tsx`, `tests/visual/states/index.ts`, `tests/e2e/nav.spec.ts`, `tests/quality/selftest.spec.ts`

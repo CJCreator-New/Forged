@@ -1,4 +1,4 @@
-import type { HTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from "react";
+import { useState, type HTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { Alert, Button, Card, Segmented } from "@/components/ui";
 import type { Opt, RenderGate } from "./options";
 
@@ -75,10 +75,12 @@ export function FileInput(props: Omit<InputHTMLAttributes<HTMLInputElement>, "ty
 type GateNoteProps = { gate: RenderGate; makes: string; disabled: boolean; onTurnOn: () => void; onSave: () => void };
 
 export function GateNote({ gate, makes, disabled, onTurnOn, onSave }: GateNoteProps) {
-  if (gate === "on") return null;
-  const off = gate === "off";
-  return (
-    <Alert mode="bare" role="note" tone="warning">
+  const [asked, setAsked] = useState<RenderGate>(gate);
+  if (gate !== "on" && gate !== asked) setAsked(gate);
+  if (asked === "on") return null;
+  const off = asked === "off";
+  const request = (
+    <Alert mode="bare" role="note" tone="warning" className="col-start-1 row-start-1">
       <span className="flex flex-col items-start gap-2">
         <span className="min-w-0">
           {off ? `Rendering is off. Turn it on to make ${makes}.` : `Rendering is on but not saved yet. Save it to make ${makes}.`}
@@ -88,6 +90,15 @@ export function GateNote({ gate, makes, disabled, onTurnOn, onSave }: GateNotePr
         </Button>
       </span>
     </Alert>
+  );
+  if (gate !== "on") return request;
+  return (
+    <div className="grid">
+      <div className="invisible col-start-1 row-start-1">{request}</div>
+      <Alert mode="bare" tone="success" className="col-start-1 row-start-1">
+        Rendering is on. You can make {makes} now.
+      </Alert>
+    </div>
   );
 }
 

@@ -80,6 +80,7 @@ export function SectionNav() {
                 href={`#${section.id}`}
                 aria-current={active === section.id ? "location" : undefined}
                 onClick={() => pin(section.id)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" })}
                 className={cx(LINK, section.child && "@4xl:pl-7")}
               >
                 {section.label}
