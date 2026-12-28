@@ -15,11 +15,17 @@ jobs:
         task: [typecheck, lint, test]
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: deps
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package-lock.json') }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: ${{ steps.deps.outputs.cache-hit != 'true' && 'npm' || '' }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npm run ${{ matrix.task }}
   mutants:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
@@ -27,11 +33,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: deps
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package-lock.json') }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: ${{ steps.deps.outputs.cache-hit != 'true' && 'npm' || '' }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npm run mutants
   e2e:
     if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
@@ -45,10 +57,16 @@ jobs:
       E2E_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: deps
+        with:
+          path: node_modules
+          key: node_modules-${{ runner.os }}-${{ runner.arch }}-node24-${{ hashFiles('package-lock.json') }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
+          cache: ${{ steps.deps.outputs.cache-hit != 'true' && 'npm' || '' }}
+      - if: steps.deps.outputs.cache-hit != 'true'
+        run: npm ci
       - run: npx playwright install --only-shell chromium
       - run: npm run e2e
