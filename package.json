@@ -15,7 +15,8 @@
     "mutants": "node scripts/mutants.mjs",
     "e2e": "playwright test --project=e2e",
     "visual": "playwright test --project=visual",
-    "visual:update": "playwright test --project=visual --update-snapshots"
+    "visual:update": "playwright test --project=visual --update-snapshots",
+    "test:quality": "playwright test --project=quality --trace off"
   },
   "dependencies": {
     "archiver": "^8.0.0",

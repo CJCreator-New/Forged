@@ -19,6 +19,7 @@ export default defineConfig({
   projects: [
     { name: "e2e", testDir: "tests/e2e", use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1 } },
     { name: "visual", testDir: "tests/visual", use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1 } },
+    { name: "quality", testDir: "tests/quality", use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1 } },
   ],
   webServer: {
     command: `npx next dev -H 127.0.0.1 -p ${PORT}`,
