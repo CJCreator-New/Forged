@@ -15,7 +15,7 @@ export default defineConfig({
     trace: "off",
     launchOptions: executablePath ? { executablePath, args: ["--headless=new"] } : {},
   },
-  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.001, animations: "disabled" } },
+  expect: { toHaveScreenshot: { threshold: 0.05, maxDiffPixelRatio: 0.001, animations: "disabled" } },
   projects: [
     { name: "e2e", testDir: "tests/e2e", use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1 } },
     { name: "visual", testDir: "tests/visual", use: { ...devices["Desktop Chrome"], deviceScaleFactor: 1 } },
