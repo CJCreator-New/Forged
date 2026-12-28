@@ -3,14 +3,20 @@ import { isEnoent } from "./fs-utils";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { assertDate, assertPlatform, assertVariantIndex } from "./daily";
 import { ValidationError } from "../http/errors";
-import { formatLogMarkdown, parseLogMarkdown, type LogEntry } from "./log-codec";
-import { collectPostMetadata } from "./log-scan";
+import { parseLogMarkdown, updateLogMarkdown, type LogEntry } from "./log-codec";
+import { collectPostMetadata, findPostMetadata } from "./log-scan";
 import { resolveContentPath } from "./paths";
 import type { PostLength } from "./posts";
 import { EDIT_RATINGS, type EditRating } from "./weeks";
 
-export { LOG_COLUMNS, formatLogMarkdown, parseLogMarkdown, type LogEntry } from "./log-codec";
-export { collectPostMetadata } from "./log-scan";
+export { LOG_COLUMNS, formatLogMarkdown, parseLogMarkdown, updateLogMarkdown, type LogEntry } from "./log-codec";
+export {
+  collectPostMetadata,
+  findPostMetadata,
+  scanPostMetadata,
+  type PostMetadataScanResult,
+  type UnreadablePostFile,
+} from "./log-scan";
 
 export const LOG_FILE = "log.md";
 
@@ -30,20 +36,22 @@ export interface UpsertLogInput {
 
 const LENGTHS: readonly string[] = ["short", "medium", "long"];
 
-export async function readLog(): Promise<LogEntry[]> {
+async function readLogRaw(): Promise<string> {
   const file = resolveContentPath(LOG_FILE);
-  let raw: string;
   try {
-    raw = await fs.readFile(file, "utf8");
+    return await fs.readFile(file, "utf8");
   } catch (err) {
-    if (isEnoent(err)) return [];
+    if (isEnoent(err)) return "";
     throw err;
   }
-  return parseLogMarkdown(raw);
 }
 
-async function writeLog(entries: readonly LogEntry[]): Promise<void> {
-  await writeFileAtomic(resolveContentPath(LOG_FILE), formatLogMarkdown(entries));
+export async function readLog(): Promise<LogEntry[]> {
+  return parseLogMarkdown(await readLogRaw());
+}
+
+async function writeLog(entries: readonly LogEntry[], existingRaw: string): Promise<void> {
+  await writeFileAtomic(resolveContentPath(LOG_FILE), updateLogMarkdown(existingRaw, entries));
 }
 
 function withLogLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -146,13 +154,16 @@ export async function upsertLogEntry(input: UpsertLogInput): Promise<LogEntry> {
 }
 
 async function upsertLocked(input: UpsertLogInput, postId: string): Promise<LogEntry> {
-  const [entries, posts] = await Promise.all([readLog(), collectPostMetadata()]);
+  const existingRaw = await readLogRaw();
+  const entries = parseLogMarkdown(existingRaw);
   const existingIdx = entries.findIndex((e) => e.post_id === postId);
   const existing = existingIdx >= 0 ? entries[existingIdx] : undefined;
-  const meta = posts.find((p) => p.post_id === postId);
+  const dateHint =
+    input.date ?? existing?.date ?? (/^\d{4}-\d{2}-\d{2}/.test(postId) ? postId.slice(0, 10) : undefined);
+  const platformHint = input.platform ?? existing?.platform;
+  const meta = await findPostMetadata(postId, { date: dateHint, platform: platformHint });
 
-  const inferredDate =
-    input.date ?? existing?.date ?? meta?.date ?? (/^\d{4}-\d{2}-\d{2}/.test(postId) ? postId.slice(0, 10) : undefined);
+  const inferredDate = input.date ?? existing?.date ?? meta?.date ?? dateHint;
   if (!inferredDate) {
     throw new LogInputError("date is required when it cannot be inferred from post_id or content.");
   }
@@ -189,7 +200,7 @@ async function upsertLocked(input: UpsertLogInput, postId: string): Promise<LogE
   }
 
   updated.sort((a, b) => a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id));
-  await writeLog(updated);
+  await writeLog(updated, existingRaw);
   return next;
 }
 
@@ -198,7 +209,8 @@ export function resetLog(): Promise<LogEntry[]> {
 }
 
 async function resetLocked(): Promise<LogEntry[]> {
-  const entries = await readLog();
+  const existingRaw = await readLogRaw();
+  const entries = parseLogMarkdown(existingRaw);
   const cleared = entries.map((e) => ({
     ...e,
     minutes: null,
@@ -206,6 +218,6 @@ async function resetLocked(): Promise<LogEntry[]> {
     reach: null,
     followers: null,
   }));
-  await writeLog(cleared);
+  await writeLog(cleared, existingRaw);
   return cleared;
 }

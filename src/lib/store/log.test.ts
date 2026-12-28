@@ -38,6 +38,7 @@ import {
   readLog,
   resetLog,
   mergedLog,
+  scanPostMetadata,
   upsertLogEntry,
 } from "./log";
 import { CONTENT_ROOT, resolveContentPath } from "./paths";
@@ -57,6 +58,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await fs.rm(LOG_ABS, { force: true });
   await fs.rm(resolveContentPath(`daily/${DAILY_DATE}`), { recursive: true, force: true });
+  await fs.rm(resolveContentPath(`daily/${WEEK_DATE}`), { recursive: true, force: true });
   await fs.rm(resolveContentPath(`weeks/${WEEK}`), { recursive: true, force: true });
 });
 
@@ -288,5 +290,76 @@ describe("log store", () => {
     ]);
     const [entry] = await readLog();
     expect(entry).toMatchObject({ reach: 10, followers: 20, minutes: 30 });
+  });
+
+  it("preserves user notes, headings, prose, and extra columns across upsert and reset", async () => {
+    const handEdited = [
+      "# My Log Heading",
+      "",
+      "Intro prose before the table.",
+      "",
+      "| date | post_id | platform | topic | format | length | variant | minutes | edit_rating | reach | followers | notes | campaign |",
+      "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      `| ${DAILY_DATE} | ${DAILY_DATE}-linkedin | linkedin | AI | text | medium | 1 | 10 | as-is | 500 | 5 | Winner hook | Launch |`,
+      "",
+      "## Trailing Notes",
+      "Keep this note verbatim.",
+      "",
+    ].join("\n");
+    await fs.writeFile(LOG_ABS, handEdited, "utf8");
+
+    await upsertLogEntry({ post_id: `${DAILY_DATE}-linkedin`, reach: 1200 });
+    const afterUpsert = await fs.readFile(LOG_ABS, "utf8");
+    expect(afterUpsert).toContain("# My Log Heading");
+    expect(afterUpsert).toContain("Intro prose before the table.");
+    expect(afterUpsert).toContain("## Trailing Notes\nKeep this note verbatim.");
+    expect(afterUpsert).toContain("| Winner hook | Launch |");
+    expect(afterUpsert).toContain("| 1200 | 5 | Winner hook | Launch |");
+
+    await resetLog();
+    const afterReset = await fs.readFile(LOG_ABS, "utf8");
+    expect(afterReset).toContain("# My Log Heading");
+    expect(afterReset).toContain("Intro prose before the table.");
+    expect(afterReset).toContain("## Trailing Notes\nKeep this note verbatim.");
+    expect(afterReset).toContain("|  |  |  |  | Winner hook | Launch |");
+  });
+
+  it("does not block saving other posts when one post file is unreadable, and reports it by name", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const brokenRel = `daily/${DAILY_DATE}/linkedin.md`;
+      const brokenAbs = resolveContentPath(brokenRel);
+      await fs.mkdir(path.dirname(brokenAbs), { recursive: true });
+      await fs.writeFile(brokenAbs, "---\n: [unclosed yaml\n---\nBroken body\n", "utf8");
+
+      await savePost({
+        date: WEEK_DATE,
+        platform: "linkedin",
+        topic: "Healthy",
+        angle: "Angle",
+        model: "test/model",
+        body: "Healthy post body",
+        length: "short",
+        humanised: false,
+      });
+
+      const saved = await upsertLogEntry({
+        post_id: `${WEEK_DATE}-linkedin`,
+        platform: "linkedin",
+        reach: 420,
+      });
+      expect(saved.reach).toBe(420);
+      expect(saved.topic).toBe("Healthy");
+
+      const scan = await scanPostMetadata();
+      expect(scan.posts.map((p) => p.post_id)).toContain(`${WEEK_DATE}-linkedin`);
+      expect(scan.unreadable.map((u) => u.path)).toEqual([brokenRel]);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining(brokenRel));
+
+      const synced = await mergedLog();
+      expect(synced.find((e) => e.post_id === `${WEEK_DATE}-linkedin`)?.reach).toBe(420);
+    } finally {
+      warnSpy.mockRestore();
+    }
   });
 });
