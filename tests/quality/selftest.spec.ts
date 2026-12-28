@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { State } from "../visual/states";
+import { hold } from "../visual/states/types";
 import { auditNames, parseAria } from "./lib/aria";
 import { walkFocus } from "./lib/focus";
 import { alertFailures, inspectFront, truncationFailures } from "./lib/front";
@@ -291,6 +292,16 @@ test.describe("selftest: states", () => {
     expect(before).toEqual([]);
     expect(status).toBe(599);
     expect(opened.unmocked()).toEqual(["GET /api/quality-selftest"]);
+  });
+
+  test("a held request neither stalls the loader nor counts as unmocked", async ({ page }) => {
+    const held: State = { name: "selftest-loading", path: "/", settle: false, table: { "GET /api/voice": hold } };
+    const started = Date.now();
+    const opened = await openState(page, held, { width: 1280, apiDelay: 300 });
+    await expect.poll(() => opened.calls.map((c) => c.key)).toContain("GET /api/voice");
+    fired("held-request", { loadMs: Date.now() - started, calls: opened.calls.length, unmocked: opened.unmocked().length });
+    expect(opened.unmocked()).toEqual([]);
+    expect(await page.evaluate(() => document.readyState)).toBe("complete");
   });
 
   test("error and loading kinds need their message, recovery control and skeleton", async ({ page }) => {

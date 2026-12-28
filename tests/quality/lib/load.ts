@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { mockApi, type ApiTable, type Handler } from "../../e2e/helpers";
 import { FIXED_NOW, baseTable } from "../../visual/mocks";
 import type { State } from "../../visual/states";
+import { hold } from "../../visual/states/types";
 import { addKit } from "./kit";
 
 export type Theme = "light" | "dark";
@@ -22,6 +23,10 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 function delayed(table: ApiTable, ms: number): ApiTable {
   const out: ApiTable = {};
   for (const [key, entry] of Object.entries(table)) {
+    if (entry === hold) {
+      out[key] = entry;
+      continue;
+    }
     const handler: Handler = async (route, body) => {
       await wait(ms);
       if (typeof entry === "function") return (entry as Handler)(route, body);
@@ -33,15 +38,31 @@ function delayed(table: ApiTable, ms: number): ApiTable {
   return out;
 }
 
+export async function calm(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const frame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    await frame();
+    await frame();
+    for (let round = 0; round < 5; round++) {
+      const running = document.getAnimations().filter((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime)));
+      if (running.length === 0) return;
+      await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => null))), new Promise((resolve) => setTimeout(resolve, 400))]);
+      await frame();
+    }
+  });
+}
+
 export async function settle(page: Page, state: State, loaded?: (page: Page) => Promise<void>): Promise<void> {
-  await page.waitForLoadState("networkidle");
+  const idle = state.settle !== false;
+  if (idle) await page.waitForLoadState("networkidle");
   if (loaded) await loaded(page);
   if (state.act) await state.act(page);
-  await page.waitForLoadState("networkidle");
+  if (idle) await page.waitForLoadState("networkidle");
   await page.evaluate(async () => {
     await document.fonts.ready;
     document.querySelectorAll("nextjs-portal").forEach((el) => el.remove());
   });
+  await calm(page);
 }
 
 export async function openState(page: Page, state: State, opts: OpenOptions): Promise<Opened> {
@@ -62,13 +83,8 @@ export async function openState(page: Page, state: State, opts: OpenOptions): Pr
 export async function resize(page: Page, width: number, height: number): Promise<void> {
   await page.setViewportSize({ width, height });
   await page.waitForFunction(([w, h]) => window.innerWidth === w && window.innerHeight === h, [width, height] as const);
-  await page.evaluate(
-    () =>
-      new Promise<void>((resolve) => {
-        window.scrollTo(0, 0);
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
-      }),
-  );
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await calm(page);
 }
 
 export async function setTheme(page: Page, theme: Theme, forced = false): Promise<void> {
@@ -77,6 +93,7 @@ export async function setTheme(page: Page, theme: Theme, forced = false): Promis
     window.localStorage.setItem("postline-theme", t);
     document.documentElement.setAttribute("data-theme", t);
   }, theme);
+  await calm(page);
 }
 
 export function screenOf(name: string): string {

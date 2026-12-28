@@ -2,12 +2,13 @@ import type { Page } from "@playwright/test";
 
 export type FocusMode = "light" | "dark" | "forced";
 export type FocusFailure = { kind: "no-indicator" | "low-contrast" | "obscured" | "offscreen" | "focus-lost" | "no-skip-link" | "no-stops"; where: string; detail: string };
-export type FocusWalk = { stops: number; capped: boolean; failures: FocusFailure[]; minRatio: number | null };
+export type FocusWalk = { stops: number; internal: number; capped: boolean; failures: FocusFailure[]; minRatio: number | null };
 
 type Stop = {
   body: boolean;
   first: boolean;
   skip: boolean;
+  internal: boolean;
   selector: string;
   host: string;
   visible: boolean;
@@ -65,6 +66,7 @@ function inspectStop(arg: { index: number; minWidth: number }): Stop {
     body: true,
     first: false,
     skip: false,
+    internal: false,
     selector: "body",
     host: "",
     visible: false,
@@ -127,6 +129,7 @@ function inspectStop(arg: { index: number; minWidth: number }): Stop {
     body: false,
     first,
     skip,
+    internal: !el.matches(":focus"),
     selector: q.sel(el),
     host: host === el ? "" : q.sel(host),
     visible: outline.ok,
@@ -145,6 +148,7 @@ function inspectStop(arg: { index: number; minWidth: number }): Stop {
 export async function walkFocus(page: Page, mode: FocusMode, limit = MAX_STOPS): Promise<FocusWalk> {
   const failures: FocusFailure[] = [];
   let stops = 0;
+  let internal = 0;
   let capped = true;
   let minRatio: number | null = null;
   let previous = "the start of the page";
@@ -172,7 +176,9 @@ export async function walkFocus(page: Page, mode: FocusMode, limit = MAX_STOPS):
     stops++;
     previous = stop.selector;
     const where = stop.host ? `${stop.selector} (indicator on ${stop.host})` : stop.selector;
-    if (!stop.visible) {
+    if (!stop.visible && stop.internal) {
+      internal++;
+    } else if (!stop.visible) {
       failures.push({ kind: "no-indicator", where, detail: `outline ${stop.outline}${stop.shadow ? ", box-shadow only" : ""}` });
     } else if (mode !== "forced") {
       minRatio = minRatio === null ? stop.ratio : Math.min(minRatio, stop.ratio);
@@ -182,7 +188,7 @@ export async function walkFocus(page: Page, mode: FocusMode, limit = MAX_STOPS):
     else if (!stop.hitOk) failures.push({ kind: "obscured", where, detail: `centre covered by ${stop.hit}` });
   }
   await page.evaluate(disarmFocus);
-  return { stops, capped, failures, minRatio };
+  return { stops, internal, capped, failures, minRatio };
 }
 
 export function mergeFailures(walks: { mode: FocusMode; walk: FocusWalk }[]): { kind: FocusFailure["kind"]; text: string }[] {

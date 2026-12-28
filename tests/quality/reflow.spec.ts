@@ -9,13 +9,14 @@ for (const state of STATES) {
     test.setTimeout(90_000);
     await openState(page, state, { width: 1280, height: 1024 });
     const failures: string[] = [];
-    const numbers: Record<string, number> = {};
+    const numbers: Record<string, number> = { cutOff: 0 };
 
     for (const view of ZOOM_VIEWPORTS) {
       await resize(page, view.width, view.height);
       const o = await overflow(page);
       numbers[`max:excess${view.width}`] = o.excess;
       numbers[`wide${view.width}`] = o.wide.length;
+      numbers.cutOff += o.cut.length;
       failures.push(...overflowFailures(`zoom ${view.label} (${view.width}x${view.height})`, o));
       if (view.width === 320) {
         const c = await chrome(page);
@@ -34,7 +35,8 @@ for (const state of STATES) {
       const clipped = await clips(page);
       numbers[`max:textExcess${width}`] = o.excess;
       numbers[`clipped${width}`] = clipped.length;
-      if (o.excess > 0) failures.push(`text 200% at ${width}: page scrolls sideways by ${o.excess}px`, ...o.culprits.map((c) => `text 200% at ${width}: ${c}`));
+      numbers.cutOff += o.cut.length;
+      failures.push(...overflowFailures(`text 200% at ${width}`, { ...o, wide: [] }));
       for (const clip of clipped) {
         failures.push(`text 200% at ${width}: ${clip.selector} clips its text by ${clip.by}px on the ${clip.axis} axis${clip.truncation ? " (truncated, full text not exposed by title or name)" : ""}`);
       }
@@ -45,7 +47,8 @@ for (const state of STATES) {
     numbers.stretched = await stretch(page, STRETCH);
     const long = await overflow(page);
     numbers["max:longExcess360"] = long.excess;
-    if (long.excess > 0) failures.push(`labels +${STRETCH * 100}% at 360: page scrolls sideways by ${long.excess}px`, ...long.culprits.map((c) => `labels +${STRETCH * 100}% at 360: ${c}`));
+    numbers.cutOff += long.cut.length;
+    failures.push(...overflowFailures(`labels +${STRETCH * 100}% at 360`, { ...long, wide: [] }));
 
     const shown = record(test.info(), { check: "reflow", state: state.name, variant: "zoom+text+long", numbers, failures });
     expect(shown).toEqual([]);

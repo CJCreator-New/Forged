@@ -1,7 +1,8 @@
 import type { Page } from "@playwright/test";
+import { calm } from "./load";
 
 export type Wide = { selector: string; width: number };
-export type Overflow = { scrollWidth: number; clientWidth: number; excess: number; wide: Wide[]; culprits: string[] };
+export type Overflow = { scrollWidth: number; clientWidth: number; excess: number; wide: Wide[]; culprits: string[]; cut: string[] };
 export type Pinned = { selector: string; position: string; height: number };
 export type Chrome = { pinned: Pinned[]; sticky: number; bars: { name: string; position: string }[] };
 export type Clip = { selector: string; axis: "block" | "inline"; by: number; truncation: boolean };
@@ -33,20 +34,29 @@ function measureOverflow(): Overflow {
   const main = document.querySelector("main");
   if (main) for (const child of Array.from(main.children)) visit(child, false);
   const culprits: string[] = [];
-  if (doc.scrollWidth > limit) {
-    const spill = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0 && r.right > limit + 1;
-    };
-    const hunt = (el: Element) => {
-      if (!el.checkVisibility()) return;
-      const contained = getComputedStyle(el).overflowX !== "visible";
-      const kids = contained ? [] : Array.from(el.children).filter(spill);
-      if (spill(el) && kids.length === 0 && !q.veiled(el)) culprits.push(`${q.sel(el)} ends ${Math.round(el.getBoundingClientRect().right - limit)}px past the viewport`);
-      if (contained) return;
-      for (const child of Array.from(el.children)) hunt(child);
-    };
-    for (const child of Array.from(document.body.children)) hunt(child);
+  const ghosts: string[] = [];
+  const cut: string[] = [];
+  const spill = (el: Element) => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.right > limit + 1;
+  };
+  const hunt = (el: Element, pinned: boolean) => {
+    if (!el.checkVisibility() || el.matches("dialog, [popover]")) return;
+    const s = getComputedStyle(el);
+    const fixed = pinned || s.position === "fixed";
+    const contained = s.overflowX !== "visible";
+    const kids = contained ? [] : Array.from(el.children).filter(spill);
+    if (spill(el) && kids.length === 0 && !q.veiled(el)) {
+      const past = Math.round(el.getBoundingClientRect().right - limit);
+      if (fixed) cut.push(`${q.sel(el)} is fixed and ends ${past}px past the viewport edge, where it cannot be scrolled to`);
+      else culprits.push(`${q.sel(el)} ends ${past}px past the viewport`);
+    }
+    if (contained) return;
+    for (const child of Array.from(el.children)) hunt(child, fixed);
+  };
+  for (const child of Array.from(document.body.children)) hunt(child, false);
+  if (doc.scrollWidth <= limit) culprits.length = 0;
+  else {
     const probe = document.createElement("style");
     probe.textContent = "[data-q-probe]::before, [data-q-probe]::after { display: none !important; }";
     document.head.append(probe);
@@ -55,18 +65,18 @@ function measureOverflow(): Overflow {
       return s.content !== "none" && s.content !== "normal" && (s.position === "absolute" || s.position === "fixed");
     };
     for (const el of Array.from(document.body.querySelectorAll("*"))) {
-      if (culprits.length >= 8 || doc.scrollWidth <= limit) break;
+      if (ghosts.length >= 3 || doc.scrollWidth <= limit) break;
       if (!el.checkVisibility() || !(generated(el, "::before") || generated(el, "::after"))) continue;
       const before = doc.scrollWidth;
       el.setAttribute("data-q-probe", "");
       const after = doc.scrollWidth;
-      if (after < before) culprits.push(`${q.sel(el)} has a generated ::before or ::after box that ends ${before - limit}px past the viewport`);
+      if (after < before) ghosts.push(`${q.sel(el)} has a generated ::before or ::after box that ends ${before - limit}px past the viewport`);
       else el.removeAttribute("data-q-probe");
     }
     document.querySelectorAll("[data-q-probe]").forEach((el) => el.removeAttribute("data-q-probe"));
     probe.remove();
   }
-  return { scrollWidth: doc.scrollWidth, clientWidth: limit, excess: Math.max(0, doc.scrollWidth - limit), wide: wide.slice(0, 8), culprits: culprits.slice(0, 5) };
+  return { scrollWidth: doc.scrollWidth, clientWidth: limit, excess: Math.max(0, doc.scrollWidth - limit), wide: wide.slice(0, 8), culprits: [...culprits.slice(0, 4), ...ghosts], cut: cut.slice(0, 4) };
 }
 
 function measureChrome(): Chrome {
@@ -193,7 +203,9 @@ export async function clips(page: Page): Promise<Clip[]> {
 }
 
 export async function stretch(page: Page, ratio = STRETCH): Promise<number> {
-  return page.evaluate(stretchLabels, ratio);
+  const count = await page.evaluate(stretchLabels, ratio);
+  await calm(page);
+  return count;
 }
 
 export async function textZoom(page: Page, percent: number | null): Promise<void> {
@@ -205,11 +217,13 @@ export async function textZoom(page: Page, percent: number | null): Promise<void
     style.textContent = `html { font-size: ${value}% !important; }`;
     document.head.append(style);
   }, percent);
+  await calm(page);
 }
 
 export function overflowFailures(label: string, o: Overflow): string[] {
   const out: string[] = [];
   if (o.excess > 0) out.push(`${label}: page scrolls sideways by ${o.excess}px (scrollWidth ${o.scrollWidth} > ${o.clientWidth})`, ...o.culprits.map((c) => `${label}: ${c}`));
   for (const w of o.wide) out.push(`${label}: ${w.selector} is ${w.width}px wide in a ${o.clientWidth}px viewport`);
+  for (const c of o.cut) out.push(`${label}: ${c}`);
   return out;
 }

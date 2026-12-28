@@ -29,12 +29,14 @@ for (const state of STATES) {
     const kinds = kindsOf(state.name);
     const opened = await openState(page, state, VIEWS[0]);
     const found: { view: string; text: string }[] = [];
-    const numbers: Record<string, number> = { "max:h1": 0, junk: 0, alerts: 0, status: 0, recovery: 0 };
+    const numbers: Record<string, number> = { "max:h1": 0, blank: 0, junk: 0, alerts: 0, status: 0, recovery: 0 };
+    const chars: string[] = [];
     for (const view of VIEWS) {
       if (view !== VIEWS[0]) await resize(page, view.width, view.height);
       const snap = await inspectState(page);
       numbers["max:h1"] = Math.max(numbers["max:h1"], snap.h1);
-      numbers[`chars${view.width}`] = snap.mainChars;
+      if (snap.mainChars === 0) numbers.blank++;
+      chars.push(`${snap.mainChars}@${view.width}`);
       numbers.junk += snap.junk.length;
       numbers.alerts = Math.max(numbers.alerts, snap.alerts.length);
       numbers.status = Math.max(numbers.status, snap.statuses.length + snap.busy + snap.skeletons);
@@ -46,7 +48,7 @@ for (const state of STATES) {
     numbers.apiCalls = opened.calls.length;
     numbers.unmocked = unmocked.length;
     for (const key of unmocked) failures.push(`API call ${key} hit the 599 unmocked fallback`);
-    const shown = record(test.info(), { check: "states", state: state.name, variant: `kinds=${kinds.join("+") || "none"}`, numbers, failures });
+    const shown = record(test.info(), { check: "states", state: state.name, variant: `kinds=${kinds.join("+") || "none"}`, numbers, failures, note: `chars=${chars.join(",")}` });
     expect(shown).toEqual([]);
   });
 }
