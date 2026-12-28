@@ -6,8 +6,8 @@ import { readPost } from "../../../lib/store/posts";
 
 export const POST = route(
   { body: DraftBody, error: "Could not write the drafts. Check the Settings page and try again." },
-  async ({ body }) => {
-    const out = await draftDaily(body).catch(conflictAs("Drafts for this date already exist. Nothing was overwritten."));
+  async ({ body, signal }) => {
+    const out = await draftDaily({ ...body, signal }).catch(conflictAs("Drafts for this date already exist. Nothing was overwritten."));
     const results = await Promise.all(
       out.results.map(async (r) => {
         if (r.path === "") return { ...r, body: "" };

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { callModel } from "../gateway";
 import { stripFences } from "../gateway/fences";
-import { ConflictError } from "../http/errors";
+import { ConflictError, throwIfAborted } from "../http/errors";
 import { carouselRender } from "../features/flags";
 import { deckExists, deckPath, saveDeck } from "../store/decks";
 import { readVoice } from "../store/voice";
@@ -30,6 +30,7 @@ export interface DeckSlidesInput {
   iconsOn?: boolean;
   logoOn?: boolean;
   colors?: Partial<Colors>;
+  signal?: AbortSignal;
 }
 
 export interface GenerateDeckInput extends DeckSlidesInput {
@@ -149,7 +150,12 @@ export async function generateDeckSlides(input: DeckSlidesInput, voice: string):
   let errors: string[] = [];
   let model = "unknown";
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const res = await callModel("slides", { system: sys, user: user(topic, input.angle, pillar, errors) });
+    throwIfAborted(input.signal);
+    const res = await callModel(
+      "slides",
+      { system: sys, user: user(topic, input.angle, pillar, errors) },
+      input.signal ? { signal: input.signal } : undefined,
+    );
     model = res.model;
     console.log(`[deck] task=slides model=${res.model} status=ok`);
     const built = build(res.text, input, source);

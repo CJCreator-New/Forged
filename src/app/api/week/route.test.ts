@@ -193,4 +193,32 @@ describe("/api/week", () => {
     expect(updatePillarBody).not.toHaveBeenCalled();
     expect(updateWeekPost).not.toHaveBeenCalled();
   });
+
+  it("passes request.signal through and returns 499 when already aborted", async () => {
+    const ac = new AbortController();
+    const res = await POST(
+      new Request("http://localhost:3000/api/week", {
+        method: "POST",
+        headers: localHeaders,
+        body: JSON.stringify({ week: "2026-W48", action: "posts" }),
+        signal: ac.signal,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(generateWeekPosts).mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+
+    vi.clearAllMocks();
+    const aborted = new AbortController();
+    aborted.abort();
+    const cancelRes = await POST(
+      new Request("http://localhost:3000/api/week", {
+        method: "POST",
+        headers: localHeaders,
+        body: JSON.stringify({ week: "2026-W48", action: "posts" }),
+        signal: aborted.signal,
+      }),
+    );
+    expect(cancelRes.status).toBe(499);
+    expect(generateWeekPosts).not.toHaveBeenCalled();
+  });
 });

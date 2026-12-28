@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 import { loadTaskConfig } from "../config";
-import { UpstreamError } from "../http/errors";
+import { isAbortError, throwIfAborted, UpstreamError } from "../http/errors";
 import { logStructured } from "../observability";
 import { stripFences } from "./fences";
 import { callAnthropic } from "./providers/anthropic";
@@ -49,8 +49,9 @@ export function gatewayStatus(): { openrouter: boolean; anthropic: boolean; open
 export async function callModel(
   task: string,
   prompt: Prompt,
-  opts: { json?: boolean; timeoutMs?: number } = {},
+  opts: { json?: boolean; timeoutMs?: number; signal?: AbortSignal } = {},
 ): Promise<ModelResult> {
+  throwIfAborted(opts.signal);
   const cfg = loadTaskConfig(task);
   const list = [cfg.primary, ...cfg.fallback];
   const attempts: string[] = [];
@@ -65,6 +66,7 @@ export async function callModel(
     : prompt;
 
   for (const entry of list) {
+    throwIfAborted(opts.signal);
     const sep = entry.indexOf(":");
     const provider = sep >= 0 ? entry.slice(0, sep) : "";
     const modelId = sep >= 0 ? entry.slice(sep + 1) : entry;
@@ -73,7 +75,7 @@ export async function callModel(
     try {
       const call = PROVIDERS.get(provider);
       if (!call) throw new RetryableError(`unknown provider ${provider}`);
-      const out: ProviderReply = await call(modelId, effective, timeoutMs);
+      const out: ProviderReply = await call(modelId, effective, timeoutMs, opts.signal);
       logStructured("gateway.attempt", {
         task,
         model: modelId,
@@ -83,6 +85,16 @@ export async function callModel(
       });
       return { text: out.text, model: modelId, usage: out.usage, attempts };
     } catch (err) {
+      if (isAbortError(err) || opts.signal?.aborted) {
+        logStructured("gateway.attempt", {
+          task,
+          model: modelId,
+          durationMs: Date.now() - attemptStart,
+          status: "aborted",
+        });
+        if (isAbortError(err)) throw err;
+        throwIfAborted(opts.signal);
+      }
       if (err instanceof SkipModelError) {
         attempts[attempts.length - 1] = `${modelId} (skipped: ${err.message})`;
         if (err.missingKey) missingKeys.add(err.missingKey);
@@ -112,11 +124,17 @@ export async function callModel(
   throw new UpstreamError(`All models failed for task "${task}".${missing} Tried: ${attempts.join(", ")}`);
 }
 
-export async function callJson<T>(task: string, prompt: Prompt, schema: ZodType<T>): Promise<JsonResult<T>> {
+export async function callJson<T>(
+  task: string,
+  prompt: Prompt,
+  schema: ZodType<T>,
+  opts: { signal?: AbortSignal } = {},
+): Promise<JsonResult<T>> {
   let lastMessage = "unknown error";
   const attempts: string[] = [];
   for (let i = 0; i < 2; i++) {
-    const res = await callModel(task, prompt, { json: true });
+    throwIfAborted(opts.signal);
+    const res = await callModel(task, prompt, { json: true, signal: opts.signal });
     attempts.push(...res.attempts);
     let parsed: unknown;
     try {

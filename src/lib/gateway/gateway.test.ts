@@ -248,6 +248,57 @@ describe("callModel failure handling", () => {
     fetchMock.mockResolvedValueOnce(status(401));
     await expect(callModel("ideas", { user: "hi" })).rejects.toBeInstanceOf(UpstreamError);
   });
+
+  it("rejects immediately with AbortError without calling fetch when signal is already aborted", async () => {
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["openrouter:other/model"],
+    });
+    const ac = new AbortController();
+    ac.abort();
+    await expect(callModel("ideas", { user: "hi" }, { signal: ac.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to the next model when the caller signal aborts mid-request", async () => {
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["openrouter:other/model"],
+    });
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      const sig = init.signal as AbortSignal;
+      return new Promise<Response>((_resolve, reject) => {
+        sig.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        ac.abort();
+      });
+    });
+    await expect(callModel("ideas", { user: "hi" }, { signal: ac.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates AbortError from callJson without retrying", async () => {
+    vi.spyOn(configMod, "loadTaskConfig").mockReturnValueOnce({
+      primary: "openrouter:or/model",
+      fallback: ["openrouter:other/model"],
+    });
+    const ac = new AbortController();
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      const sig = init.signal as AbortSignal;
+      return new Promise<Response>((_resolve, reject) => {
+        sig.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        ac.abort();
+      });
+    });
+    await expect(callJson("ideas", { user: "hi" }, z.object({ n: z.number() }), { signal: ac.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("callModel model fallback", () => {

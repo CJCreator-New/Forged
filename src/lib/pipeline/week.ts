@@ -13,7 +13,7 @@ import {
 } from "../features/flags";
 import { callJson, callModel } from "../gateway";
 import type { Issue } from "../linter";
-import { ConflictError } from "../http/errors";
+import { ConflictError, isAbortError, throwIfAborted } from "../http/errors";
 import { PLATFORMS, assertPlatform, type Platform } from "../store/daily";
 import { isEnoent, pathExists } from "../store/fs-utils";
 import { resolveContentPath } from "../store/paths";
@@ -74,6 +74,7 @@ async function mapWithConcurrency<T, R>(
   items: T[],
   concurrency: number,
   fn: (item: T, index: number) => Promise<R>,
+  signal?: AbortSignal,
 ): Promise<PromiseSettledResult<R>[]> {
   const limit = Math.max(1, Math.min(10, Math.floor(concurrency)));
   const results: PromiseSettledResult<R>[] = new Array(items.length);
@@ -81,6 +82,7 @@ async function mapWithConcurrency<T, R>(
 
   async function worker() {
     while (next < items.length) {
+      if (signal?.aborted) break;
       const idx = next++;
       try {
         const value = await fn(items[idx], idx);
@@ -109,8 +111,9 @@ export interface GenerateWeekPillarResult {
 export async function generateWeekPillar(
   week: string,
   brief: WeekBriefInput | string,
-  opts?: { voiceFile?: string; confirmReplace?: boolean },
+  opts?: { voiceFile?: string; confirmReplace?: boolean; signal?: AbortSignal },
 ): Promise<GenerateWeekPillarResult> {
+  throwIfAborted(opts?.signal);
   const w = assertWeek(week);
   const briefObj = normalizeBrief(brief);
   if (!opts?.confirmReplace && (await pathExists(resolveContentPath(pillarPath(w))))) {
@@ -136,7 +139,7 @@ export async function generateWeekPillar(
     RULES_LINE,
   ].join("\n");
 
-  const res = await callModel("pillar", { system, user });
+  const res = await callModel("pillar", { system, user }, opts?.signal ? { signal: opts.signal } : undefined);
   const pillarBody = stripFences(res.text);
   if (!pillarBody) {
     throw new Error("Model returned an empty pillar draft.");
@@ -178,6 +181,7 @@ interface DraftPostContext {
   voice: string;
   voiceMissing: boolean;
   feedback?: string;
+  signal?: AbortSignal;
 }
 
 export interface WeekPostResult {
@@ -236,6 +240,7 @@ async function existingPostData(week: string, date: string, platform: Platform):
 }
 
 async function draftUnlessProtected(ctx: DraftPostContext): Promise<WeekPostResult> {
+  throwIfAborted(ctx.signal);
   const data = await existingPostData(ctx.week, ctx.date, ctx.platform);
   const status = protectedStatus(data);
   if (status) return skippedResult(ctx.week, ctx.date, ctx.platform, status, data);
@@ -266,6 +271,7 @@ async function generateCarouselDeckForWeekPost(
   }
   let out: Awaited<ReturnType<typeof generateDeckSlides>>;
   try {
+    throwIfAborted(ctx.signal);
     out = await generateDeckSlides(
       {
         date: ctx.date,
@@ -276,10 +282,15 @@ async function generateCarouselDeckForWeekPost(
         styling: stylingFlag() as Styling,
         iconsOn: iconsFlag(),
         logoOn: logoFlag().enabled,
+        signal: ctx.signal,
       },
       ctx.voice,
     );
-  } catch {
+  } catch (err) {
+    if (isAbortError(err) || ctx.signal?.aborted) {
+      if (isAbortError(err)) throw err;
+      throwIfAborted(ctx.signal);
+    }
     return { note: "deck_failed" };
   }
   if (!("deck" in out)) return { note: "deck_invalid" };
@@ -288,6 +299,7 @@ async function generateCarouselDeckForWeekPost(
 }
 
 async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResult> {
+  throwIfAborted(ctx.signal);
   const draft = await draftPost(
     {
       platform: ctx.platform,
@@ -297,6 +309,7 @@ async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResul
       humanise: humanise(),
       reviewRequired: ctx.reviewRequired,
       softWarnings: linterSoftWarnings(),
+      signal: ctx.signal,
     },
     { callModel, callJson },
   );
@@ -357,6 +370,7 @@ export interface GenerateWeekPostsOptions {
   dayAngles?: Record<string, string>;
   reviewRequired?: boolean;
   voiceFile?: string;
+  signal?: AbortSignal;
 }
 
 export interface WeekPostFailure {
@@ -379,6 +393,7 @@ export async function generateWeekPosts(
   week: string,
   opts: GenerateWeekPostsOptions = {},
 ): Promise<GenerateWeekPostsResult> {
+  throwIfAborted(opts.signal);
   const w = assertWeek(week);
   const pillarDoc = await readPillar(w);
 
@@ -426,13 +441,18 @@ export async function generateWeekPosts(
         reviewRequired,
         voice,
         voiceMissing,
+        signal: opts.signal,
       });
     }
   });
 
-  const settled = await mapWithConcurrency(tasks, opts.concurrency ?? 4, (ctx) =>
-    draftUnlessProtected(ctx),
+  const settled = await mapWithConcurrency(
+    tasks,
+    opts.concurrency ?? 4,
+    (ctx) => draftUnlessProtected(ctx),
+    opts.signal,
   );
+  throwIfAborted(opts.signal);
 
   let succeeded = 0;
   let failed = 0;
@@ -480,6 +500,7 @@ export interface RegenerateWeekPostOptions {
   format?: "text" | "carousel";
   reviewRequired?: boolean;
   voiceFile?: string;
+  signal?: AbortSignal;
 }
 
 export async function regenerateWeekPost(
@@ -540,5 +561,6 @@ export async function regenerateWeekPost(
     voice: voiceText ?? NO_VOICE,
     voiceMissing: voiceText === null,
     feedback: opts.feedback,
+    signal: opts.signal,
   });
 }

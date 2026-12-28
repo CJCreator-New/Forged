@@ -7,6 +7,7 @@ export async function callChatCompletions(
   modelId: string,
   prompt: Prompt,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<ProviderReply> {
   const key = requireKey(envKey);
 
@@ -20,6 +21,7 @@ export async function callChatCompletions(
     { model: modelId, messages },
     providerLabel,
     timeoutMs,
+    signal,
   )) as {
     choices?: { message?: { content?: string | null }; finish_reason?: string | null }[];
     usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };

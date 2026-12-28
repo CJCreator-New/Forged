@@ -54,4 +54,17 @@ describe("POST /api/deck", () => {
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("secret-ish");
   });
+  it("passes request.signal through to generateDeck", async () => {
+    const ac = new AbortController();
+    const res = await POST(
+      new Request("http://127.0.0.1:3000/api/deck", {
+        method: "POST",
+        headers: { host: "127.0.0.1:3000" },
+        body: JSON.stringify(good),
+        signal: ac.signal,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(generateDeck).mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
+  });
 });

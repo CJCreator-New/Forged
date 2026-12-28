@@ -13,7 +13,7 @@ import { readVoice } from "../store/voice";
 import { draftPost } from "./draft";
 import { NO_VOICE, adaptUser, ideasUser, variantsUser, type Platform } from "./prompts";
 import { VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
-import { ConflictError } from "../http/errors";
+import { ConflictError, isAbortError, throwIfAborted } from "../http/errors";
 
 
 function isEexist(err: unknown): boolean {
@@ -155,8 +155,9 @@ async function stampLint(
 
 async function draftOne(
   platform: Platform,
-  p: { date: string; topic: string; angle: string; voice: string; voiceMissing: boolean },
+  p: { date: string; topic: string; angle: string; voice: string; voiceMissing: boolean; signal?: AbortSignal },
 ): Promise<PlatformResult> {
+  throwIfAborted(p.signal);
   const length = lengthFlag() as PostLength;
   const draft = await draftPost(
     {
@@ -167,6 +168,7 @@ async function draftOne(
       humanise: humanise(),
       reviewRequired: false,
       softWarnings: linterSoftWarnings(),
+      signal: p.signal,
     },
     { callModel, callJson, onModel: modelLog },
   );
@@ -178,8 +180,14 @@ async function draftOne(
   const candidates: { hook: string; body: string; lint: ReturnType<typeof lintBody> }[] = [];
   let variantsModel: string | undefined;
   if (n === 2 || n === 3) {
+    throwIfAborted(p.signal);
     try {
-      const { data: list, model: vModel } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+      const { data: list, model: vModel } = await callJson(
+        "variants",
+        { user: variantsUser(body, n) },
+        VariantsSchema,
+        p.signal ? { signal: p.signal } : undefined,
+      );
       variantsModel = vModel;
       const sorted = [...list].sort((a, b) => a.variant_index - b.variant_index).slice(0, n);
       for (const v of sorted) {
@@ -190,7 +198,11 @@ async function draftOne(
         }
         candidates.push({ hook: v.hook, body: vb, lint: lintBody(platform, vb, length, v.hook) });
       }
-    } catch {
+    } catch (err) {
+      if (isAbortError(err) || p.signal?.aborted) {
+        if (isAbortError(err)) throw err;
+        throwIfAborted(p.signal);
+      }
       notes.push("variants_failed");
     }
   }
@@ -258,7 +270,9 @@ export async function draftDaily(input: {
   format?: "text" | "carousel";
   platforms?: Platform[];
   voiceFile?: string;
+  signal?: AbortSignal;
 }): Promise<DraftDailyResult> {
+  throwIfAborted(input.signal);
   if (input.format === "carousel") throw new Error("Carousel angles are not drafted in M1");
   if (typeof input.topic !== "string" || input.topic.trim() === "") throw new Error("Topic must be a non-empty string.");
   if (typeof input.angle !== "string" || input.angle.trim() === "") throw new Error("Angle must be a non-empty string.");
@@ -275,9 +289,20 @@ export async function draftDaily(input: {
 
   const voiceText = await readVoice(input.voiceFile ?? "voice.md");
   const voice = voiceText ?? NO_VOICE;
-  const shared = { date: input.date, topic: input.topic, angle: input.angle, voice, voiceMissing: voiceText === null };
+  const shared = {
+    date: input.date,
+    topic: input.topic,
+    angle: input.angle,
+    voice,
+    voiceMissing: voiceText === null,
+    signal: input.signal,
+  };
 
   const settled = await Promise.allSettled(platforms.map((p) => draftOne(p, shared)));
+  const aborted = settled.find((s) => s.status === "rejected" && isAbortError(s.reason));
+  if (aborted && aborted.status === "rejected") {
+    throw aborted.reason;
+  }
   const conflict = settled.find((s) => s.status === "rejected" && s.reason instanceof ConflictError);
   if (conflict && conflict.status === "rejected") {
     throw conflict.reason;
