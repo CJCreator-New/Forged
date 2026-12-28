@@ -27,7 +27,8 @@ async function runTests(dir, m) {
   const args = [vitest, "run", m.test, "-t", m.title, "--reporter=json", `--outputFile=${report}`];
   const failed = await exec(process.execPath, args, { cwd: dir, env: { ...process.env, FC_RUNS: "500" }, maxBuffer: 1 << 26 }).then(() => false, () => true);
   if (!fs.existsSync(report)) throw new Error(`${m.id}: vitest wrote no report`);
-  return { failed, passedCount: JSON.parse(fs.readFileSync(report, "utf8")).numPassedTests };
+  const { numPassedTests, numFailedTests } = JSON.parse(fs.readFileSync(report, "utf8"));
+  return { failed, passedCount: numPassedTests, failedCount: numFailedTests };
 }
 
 async function check(dir, m) {
@@ -40,9 +41,11 @@ async function check(dir, m) {
       const cur = fs.readFileSync(target, "utf8");
       if (!originals.has(target)) originals.set(target, cur);
       if (!cur.includes(find)) throw new Error(`${m.id}: snippet not found in ${file} (code moved? update the mutant)`);
-      fs.writeFileSync(target, cur.replace(find, replace));
+      fs.writeFileSync(target, cur.replace(find, () => replace));
     }
-    const killed = (await runTests(dir, m)).failed;
+    const mutated = await runTests(dir, m);
+    if (mutated.failed && mutated.failedCount === 0) throw new Error(`${m.id}: the mutated code did not load, so no test ran`);
+    const killed = mutated.failed;
     console.log(`${killed ? "killed  " : "SURVIVED"} ${m.id}  (${m.bug})`);
     return killed;
   } catch (err) {
