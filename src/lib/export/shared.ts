@@ -127,17 +127,33 @@ function formatLiveIssue(issue: Issue): string {
   return `${issue.id}: ${issue.message}`;
 }
 
+export function isHealthClaimIssue(issue: string | Issue): boolean {
+  if (typeof issue === "string") return /^H4(?:\b|:)/i.test(issue.trim());
+  return issue.id === "H4";
+}
+
+export interface ExportGateOptions {
+  overrideHealthClaims?: boolean;
+}
+
 export interface ExportGateResult {
   allowed: boolean;
   hardFails: string[];
   softWarnings: string[];
+  overriddenHealthClaims: string[];
+  healthClaimBlocked: boolean;
+  healthClaimOverridden: boolean;
   reviewRequired: boolean;
   reviewed: boolean;
   reviewBlocked: boolean;
   reasons: string[];
 }
 
-export function evaluatePostExportGate(doc: MarkdownDoc, platform: Platform): ExportGateResult {
+export function evaluatePostExportGate(
+  doc: MarkdownDoc,
+  platform: Platform,
+  options: ExportGateOptions = {},
+): ExportGateResult {
   const data = doc.data ?? {};
   const lintObj =
     data.lint && typeof data.lint === "object" && !Array.isArray(data.lint)
@@ -165,11 +181,24 @@ export function evaluatePostExportGate(doc: MarkdownDoc, platform: Platform): Ex
   for (const issue of live.hard) {
     hardSet.add(formatLiveIssue(issue));
   }
-  const hardFails = Array.from(hardSet);
+  const allHardFails = Array.from(hardSet);
+
+  const healthClaimOverride =
+    data.health_claim_override === true || options.overrideHealthClaims === true;
+  const healthClaimFails = allHardFails.filter(isHealthClaimIssue);
+  const overriddenHealthClaims = healthClaimOverride ? healthClaimFails : [];
+  const hardFails = healthClaimOverride
+    ? allHardFails.filter((item) => !isHealthClaimIssue(item))
+    : allHardFails;
+  const healthClaimBlocked = !healthClaimOverride && healthClaimFails.length > 0;
+  const healthClaimOverridden = healthClaimOverride && healthClaimFails.length > 0;
 
   const softSet = new Set<string>(storedSoft);
   for (const issue of live.soft) {
     softSet.add(formatLiveIssue(issue));
+  }
+  for (const overridden of overriddenHealthClaims) {
+    softSet.add(`Health claim overridden: ${overridden}`);
   }
   const softWarnings = Array.from(softSet);
 
@@ -185,6 +214,9 @@ export function evaluatePostExportGate(doc: MarkdownDoc, platform: Platform): Ex
     allowed: hardFails.length === 0 && !reviewBlocked,
     hardFails,
     softWarnings,
+    overriddenHealthClaims,
+    healthClaimBlocked,
+    healthClaimOverridden,
     reviewRequired,
     reviewed,
     reviewBlocked,

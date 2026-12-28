@@ -66,6 +66,7 @@ export interface WeekPostInput {
 export interface WeekPostPatch {
   status?: PostStatus;
   review_required?: boolean;
+  health_claim_override?: boolean;
   edit_rating?: EditRating | null;
   format?: PostFormat;
   rendered?: boolean;
@@ -240,6 +241,12 @@ export async function updateWeekPost(
       throw new Error("review_required must be a boolean.");
     }
     doc.data.review_required = patch.review_required;
+  }
+  if (patch.health_claim_override !== undefined) {
+    if (typeof patch.health_claim_override !== "boolean") {
+      throw new Error("health_claim_override must be a boolean.");
+    }
+    doc.data.health_claim_override = patch.health_claim_override;
   }
   if (patch.edit_rating !== undefined) {
     if (

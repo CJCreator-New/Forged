@@ -164,6 +164,83 @@ describe("exportPost", () => {
     expect(onDisk.data.status).toBe("draft");
   });
 
+  it("blocks export for an un-overridden health claim and succeeds with a deliberate per-post override", async () => {
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nThis tea heals deep wounds and cured my insomnia.\n",
+    });
+
+    await expect(exportPost({ date: DATE_1, channel: "linkedin" })).rejects.toThrow(ExportBlockedError);
+
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        health_claim_override: true,
+        lint: { hard: ["H4: Medical claim: \"heals deep wounds\"."], soft: [] },
+      },
+      body: "\nThis tea heals deep wounds and cured my insomnia.\n",
+    });
+
+    const result = await exportPost({ date: DATE_1, channel: "linkedin" });
+    expect(result.status).toBe("exported");
+    expect(result.softWarnings.some((w) => w.startsWith("Health claim overridden:"))).toBe(true);
+  });
+
+  it("allows health claim override via exportPost option without bypassing other hard fails", async () => {
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nThis vitamin prevents heart disease.\n",
+    });
+
+    const ok = await exportPost({ date: DATE_1, channel: "linkedin", overrideHealthClaims: true });
+    expect(ok.status).toBe("exported");
+
+    await writeMarkdown(`daily/${DATE_2}/linkedin.md`, {
+      data: {
+        id: `${DATE_2}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        health_claim_override: true,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nThis vitamin prevents heart disease \u2014 really.\n",
+    });
+
+    await expect(exportPost({ date: DATE_2, channel: "linkedin" })).rejects.toThrow(ExportBlockedError);
+  });
+
+  it("passes non-medical sentences like 'Smoking cures ham slowly' through export", async () => {
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nSmoking cures ham slowly.\n",
+    });
+
+    const result = await exportPost({ date: DATE_1, channel: "linkedin" });
+    expect(result.status).toBe("exported");
+  });
+
   it("throws ExportNotFoundError for missing post and ExportValidationError for bad input", async () => {
     await expect(exportPost({ date: DATE_1, channel: "linkedin" })).rejects.toThrow(ExportNotFoundError);
     await expect(exportPost({ date: "../bad", channel: "linkedin" })).rejects.toThrow(ExportValidationError);

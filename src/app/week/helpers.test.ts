@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WeekDayPostEntry } from "../../lib/schemas/week";
 import {
+  blockingIssues,
   buildPerfPostPayload,
   cellState,
   countPosts,
@@ -166,6 +167,10 @@ describe("week/helpers: schedule overview", () => {
     expect(cellState(entry({ status: "rendered" }))).toBe("rendered");
     expect(cellState(entry({ status: "exported" }))).toBe("exported");
     expect(cellState(entry({ status: "exported", lint: { hard: ["H1: Emoji found."], soft: [] } }))).toBe("blocked");
+    expect(cellState(entry({ lint: { hard: ["H4: Medical claim."], soft: [] } }))).toBe("blocked");
+    expect(cellState(entry({ health_claim_override: true, lint: { hard: ["H4: Medical claim."], soft: [] } }))).toBe("draft");
+    expect(cellState(entry({ health_claim_override: true, lint: { hard: ["H4: Medical claim.", "H2: Em dash."], soft: [] } }))).toBe("blocked");
+    expect(blockingIssues(entry({ health_claim_override: true, lint: { hard: ["H4: Medical claim."], soft: [] } }))).toEqual([]);
     expect(cellState(entry({ lint: { hard: [], soft: ["S1: AI-tell word"] } }))).toBe("draft");
   });
 

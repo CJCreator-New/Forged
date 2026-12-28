@@ -14,6 +14,7 @@ export interface ExportPostInput {
   channel: unknown;
   week?: unknown;
   scope?: unknown;
+  overrideHealthClaims?: boolean;
 }
 
 export interface ExportPostResult {
@@ -43,7 +44,9 @@ export async function exportPost(input: ExportPostInput): Promise<ExportPostResu
     throw err;
   }
 
-  const gate = evaluatePostExportGate(doc, target.channel);
+  const gate = evaluatePostExportGate(doc, target.channel, {
+    overrideHealthClaims: input.overrideHealthClaims === true,
+  });
   if (!gate.allowed) {
     throw new ExportBlockedError(gate.reasons.join(" "), {
       reasons: gate.reasons,
