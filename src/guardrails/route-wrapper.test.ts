@@ -1,6 +1,6 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { importEdges, isTest, listSource, read, rel, SRC } from "./scan";
+import { importEdges, isRouteFile, listSource, read, rel, requireFiles, SRC } from "./scan";
 
 const HANDLER_FILE = path.join(SRC, "lib/http/handler.ts");
 const METHODS = /^export\s+(?:async\s+)?(?:function|const|let|var)\s+(GET|POST|PUT|PATCH|DELETE)\b(.*)/gm;
@@ -8,9 +8,13 @@ const WRAPPED = /^\s*=\s*route\(/;
 const ALLOWLIST = new Set<string>([]);
 
 const rawHandlers = (src: string) => [...src.matchAll(METHODS)].filter((m) => !WRAPPED.test(m[2])).map((m) => m[1]);
-const routes = listSource(path.join(SRC, "app/api")).filter((f) => !isTest(f) && /\/route\.tsx?$/.test(f));
+const routes = listSource(path.join(SRC, "app/api")).filter(isRouteFile);
 
 describe("route wrapper (ADR 0009 rule 2)", () => {
+  it("finds API route files to check", () => {
+    expect(requireFiles(routes, "API route file under src/app/api/").length).toBeGreaterThan(0);
+  });
+
   it.each(routes.map((f) => [rel(f), f]))("%s builds every handler with route()", (name, file) => {
     const src = read(file);
     const raw = rawHandlers(src);

@@ -15,8 +15,14 @@ export function listSource(dir = SRC): string[] {
 }
 
 export const isTest = (file: string) => /\.test\.tsx?$/.test(file);
+export const toPosix = (file: string) => file.replaceAll("\\", "/");
+export const isRouteFile = (file: string) => !isTest(file) && /\/route\.tsx?$/.test(toPosix(file));
 export const rel = (file: string) => path.relative(ROOT, file).split(path.sep).join("/");
 export const read = (file: string) => fs.readFileSync(file, "utf8");
+export function requireFiles<T>(files: readonly T[], label: string): readonly T[] {
+  if (files.length === 0) throw new Error(`Expected at least one ${label}, found 0`);
+  return files;
+}
 
 export interface ImportEdge {
   target: string;
