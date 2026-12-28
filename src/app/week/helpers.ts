@@ -277,3 +277,35 @@ export function buildBriefPayload(b: BriefForm): Record<string, unknown> {
     review_required: b.reviewRequired,
   };
 }
+
+export type WeekPostSummary = {
+  total?: number;
+  succeeded?: number;
+  failed?: number;
+  skipped?: number;
+  failures?: ReadonlyArray<{ date: string; platform: string; error: string }>;
+};
+
+export function weekGenerateMessage(action: "all" | "pillar" | "posts", posts?: WeekPostSummary): { error: boolean; message: string } {
+  if (action === "pillar") return { error: false, message: "Pillar draft generated and saved to pillar.md." };
+  const total = posts?.total ?? 21;
+  const succeeded = posts?.succeeded ?? 0;
+  const failed = posts?.failed ?? 0;
+  const skipped = posts?.skipped ?? 0;
+  const kept = skipped > 0 ? ` Kept ${skipped} reviewed or exported post(s) unchanged.` : "";
+  if (failed > 0) {
+    const list = (posts?.failures ?? []).slice(0, 5).map((f) => `${f.date} ${f.platform}`).join(", ");
+    const extra = (posts?.failures?.length ?? 0) - 5;
+    const more = extra > 0 ? ` and ${extra} more` : "";
+    const detail = list ? `: ${list}${more}.` : ".";
+    if (succeeded === 0 && skipped === 0) {
+      return { error: true, message: `No posts were generated. Failed ${failed} of ${total}${detail}` };
+    }
+    return { error: true, message: `Generated ${succeeded} of ${total} posts. ${failed} failed${detail}${kept}` };
+  }
+  const base =
+    action === "all"
+      ? `Pillar draft and ${succeeded} posts generated.`
+      : `${succeeded} posts generated from pillar.md.`;
+  return { error: false, message: `${base}${kept}` };
+}

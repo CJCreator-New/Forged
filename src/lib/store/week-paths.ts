@@ -13,6 +13,11 @@ export function pillarPath(week: string): string {
   return `${weekDir(week)}/pillar.md`;
 }
 
+export function pillarBackupPath(week: string, stamp: string): string {
+  const safe = stamp.replace(/[:.]/g, "-");
+  return `${weekDir(week)}/pillar.backup-${safe}.md`;
+}
+
 function weekDayDir(week: string, date: string): string {
   return `${weekDir(week)}/days/${assertDate(date)}`;
 }

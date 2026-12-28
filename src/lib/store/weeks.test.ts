@@ -272,4 +272,25 @@ describe("weeks store", () => {
       new RegExp(`content/weeks/${WEEK}/days/${day0}/linkedin\\.md: status`),
     );
   });
+
+  it("refuses to replace an existing pillar without confirmReplace and backs up when confirmed", async () => {
+    await savePillar(WEEK, { topic: "Ops", angle: "V1", model: "manual", body: "Original pillar" });
+    await expect(
+      savePillar(WEEK, { topic: "Ops", angle: "V2", model: "manual", body: "Replaced pillar" }),
+    ).rejects.toThrow(/Confirm replace/);
+    expect((await readPillar(WEEK)).body.trim()).toBe("Original pillar");
+
+    await savePillar(WEEK, { topic: "Ops", angle: "V2", model: "manual", body: "Replaced pillar" }, { confirmReplace: true });
+    expect((await readPillar(WEEK)).body.trim()).toBe("Replaced pillar");
+
+    const weekFolder = resolveContentPath(`weeks/${WEEK}`);
+    const backups = (await fs.readdir(weekFolder)).filter((name) => name.startsWith("pillar.backup-") && name.endsWith(".md"));
+    expect(backups).toHaveLength(1);
+    const backupContent = await fs.readFile(path.join(weekFolder, backups[0]), "utf8");
+    expect(backupContent).toContain("Original pillar");
+
+    await savePillar(WEEK, { topic: "Ops", angle: "V3", model: "manual", body: "Third pillar" }, { confirmReplace: true });
+    const backupsAfter = (await fs.readdir(weekFolder)).filter((name) => name.startsWith("pillar.backup-") && name.endsWith(".md"));
+    expect(backupsAfter).toHaveLength(2);
+  });
 });

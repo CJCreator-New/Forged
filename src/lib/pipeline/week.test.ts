@@ -383,4 +383,30 @@ describe("week pipeline", () => {
   it("rejects regenerateWeekPost when date is outside the week", async () => {
     await expect(regenerateWeekPost(WEEK, "2026-11-23", "linkedin")).rejects.toThrow(/does not belong/);
   });
+
+  it("refuses to replace an existing pillar without confirmReplace and backs it up when confirmed", async () => {
+    await generateWeekPillar(WEEK, { goal: "First brief" });
+    vi.mocked(callModel).mockClear();
+
+    await expect(generateWeekPillar(WEEK, { goal: "Second brief" })).rejects.toThrow(/Confirm replace/);
+    expect(callModel).not.toHaveBeenCalled();
+
+    const replaced = await generateWeekPillar(WEEK, { goal: "Second brief" }, { confirmReplace: true });
+    expect(replaced.pillar).toContain("Long-form pillar draft");
+    const files = await fs.readdir(resolveContentPath(`weeks/${WEEK}`));
+    expect(files.some((f) => f.startsWith("pillar.backup-") && f.endsWith(".md"))).toBe(true);
+  });
+
+  it("reports every failed post in failures when the model fails during week generation", async () => {
+    await generateWeekPillar(WEEK, { goal: "Failure reporting" });
+    vi.mocked(callModel).mockRejectedValue(new Error("provider down"));
+
+    const out = await generateWeekPosts(WEEK, { concurrency: 4 });
+    expect(out.total).toBe(21);
+    expect(out.succeeded).toBe(0);
+    expect(out.skipped).toBe(0);
+    expect(out.failed).toBe(21);
+    expect(out.failures).toHaveLength(21);
+    expect(out.failures[0]).toMatchObject({ date: DATES[0], platform: "linkedin", error: "provider down" });
+  });
 });

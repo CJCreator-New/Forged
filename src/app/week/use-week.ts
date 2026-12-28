@@ -7,7 +7,7 @@ import { reasonsOrError } from "@/lib/client/parsers";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
 import type { Channel, PostFormat, PostLength } from "@/lib/schemas/enums";
 import type { WeekDayPostEntry, WeekState } from "@/lib/schemas/week";
-import { briefFromData, buildBriefPayload, countPosts, getWeekDates, isStaleWeekReply, isValidIsoWeek, shiftIsoWeek, type BriefForm } from "./helpers";
+import { briefFromData, buildBriefPayload, countPosts, getWeekDates, isStaleWeekReply, isValidIsoWeek, shiftIsoWeek, weekGenerateMessage, type BriefForm, type WeekPostSummary } from "./helpers";
 
 export type GenerateAction = "all" | "pillar" | "posts";
 export type WeekBusy = "load" | GenerateAction | "save-pillar" | "zip";
@@ -24,11 +24,6 @@ export type PerfPostOption = {
 
 const SHORT_NET = "Could not reach the app.";
 export const BAD_WEEK = "Week not recognised. Use the form 2026-W48.";
-const GENERATED: Record<GenerateAction, string> = {
-  all: "Pillar draft and 21 posts generated.",
-  pillar: "Pillar draft generated and saved to pillar.md.",
-  posts: "21 posts generated from pillar.md.",
-};
 
 type WeekGet = ResponseOf<"GET /api/week">;
 const loadState = (week: string) => apiJson("GET /api/week", { query: { week } });
@@ -138,7 +133,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     }
   }
 
-  async function generate(action: GenerateAction) {
+  async function generate(action: GenerateAction, opts?: { confirmReplace?: boolean }) {
     if (busy) return;
     const targetWeek = week;
     const scope: ProblemScope = action === "posts" ? "pillar" : "brief";
@@ -147,6 +142,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
       week: targetWeek,
       action,
       ...(action !== "posts" ? { brief: buildBriefPayload(brief) } : {}),
+      ...(opts?.confirmReplace ? { confirmReplace: true } : {}),
       format: brief.format,
       length,
       reviewRequired: brief.reviewRequired,
@@ -158,14 +154,13 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     await loadWeek(targetWeek);
     if (currentWeekRef.current !== targetWeek) return;
     setPerfSync((n) => n + 1);
-    const posts = action === "all" ? ("posts" in r.data ? r.data.posts : undefined) : r.data;
-    const skipped = posts && "skipped" in posts ? posts.skipped : undefined;
-    const kept = action === "pillar" || typeof skipped !== "number" ? 0 : skipped;
-    toast(
-      kept > 0
-        ? { message: `${GENERATED[action]} Kept ${kept} reviewed or exported post(s) unchanged.`, duration: 8000 }
-        : { message: GENERATED[action] },
-    );
+    const posts = action === "all" ? ("posts" in r.data ? r.data.posts : undefined) : (r.data as WeekPostSummary);
+    const outcome = weekGenerateMessage(action, posts);
+    if (outcome.error) {
+      fail(scope, outcome.message, action);
+      return;
+    }
+    toast({ message: outcome.message, ...(posts && (posts.skipped ?? 0) > 0 ? { duration: 8000 } : {}) });
     onGenerated(action);
   }
 
@@ -198,9 +193,14 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     if (r === null) return fail("week", SHORT_NET, "zip");
     if (!r) return;
     if (!r.ok) return fail("week", reasonsOrError(r.data, "Could not export week ZIP."), "zip");
+    const skippedDecks = Number(r.res?.headers.get("X-Postline-Skipped-Decks") ?? "0");
     await loadWeek(targetWeek);
     if (currentWeekRef.current !== targetWeek) return;
-    toast({ message: `Downloaded ${targetWeek}.zip.` });
+    toast(
+      skippedDecks > 0
+        ? { message: `Downloaded ${targetWeek}.zip. Skipped ${skippedDecks} outdated deck(s) (not deleted).`, duration: 8000 }
+        : { message: `Downloaded ${targetWeek}.zip.` },
+    );
   }
 
   function retry() {

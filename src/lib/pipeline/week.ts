@@ -13,8 +13,10 @@ import {
 } from "../features/flags";
 import { callJson, callModel } from "../gateway";
 import type { Issue } from "../linter";
+import { ConflictError } from "../http/errors";
 import { PLATFORMS, assertPlatform, type Platform } from "../store/daily";
-import { isEnoent } from "../store/fs-utils";
+import { isEnoent, pathExists } from "../store/fs-utils";
+import { resolveContentPath } from "../store/paths";
 import type { PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
 import {
@@ -31,6 +33,7 @@ import {
   weekPostPath,
   type WeekBriefInput,
 } from "../store/weeks";
+import { pillarPath } from "../store/week-paths";
 import { draftPost } from "./draft";
 import { NO_VOICE, RULES_LINE, adaptUser } from "./prompts";
 import { issueText, stripFences } from "./shared";
@@ -106,10 +109,13 @@ export interface GenerateWeekPillarResult {
 export async function generateWeekPillar(
   week: string,
   brief: WeekBriefInput | string,
-  opts?: { voiceFile?: string },
+  opts?: { voiceFile?: string; confirmReplace?: boolean },
 ): Promise<GenerateWeekPillarResult> {
   const w = assertWeek(week);
   const briefObj = normalizeBrief(brief);
+  if (!opts?.confirmReplace && (await pathExists(resolveContentPath(pillarPath(w))))) {
+    throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
+  }
   const voiceText = await readVoice(opts?.voiceFile ?? "voice.md");
   const voice = voiceText ?? NO_VOICE;
   const notes: string[] = voiceText === null ? ["voice_missing"] : [];
@@ -137,12 +143,16 @@ export async function generateWeekPillar(
   }
 
   const bPath = await saveBrief(w, briefObj);
-  const pPath = await savePillar(w, {
-    topic,
-    angle,
-    model: res.model,
-    body: pillarBody,
-  });
+  const pPath = await savePillar(
+    w,
+    {
+      topic,
+      angle,
+      model: res.model,
+      body: pillarBody,
+    },
+    { confirmReplace: opts?.confirmReplace },
+  );
 
   return {
     week: w,
@@ -349,12 +359,19 @@ export interface GenerateWeekPostsOptions {
   voiceFile?: string;
 }
 
+export interface WeekPostFailure {
+  date: string;
+  platform: Platform;
+  error: string;
+}
+
 export interface GenerateWeekPostsResult {
   week: string;
   total: number;
   succeeded: number;
   failed: number;
   skipped: number;
+  failures: WeekPostFailure[];
   results: WeekPostResult[];
 }
 
@@ -420,6 +437,7 @@ export async function generateWeekPosts(
   let succeeded = 0;
   let failed = 0;
   let skipped = 0;
+  const failures: WeekPostFailure[] = [];
   const results: WeekPostResult[] = settled.map((s, i) => {
     if (s.status === "fulfilled") {
       if (s.value.skipped) skipped++;
@@ -429,6 +447,7 @@ export async function generateWeekPosts(
     failed++;
     const msg = s.reason instanceof Error ? s.reason.message : "unknown error";
     const t = tasks[i];
+    failures.push({ date: t.date, platform: t.platform, error: msg });
     return {
       week: w,
       date: t.date,
@@ -450,6 +469,7 @@ export async function generateWeekPosts(
     succeeded,
     failed,
     skipped,
+    failures,
     results,
   };
 }

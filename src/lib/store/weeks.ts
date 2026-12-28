@@ -25,7 +25,7 @@ import {
 import { PLATFORMS, assertDate, assertPlatform } from "./daily";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { isEnoent, pathExists } from "./fs-utils";
-import { NotFoundError } from "../http/errors";
+import { ConflictError, NotFoundError } from "../http/errors";
 import { formatMarkdown, readMarkdown, updateMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
 import type { PostDoc } from "./posts";
@@ -37,7 +37,7 @@ import {
   type WeekBriefInput,
   type WeekPillarInput,
 } from "./week-format";
-import { briefPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
+import { briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
 
 export { assertDateInWeek, assertWeek, getWeekDates } from "../schemas/calendar";
 export { EDIT_RATINGS, type EditRating } from "../schemas/enums";
@@ -161,15 +161,47 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
   return rel;
 }
 
-export async function savePillar(week: string, pillar: WeekPillarInput | string): Promise<string> {
+async function writePillarBackup(week: string, raw: string, now: string): Promise<string> {
+  for (let i = 1; ; i++) {
+    const stamp = i === 1 ? now : `${now}-${i}`;
+    const rel = pillarBackupPath(week, stamp);
+    const abs = resolveContentPath(rel);
+    if (!(await pathExists(abs))) {
+      await writeFileAtomic(abs, raw);
+      return rel;
+    }
+  }
+}
+
+export async function savePillar(
+  week: string,
+  pillar: WeekPillarInput | string,
+  opts?: { confirmReplace?: boolean },
+): Promise<string> {
   const w = assertWeek(week);
   const rel = pillarPath(w);
+  const abs = resolveContentPath(rel);
   const input: WeekPillarInput = typeof pillar === "string" ? { body: pillar } : pillar;
   if (typeof input.body !== "string" || input.body.trim() === "") {
     throw new Error("Pillar body must be a non-empty string.");
   }
-  const data = pillarFrontmatter(w, input, new Date().toISOString());
-  await writeMarkdown(rel, { data, body: formatPillarBody(input.body) });
+  const now = new Date().toISOString();
+  const data = pillarFrontmatter(w, input, now);
+  await withFileLock(abs, async () => {
+    let existingRaw: string | null = null;
+    try {
+      existingRaw = await fs.readFile(abs, "utf8");
+    } catch (err) {
+      if (!isEnoent(err)) throw err;
+    }
+    if (existingRaw !== null) {
+      if (!opts?.confirmReplace) {
+        throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
+      }
+      await writePillarBackup(w, existingRaw, now);
+    }
+    await writeFileAtomic(abs, formatMarkdown({ data, body: formatPillarBody(input.body) }));
+  });
   return rel;
 }
 
