@@ -26,6 +26,9 @@ type ResultCardProps = {
   picked: string;
   defaultLength: PostLength;
   onSnapshot: (platform: string, snapshot: ChannelSnapshot) => void;
+  onRetryChannel?: (platform: string) => void;
+  retrying?: boolean;
+  retryError?: string;
   onBackToAngles: () => void;
 };
 
@@ -36,6 +39,7 @@ type Actions = {
   humanise: () => unknown;
   variants: () => unknown;
   selectVariant: (v: VariantItem) => unknown;
+  revertOriginal: () => unknown;
   regenerate: () => unknown;
   exportPost: () => unknown;
   relint: () => unknown;
@@ -46,7 +50,7 @@ type Actions = {
 
 type Attempt = { area: Area; go: (actions: Actions) => unknown };
 
-export default function ResultCard({ r, date, usedTopic, picked, defaultLength, onSnapshot, onBackToAngles }: ResultCardProps) {
+export default function ResultCard({ r, date, usedTopic, picked, defaultLength, onSnapshot, onRetryChannel, retrying = false, retryError = "", onBackToAngles }: ResultCardProps) {
   const core = useCardCore(r, date);
   const { name } = core;
   const meta = useReviewMeta(r, date, core);
@@ -94,6 +98,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
     humanise: humanise.humanise,
     variants: variants.generate,
     selectVariant: variants.select,
+    revertOriginal: variants.revertToOriginal,
     regenerate: length.regenerate,
     exportPost: () => meta.exportPost(body.saveEdits),
     relint: handleRelint,
@@ -119,11 +124,21 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
       <div className="grid justify-items-start gap-4">
         <Alert mode="bare" role="note" tone="danger" className="w-full">
           <strong className="font-semibold">The {name} draft could not be made.</strong> {r.notes.map(noteText).join(" ")} The other channels are
-          not affected. To try this one again, go back and draft the angle again.
+          not affected. Try this channel again without losing them.
         </Alert>
-        <Button type="button" variant="secondary" icon="arrow-left" onClick={onBackToAngles}>
-          Back to angles
-        </Button>
+        <Alert mode="live" className="w-full">
+          {retryError}
+        </Alert>
+        <div className="flex flex-wrap gap-2">
+          {onRetryChannel && (
+            <Button type="button" variant="primary" icon="rotate-ccw" loading={retrying} disabled={retrying} onClick={() => onRetryChannel(r.platform)}>
+              Try {name} again
+            </Button>
+          )}
+          <Button type="button" variant="secondary" icon="arrow-left" onClick={onBackToAngles} disabled={retrying}>
+            Back to angles
+          </Button>
+        </div>
       </div>
     );
   }
@@ -177,8 +192,10 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
               headingId={id("variants-title")}
               variants={variants.variants}
               selectedIndex={variants.selectedVariantIndex}
+              originalBody={variants.originalBody}
               isBusy={core.isBusy}
               onSelect={(v) => attempt("draft", (a) => a.selectVariant(v))}
+              onRevertOriginal={() => attempt("draft", (a) => a.revertOriginal())}
             />
           )}
         </div>

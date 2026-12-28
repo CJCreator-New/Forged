@@ -42,10 +42,14 @@ export default function DailyFlow({
   const [usedTopic, setUsedTopic] = useState("");
   const [ideasPath, setIdeasPath] = useState("");
   const [angles, setAngles] = useState<Angle[]>([]);
+  const [trendWarning, setTrendWarning] = useState("");
   const [selected, setSelected] = useState("");
   const [picked, setPicked] = useState("");
+  const [pendingAngle, setPendingAngle] = useState<Angle | null>(null);
   const [results, setResults] = useState<DraftResult[]>([]);
   const [snapshots, setSnapshots] = useState<Record<string, ChannelSnapshot>>({});
+  const [retryingPlatforms, setRetryingPlatforms] = useState<Record<string, boolean>>({});
+  const [channelErrors, setChannelErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<Failure | null>(null);
   const { busy, run } = useAction<"angles" | "draft">();
   const { busy: savingFeature, run: runFeature } = useAction<FeatureKey>();
@@ -88,14 +92,7 @@ export default function DailyFlow({
   async function requestAngles(raw: string) {
     const res = await run("angles", async () => {
       setFailure(null);
-      setAngles([]);
-      setResults([]);
-      setSnapshots({});
-      setPicked("");
-      setSelected("");
-      setIdeasPath("");
       setSentTopic(raw);
-      setUsedTopic(raw.trim());
       show("angles");
       return apiJson("POST /api/ideas", { body: { topic: raw } });
     });
@@ -108,6 +105,12 @@ export default function DailyFlow({
     setDate(data.date ?? "");
     setUsedTopic(data.topic ?? raw.trim());
     setIdeasPath(data.path ?? "");
+    setTrendWarning(typeof data.trendError === "string" ? data.trendError : "");
+    setResults([]);
+    setSnapshots({});
+    setPicked("");
+    setPendingAngle(null);
+    setChannelErrors({});
   }
 
   function recordCarouselPick(angle: Angle) {
@@ -120,10 +123,7 @@ export default function DailyFlow({
     if (angle.format === "carousel") return;
     const res = await run("draft", async () => {
       setFailure(null);
-      setResults([]);
-      setSnapshots({});
-      setPicked(angle.title);
-      setSelected(angle.title);
+      setPendingAngle(angle);
       show("drafts");
       const slug = extractIdeaSlug(ideasPath);
       const first = await apiJson("POST /api/pick", { body: { date, slug, angleTitle: angle.title, draft: true } });
@@ -135,6 +135,39 @@ export default function DailyFlow({
     const normalized = normalizeDraftResults(res.data);
     if (!normalized) return setFailure({ at: "drafts", message: DRAFT_EMPTY });
     setResults(normalized);
+    setSnapshots({});
+    setPicked(angle.title);
+    setSelected(angle.title);
+    setChannelErrors({});
+  }
+
+  async function retryChannel(platform: string) {
+    if (!date || !usedTopic || !picked || retryingPlatforms[platform]) return;
+    setRetryingPlatforms((prev) => ({ ...prev, [platform]: true }));
+    setChannelErrors((prev) => ({ ...prev, [platform]: "" }));
+    try {
+      const res = await apiJson("POST /api/draft", {
+        body: { date, topic: usedTopic, angle: picked, platforms: [platform as "linkedin" | "instagram" | "facebook"] },
+      });
+      if (!res.ok) {
+        setChannelErrors((prev) => ({ ...prev, [platform]: errorText(res.data, DRAFT_FAILED) }));
+        return;
+      }
+      const nextList = normalizeDraftResults(res.data);
+      const nextItem = nextList?.find((item) => item.platform === platform);
+      if (!nextItem) {
+        setChannelErrors((prev) => ({ ...prev, [platform]: DRAFT_EMPTY }));
+        return;
+      }
+      setResults((prev) => prev.map((item) => (item.platform === platform ? nextItem : item)));
+      setSnapshots((prev) => {
+        const copy = { ...prev };
+        delete copy[platform];
+        return copy;
+      });
+    } finally {
+      setRetryingPlatforms((prev) => ({ ...prev, [platform]: false }));
+    }
   }
 
   function startOver() {
@@ -189,9 +222,10 @@ export default function DailyFlow({
         {view === "angles" && (
           <AnglesStep
             headingRef={headingRef}
-            topic={usedTopic}
+            topic={usedTopic || sentTopic}
             loading={busy === "angles"}
             error={failureAt("angles")}
+            trendWarning={trendWarning}
             angles={angles}
             selected={selected}
             onSelect={setSelected}
@@ -216,7 +250,10 @@ export default function DailyFlow({
               defaultLength={defaultLength}
               snapshots={snapshots}
               onSnapshot={onSnapshot}
-              onRetry={() => pickedAngle && void draft(pickedAngle)}
+              onRetry={() => (pendingAngle ?? pickedAngle) && void draft((pendingAngle ?? pickedAngle)!)}
+              onRetryChannel={(platform) => void retryChannel(platform)}
+              retryingPlatforms={retryingPlatforms}
+              channelErrors={channelErrors}
               onBackToAngles={() => show("angles")}
             />
           </div>

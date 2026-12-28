@@ -174,12 +174,17 @@ describe("generateAngles", () => {
     expect(saved.data.model).toBe("test/json");
   });
 
-  it("stops if the ideas file already exists", async () => {
+  it("saves a new numbered file and keeps the old one when ideas already exist", async () => {
     setup();
-    await generateAngles({ date: DATE, topic: TOPIC });
-    mCallJson.mockClear();
-    await expect(generateAngles({ date: DATE, topic: TOPIC })).rejects.toThrow(/already exists/);
-    expect(mCallJson).not.toHaveBeenCalled();
+    const first = await generateAngles({ date: DATE, topic: TOPIC });
+    const firstBefore = await fs.readFile(resolveContentPath(first.path), "utf8");
+    const second = await generateAngles({ date: DATE, topic: TOPIC });
+    expect(second.path).toBe(`ideas/${DATE}-pipeline-test-topic-2.md`);
+    expect(existsSync(resolveContentPath(first.path))).toBe(true);
+    expect(existsSync(resolveContentPath(second.path))).toBe(true);
+    expect(await fs.readFile(resolveContentPath(first.path), "utf8")).toBe(firstBefore);
+    const third = await generateAngles({ date: DATE, topic: TOPIC });
+    expect(third.path).toBe(`ideas/${DATE}-pipeline-test-topic-3.md`);
   });
 });
 

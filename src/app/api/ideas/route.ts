@@ -16,6 +16,12 @@ export const POST = route(
     const out = await generateAngles({ date, topic }).catch(
       conflictAs("Angles for this topic were already saved today. Try a slightly different topic."),
     );
-    return { date, topic, path: out.path, angles: out.angles };
+    return {
+      date,
+      topic,
+      path: out.path,
+      angles: out.angles,
+      ...(out.trendError ? { trendError: out.trendError } : {}),
+    };
   },
 );

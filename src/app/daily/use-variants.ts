@@ -14,8 +14,9 @@ export function useVariants(r: DraftResult, date: string, core: CardCore, ctx: V
   const initial = initialVariants(r);
   const [variants, setVariants] = useState<VariantItem[]>(initial.list);
   const [selectedVariantIndex, setSelectedVariantIndex] = useState<number | null>(initial.selected);
+  const [originalBody, setOriginalBody] = useState<string | null>(initial.list.length > 0 ? r.body : null);
   const [variantNote, setVariantNote] = useState(initial.note);
-  const { name, act, applyLint, done } = core;
+  const { name, act, patchPick, applyLint, done } = core;
 
   useMountLoad(
     async (cancelled) => {
@@ -23,34 +24,51 @@ export function useVariants(r: DraftResult, date: string, core: CardCore, ctx: V
       const { ok, data } = await apiJson("GET /api/pick", { query: { date, platform: r.platform } });
       if (!ok || cancelled() || !Array.isArray(data.variants) || data.variants.length === 0) return;
       setVariants(mapSavedVariants(data.variants));
+      setOriginalBody((prev) => prev ?? r.body);
       const sel = data.variants.find((v) => v.selected);
       if (sel) setSelectedVariantIndex(sel.variant_index);
       setVariantNote("");
     },
-    [date, initial.count, initial.list.length, r.path, r.platform],
+    [date, initial.count, initial.list.length, r.body, r.path, r.platform],
   );
 
   async function generate() {
     const { body, usedTopic, picked, activeLength } = ctx;
-    const req = { date, platform: r.platform, body: body.currentBody, topic: usedTopic, angle: picked, length: activeLength };
+    if (!(await body.saveEdits())) return;
+    const baseBody = body.currentBody;
+    const req = { date, platform: r.platform, body: baseBody, topic: usedTopic, angle: picked, length: activeLength };
     const data = await act("variants", "POST /api/variants", req, { before: () => setVariantNote("") });
     if (!data) return;
     if (data.skipped === true) return setVariantNote(str(data.reason, "Variants are turned off (set to 1 in Settings)."));
     const list = Array.isArray(data.variants) ? data.variants : [];
     setVariants(list);
     setSelectedVariantIndex(null);
+    setOriginalBody(list.length > 0 ? baseBody : null);
     if (list.length === 0) setVariantNote("No variants were returned.");
   }
 
   async function select(v: VariantItem) {
+    if (!(await ctx.body.saveEdits())) return;
+    const fallbackOriginal = originalBody ?? ctx.body.currentBody;
     const req = { date, platform: r.platform, selected_variant_index: v.variant_index };
     const data = await act("select-variant", "PATCH /api/pick", req);
     if (!data) return;
+    if (originalBody === null) setOriginalBody(fallbackOriginal);
     setSelectedVariantIndex(v.variant_index);
     ctx.body.replaceBody(str(data.body, v.body));
     applyLint(("lint" in data ? data.lint : undefined) ?? data.data?.lint ?? v.lint);
     done(`${name} draft switched to variant ${v.variant_index}.`);
   }
 
-  return { variants, selectedVariantIndex, variantNote, generate, select };
+  async function revertToOriginal() {
+    if (originalBody === null) return;
+    const data = await patchPick({ body: originalBody });
+    if (!data) return;
+    setSelectedVariantIndex(null);
+    ctx.body.replaceBody(originalBody);
+    applyLint(data.data?.lint);
+    done(`${name} draft reverted to the original text.`);
+  }
+
+  return { variants, selectedVariantIndex, originalBody, variantNote, generate, select, revertToOriginal };
 }

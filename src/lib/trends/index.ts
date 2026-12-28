@@ -4,7 +4,9 @@ import {
   THIN_SNIPPET_LENGTH,
   scrapeWithFirecrawl,
   searchTavily,
+  searchTavilyWithStatus,
   type TrendItem,
+  type TrendSearchResult,
 } from "./client";
 import { getSearchCallCounts, resetSearchCallCounts, type SearchCallCounts } from "./counter";
 import { buildTrendQuery, buildTrendQueryPrompt, escapePromptXml, fallbackTrendQuery } from "./query";
@@ -19,13 +21,15 @@ export {
   resetSearchCallCounts,
   scrapeWithFirecrawl,
   searchTavily,
+  searchTavilyWithStatus,
 };
-export type { SearchCallCounts, TrendItem };
+export type { SearchCallCounts, TrendItem, TrendSearchResult };
 
 export interface FetchTrendsResult {
   query: string;
   items: TrendItem[];
   sourceUrls: string[];
+  error?: string;
 }
 
 export async function fetchTrends(topic: string): Promise<FetchTrendsResult> {
@@ -38,9 +42,10 @@ export async function fetchTrends(topic: string): Promise<FetchTrendsResult> {
     return { query: "", items: [], sourceUrls: [] };
   }
 
-  const items = await searchTavily(query, { maxResults: MAX_TAVILY_RESULTS });
+  const search = await searchTavilyWithStatus(query, { maxResults: MAX_TAVILY_RESULTS });
+  const items = search.items;
   if (items.length === 0) {
-    return { query, items: [], sourceUrls: [] };
+    return { query, items: [], sourceUrls: [], ...(search.error ? { error: search.error } : {}) };
   }
 
   const hasFirecrawl = Boolean(process.env.FIRECRAWL_API_KEY?.trim());
