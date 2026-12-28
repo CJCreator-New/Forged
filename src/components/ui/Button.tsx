@@ -1,10 +1,10 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Icon, Spinner, type IconName } from "./Icon";
-import { buttonClass, cx, iconButtonClass, type ButtonKind, type ButtonSize, type ButtonVariant } from "./tokens";
+import { buttonClass, cx, iconButtonClass, type ButtonKind, type ButtonSize } from "./tokens";
 
 export type ButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "className"> & {
   type: "button" | "submit";
-  variant: ButtonVariant;
+  variant: ButtonKind;
   size?: ButtonSize;
   icon?: IconName;
   loading?: boolean;

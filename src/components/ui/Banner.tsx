@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
-import { bannerClass, cx, STATUS_INK, TEXT_SIZE, type BannerPad, type StatusInk, type Tone } from "./tokens";
+import { bannerClass, cx, STATUS_INK, TEXT_SIZE, type StatusInk, type Tone } from "./tokens";
 
-type BannerLook = { tone?: Tone; pad?: BannerPad; size?: "sm" | "xs"; radius?: "lg" | "md" };
+type BannerLook = { tone?: Tone; size?: "sm" | "xs" };
 
 export type AlertProps = BannerLook & {
   mode: "live" | "bare";

@@ -30,7 +30,7 @@ export function Segmented<V extends string | number>({ name, label, labelledBy, 
           key={opt.value}
           title={opt.title}
           className={cx(
-            "relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 font-medium text-muted transition-[background-color,color,box-shadow,scale] hover:text-foreground active:scale-98",
+            "relative inline-flex items-center min-w-0 justify-center gap-1.5 wrap-anywhere text-center rounded-md border border-transparent px-3 font-medium text-muted transition-[background-color,color,box-shadow,scale] hover:text-foreground active:scale-98",
             "has-checked:border-border has-checked:bg-surface has-checked:text-foreground has-checked:shadow-1 has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring has-disabled:pointer-events-none has-disabled:opacity-50 forced-colors:has-checked:outline-2",
             size === "md" ? "min-h-(--control) text-sm" : "min-h-(--control-sm) text-meta",
           )}

@@ -54,10 +54,7 @@ export function Choice<V extends string>({ id, label, name, options, value, onCh
         fill
         className="@max-3xs:grid-flow-row"
         value={value}
-        options={options.map((o) => ({
-          value: o.value,
-          label: <span className="min-w-0 py-1 text-center whitespace-normal wrap-anywhere">{o.label}</span>,
-        }))}
+        options={options}
         onChange={onChange}
         disabled={disabled}
       />

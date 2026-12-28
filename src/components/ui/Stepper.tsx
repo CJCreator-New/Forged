@@ -29,7 +29,7 @@ export function Stepper({ label, steps, className }: { label: string; steps: rea
               {s.state === "done" ? <Icon name="check" size={16} /> : i + 1}
             </span>
             <span className="grid min-w-0">
-              <span className="text-sm font-semibold text-foreground">
+              <span className={cx("text-sm font-semibold", s.state === "todo" ? "text-muted" : "text-foreground")}>
                 <span className="sr-only">{s.state === "done" ? "Completed: " : s.state === "current" ? "Current: " : ""}</span>
                 {s.label}
               </span>
@@ -41,7 +41,6 @@ export function Stepper({ label, steps, className }: { label: string; steps: rea
         const box = cx(
           "flex min-h-11 w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-[border-color,box-shadow] max-sm:gap-2 max-sm:px-2 sm:min-h-14",
           s.state === "current" ? "border-accent-line bg-accent-soft shadow-1" : "border-border bg-surface",
-          s.state === "todo" && "opacity-70",
         );
         return (
           <li key={s.id} aria-current={s.state === "current" ? "step" : undefined} className="min-w-0">

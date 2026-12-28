@@ -1,13 +1,11 @@
 import { cloneElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import { cx, LABEL, type LabelLook } from "./tokens";
+import { cx, FIELD_LABEL } from "./tokens";
 
 export type FieldProps = {
   id: string;
   label: ReactNode;
-  look?: LabelLook;
   labelClassName?: string;
-  wrap?: string;
   help?: ReactNode;
   error?: ReactNode;
   optional?: boolean;
@@ -17,22 +15,11 @@ export type FieldProps = {
 
 type ControlProps = { id?: string; "aria-describedby"?: string; "aria-invalid"?: boolean };
 
-export function fieldIds(id: string) {
+function fieldIds(id: string) {
   return { help: `${id}-help`, error: `${id}-error` };
 }
 
-export function Field({ id, label, look, labelClassName, wrap, help, error, optional, className, children }: FieldProps) {
-  if (look !== undefined) {
-    const body = (
-      <>
-        <label htmlFor={id} className={cx(labelClassName, LABEL[look]) || undefined}>
-          {label}
-        </label>
-        {children}
-      </>
-    );
-    return wrap === undefined ? body : <div className={wrap}>{body}</div>;
-  }
+export function Field({ id, label, labelClassName, help, error, optional, className, children }: FieldProps) {
   const ids = fieldIds(id);
   const hasError = error !== undefined && error !== null && error !== false && error !== "";
   const described = cx(help ? ids.help : null, hasError ? ids.error : null) || undefined;
@@ -45,7 +32,7 @@ export function Field({ id, label, look, labelClassName, wrap, help, error, opti
     : children;
   return (
     <div className={cx("grid gap-1.5", className)}>
-      <label htmlFor={id} className={cx(LABEL.field, labelClassName)}>
+      <label htmlFor={id} className={cx(FIELD_LABEL, labelClassName)}>
         {label}
         {optional && <span className="ml-1.5 font-normal text-subtle">Optional</span>}
       </label>

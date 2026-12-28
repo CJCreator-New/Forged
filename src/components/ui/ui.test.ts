@@ -9,7 +9,6 @@ import {
   Button,
   Card,
   Checkbox,
-  DefaultCurrent,
   Dialog,
   Disclosure,
   EmptyState,
@@ -36,13 +35,11 @@ import {
   Th,
   buttonClass,
   cx,
-  iconButtonClass,
-  linkClass,
   tabPanelProps,
 } from "./index";
 import { ICON_NODES } from "./icon-nodes";
 import { nextTab } from "./Tabs";
-import { BUTTON_SIZE, BUTTON_VARIANT, CONTROL_SIZE, INPUT, TONE, controlClass } from "./tokens";
+import { BUTTON_SIZE, BUTTON_VARIANT, CONTROL_SIZE, TONE, controlClass, iconButtonClass } from "./tokens";
 
 const html = (node: ReactNode) => renderToStaticMarkup(node);
 const noop = () => {};
@@ -93,23 +90,9 @@ describe("buttonClass", () => {
     expect(buttonClass("link")).toContain("min-h-(--control-sm)");
     expect(buttonClass("link")).not.toContain("px-3");
   });
-  it("legacy names resolve to a current variant", () => {
-    expect(buttonClass("primary-hero")).toBe(buttonClass("primary", "md"));
-    expect(buttonClass("secondary-34-xs")).toBe(buttonClass("secondary", "sm"));
-    expect(buttonClass("link-accent")).toBe(buttonClass("link", "sm"));
-  });
   it("icon buttons are square at the control size", () => {
     expect(iconButtonClass()).toContain("size-(--control)");
     expect(iconButtonClass("secondary", "sm")).toContain("size-(--control-sm)");
-  });
-});
-
-describe("linkClass", () => {
-  it("is an underlined inline link that can wrap", () => {
-    expect(linkClass()).toContain("underline");
-    expect(linkClass()).toContain("text-accent-text");
-    expect(linkClass("muted")).toContain("text-muted");
-    expect(linkClass()).not.toContain("inline-flex");
   });
 });
 
@@ -179,9 +162,6 @@ describe("inputs", () => {
     expect(html(h(Select, { id: "s" }))).toContain(controlClass());
     expect(html(h(TextArea, { id: "t" }))).toContain("block w-full rounded-lg p-3");
   });
-  it.each(Object.keys(INPUT) as (keyof typeof INPUT)[])("legacy look %s still resolves", (look) => {
-    expect(html(h(TextInput, { look }))).toContain(INPUT[look]);
-  });
 });
 
 describe("Field", () => {
@@ -202,9 +182,6 @@ describe("Field", () => {
   });
   it("marks optional fields in words", () => {
     expect(html(h(Field, { id: "n", label: "Notes", optional: true }, h(TextInput, {})))).toContain("Optional");
-  });
-  it("legacy look renders the label alone", () => {
-    expect(html(h(Field, { id: "x", look: "sr-only", label: "Hidden" }))).toBe('<label for="x" class="sr-only">Hidden</label>');
   });
 });
 
@@ -240,10 +217,6 @@ describe("Checkbox", () => {
     expect(out).toMatch(/^<label [^>]*><input type="checkbox"[^>]*checked=""[^>]*\/>/);
     expect(out).toContain("Humanise");
     expect(out).toContain("Runs after drafting.");
-  });
-  it("legacy look keeps label then text", () => {
-    const out = html(h(Checkbox, { look: "row", checked: false, onChange: noop }, "Trend mode"));
-    expect(out).toMatch(/^<label class="[^"]+"><input type="checkbox" class="[^"]+"\/>Trend mode<\/label>$/);
   });
 });
 
@@ -372,9 +345,6 @@ describe("small pieces", () => {
     expect(out).toMatch(/^<dialog aria-labelledby="[^"]+"/);
     expect(out).not.toContain("body");
     expect(html(h(Dialog, { open: true, onClose: noop, title: "Export week" }, "body"))).toContain("<h2");
-  });
-  it("DefaultCurrent prints both values", () => {
-    expect(html(h(DefaultCurrent, { def: "Off", current: "On", tone: "success" }))).toMatch(/Default: <span[^>]*>Off<\/span> · Current: <span[^>]*text-success-text[^>]*>On<\/span>/);
   });
   it("RadioCards checks the active option and marks it beyond colour", () => {
     const out = html(h(RadioCards, { name: "t", value: "b", options: [{ value: "a", label: "A" }, { value: "b", label: "B", swatch: ["red"] }], onChange: noop }));

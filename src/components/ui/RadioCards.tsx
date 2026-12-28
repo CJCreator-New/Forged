@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cx, RADIO, type RadioLook } from "./tokens";
+import { cx, RADIO } from "./tokens";
 
 export type RadioOption<V extends string | number> = { value: V; label: ReactNode; swatch?: readonly string[] };
 
@@ -8,19 +8,17 @@ export type RadioCardsProps<V extends string | number> = {
   value: V;
   options: readonly RadioOption<V>[];
   onChange: (value: V) => void;
-  look?: RadioLook;
   className?: string;
   disabled?: boolean;
 };
 
-export function RadioCards<V extends string | number>({ name, value, options, onChange, look = "card", className = "flex flex-wrap gap-2", disabled }: RadioCardsProps<V>) {
+export function RadioCards<V extends string | number>({ name, value, options, onChange, className = "flex flex-wrap gap-2", disabled }: RadioCardsProps<V>) {
   return (
     <div className={className}>
       {options.map((opt) => {
         const active = value === opt.value;
-        const state = look === "plain" ? undefined : active ? RADIO.active : RADIO.idle;
         return (
-          <label key={opt.value} className={cx(RADIO.label[look], state)}>
+          <label key={opt.value} className={cx(RADIO.label, active ? RADIO.active : RADIO.idle)}>
             <input
               type="radio"
               name={name}

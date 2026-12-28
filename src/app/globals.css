@@ -30,7 +30,6 @@
   --color-danger-bg: light-dark(oklch(96.5% 0.025 25), oklch(27% 0.06 25));
   --color-danger-border: light-dark(oklch(78% 0.11 25), oklch(46% 0.12 25));
   --color-scrim: light-dark(oklch(22% 0.02 85 / 0.38), oklch(0% 0 0 / 0.62));
-  --color-surface-elevated: var(--color-sunken);
 
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: var(--font-newsreader), "Iowan Old Style", "Palatino Linotype", Georgia, serif;
