@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   diffLineClass,
   diffLineMark,
+  diffLineWord,
+  draftMeta,
   errMsg,
   exportedPath,
   initialVariants,
-  parseRating,
+  LENGTH_OPTIONS,
+  lengthLabel,
   RATING_OPTIONS,
   shouldLoadSavedVariants,
   str,
@@ -37,7 +40,7 @@ describe("result card model", () => {
     expect(init.list).toEqual([]);
     expect(init.count).toBe(3);
     expect(init.selected).toBeNull();
-    expect(init.note).toBe('3 variant(s) were saved with this draft. Click "Generate variants" to view and compare options side by side.');
+    expect(init.note).toBe('3 variant(s) were saved with this draft. Select "Variants" to make a fresh set to compare.');
     expect(initialVariants({ variants: 0 }).note).toBe("");
   });
 
@@ -49,14 +52,22 @@ describe("result card model", () => {
     expect(shouldLoadSavedVariants(0, 2, "2026-11-28", "")).toBe(false);
   });
 
-  it("accepts only whole ratings from 1 to 5", () => {
-    expect(parseRating("1")).toBe(1);
-    expect(parseRating("5")).toBe(5);
-    expect(parseRating("")).toBeNull();
-    expect(parseRating("0")).toBeNull();
-    expect(parseRating("6")).toBeNull();
-    expect(parseRating("2.5")).toBeNull();
+  it("offers whole ratings from 1 to 5, each with a plain label", () => {
     expect(RATING_OPTIONS.map((o) => o.value)).toEqual([1, 2, 3, 4, 5]);
+    expect(RATING_OPTIONS[0].label).toBe("Heavy rewrite");
+    expect(RATING_OPTIONS[4].label).toBe("Ready as-is");
+  });
+
+  it("labels lengths and falls back to the raw value", () => {
+    expect(LENGTH_OPTIONS.map((o) => o.value)).toEqual(["short", "medium", "long"]);
+    expect(lengthLabel("medium")).toBe("Medium");
+    expect(lengthLabel("long")).toBe("Long");
+  });
+
+  it("describes a draft by length, size and variant", () => {
+    expect(draftMeta("medium", 283, 1)).toBe("Medium length · 283 characters · Variant 1");
+    expect(draftMeta("short", 1, null)).toBe("Short length · 1 character");
+    expect(draftMeta("long", 0, null)).toBe("Long length · 0 characters");
   });
 
   it("formats the export path", () => {
@@ -71,6 +82,9 @@ describe("result card model", () => {
     expect(diffLineClass("removed")).toContain("danger");
     expect(diffLineClass("added")).toContain("success");
     expect(diffLineClass("same")).toBe("text-muted");
+    expect(diffLineWord("removed")).toBe("Removed: ");
+    expect(diffLineWord("added")).toBe("Added: ");
+    expect(diffLineWord("same")).toBe("");
   });
 
   it("falls back for non-string values and missing errors", () => {

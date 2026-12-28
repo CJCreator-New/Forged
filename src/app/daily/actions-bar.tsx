@@ -1,70 +1,57 @@
-import { Button, Field, Select } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { LENGTH_OPTIONS, type Busy } from "./result-card-model";
 import type { PostLength } from "./helpers";
 
 type ActionsBarProps = {
-  platform: string;
+  name: string;
   busy: Busy | "";
   selectedLength: PostLength;
   onSelectLength: (length: PostLength) => void;
-  hasDiff: boolean;
-  showDiff: boolean;
-  onToggleDiff: () => void;
   onHumanise: () => void;
-  onRelint: () => void;
   onGenerateVariants: () => void;
   onRegenerateLength: () => void;
   onExport: () => void;
   exportDisabled: boolean;
+  blocked: boolean;
   describedBy?: string;
 };
 
 export function ActionsBar(props: ActionsBarProps) {
-  const { platform, busy, selectedLength, onSelectLength, hasDiff, showDiff, onToggleDiff, exportDisabled, describedBy } = props;
+  const { name, busy, selectedLength, onSelectLength, exportDisabled, blocked, describedBy } = props;
   const isBusy = busy !== "";
   return (
-    <div className="flex flex-wrap items-end gap-3 border-t border-border pt-4">
-      <Button type="button" variant="secondary-36" onClick={props.onHumanise} disabled={isBusy}>
-        {busy === "humanise" ? "Humanising..." : "Humanise"}
+    <div role="group" aria-label={`${name} draft actions`} className="flex flex-wrap items-center gap-2">
+      <Button type="button" variant="secondary" onClick={props.onHumanise} loading={busy === "humanise"} disabled={isBusy}>
+        Humanise
       </Button>
-      <Button type="button" variant="secondary-36" onClick={props.onRelint} disabled={isBusy}>
-        {busy === "lint" ? "Linting..." : "Re-lint"}
+      <Button type="button" variant="secondary" aria-label="Make variants" onClick={props.onGenerateVariants} loading={busy === "variants"} disabled={isBusy}>
+        Variants
       </Button>
-      <Button type="button" variant="secondary-36" onClick={props.onGenerateVariants} disabled={isBusy}>
-        {busy === "variants" ? "Generating variants..." : "Generate variants"}
-      </Button>
-
-      <div className="flex flex-wrap items-end gap-2">
-        <div>
-          <Field id={`len-${platform}`} label="Length" look="block-mb">
-            <Select
-              look="select-sm"
-              id={`len-${platform}`}
-              value={selectedLength}
-              onChange={(e) => onSelectLength(e.target.value as PostLength)}
-              disabled={isBusy}
-            >
-              {LENGTH_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </div>
-        <Button type="button" variant="secondary-36" onClick={props.onRegenerateLength} disabled={isBusy}>
-          {busy === "length" ? "Regenerating..." : "Regenerate at length"}
+      <div className="flex items-center gap-1">
+        <Button type="button" variant="secondary" onClick={props.onRegenerateLength} loading={busy === "length"} disabled={isBusy}>
+          Regenerate
         </Button>
+        <Select aria-label="Length to regenerate at" value={selectedLength} onChange={(e) => onSelectLength(e.target.value as PostLength)} disabled={isBusy}>
+          {LENGTH_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </Select>
       </div>
-
-      {hasDiff && (
-        <Button type="button" variant="secondary-36" onClick={onToggleDiff}>
-          {showDiff ? "Hide diff" : "Show before/after diff"}
-        </Button>
-      )}
-      <Button type="button" variant="primary-36" onClick={props.onExport} disabled={exportDisabled} aria-describedby={describedBy}>
-        {busy === "export" ? "Exporting..." : "Export Post"}
+      <Button
+        type="button"
+        variant="primary"
+        icon="download"
+        className="ml-auto @max-md:w-full"
+        onClick={props.onExport}
+        loading={busy === "export"}
+        disabled={exportDisabled}
+        aria-describedby={describedBy}
+      >
+        Export post
       </Button>
+      {blocked && <p className="w-full text-meta text-subtle">Export is off until the blocking checks pass.</p>}
     </div>
   );
 }

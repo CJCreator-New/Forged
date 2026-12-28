@@ -1,25 +1,26 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import { apiJson, errorText, type ResponseOf } from "@/lib/client/api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { apiJson, errorText } from "@/lib/client/api";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
-import { Alert, Button, Card, Field, Select, Switch, TextArea } from "@/components/ui";
-import ResultCard from "./result-card";
-import {
-  buildCarouselHref,
-  extractIdeaSlug,
-  normalizeDraftResults,
-  type DraftResult,
-  type PostLength,
-} from "./helpers";
+import { Button, Stepper } from "@/components/ui";
 import { parsePerf, activeRanking, type PerfState } from "@/lib/client/parsers";
 import type { SwitchRow } from "@/lib/features/switches";
+import { AnglesStep } from "./angles-step";
+import { initialSnapshot, sameSnapshot, type ChannelSnapshot } from "./channel-status";
+import { DailyHeader, STEP_STRIP } from "./daily-header";
+import { DraftsStep } from "./drafts-step";
 import { dailyFeatures } from "./features";
+import { buildCarouselHref, extractIdeaSlug, normalizeDraftResults, type Angle, type DraftResult, type PostLength } from "./helpers";
+import { buildSteps, type View } from "./step-model";
+import { TopicStep } from "./topic-step";
 
-type Angle = ResponseOf<"POST /api/ideas">["angles"][number];
 type FeatureKey = "trend_mode" | "humanise" | "length";
-const H2 = "text-lg font-semibold text-foreground";
+type Failure = { at: "options" | "angles" | "drafts"; message: string };
+
+const ANGLES_FAILED = "Could not get angles. Check your connection and Settings, then try again.";
+const DRAFT_FAILED = "Could not draft the posts. Check your connection and Settings, then try again.";
+const DRAFT_EMPTY = "The draft response was empty. Try again.";
 
 export default function DailyFlow({
   initialTopic = "",
@@ -34,53 +35,82 @@ export default function DailyFlow({
   const [defaultLength, setDefaultLength] = useState<PostLength>(initial.length);
   const [perfInsights, setPerfInsights] = useState<PerfState | null>(null);
 
+  const [view, setView] = useState<View>("topic");
   const [topic, setTopic] = useState(initialTopic);
+  const [sentTopic, setSentTopic] = useState("");
   const [date, setDate] = useState("");
   const [usedTopic, setUsedTopic] = useState("");
   const [ideasPath, setIdeasPath] = useState("");
   const [angles, setAngles] = useState<Angle[]>([]);
-  const [results, setResults] = useState<DraftResult[]>([]);
-  const { busy, error, setError, run } = useAction<"angles" | "draft">();
-  const { busy: savingFeature, run: runFeature } = useAction<FeatureKey>();
+  const [selected, setSelected] = useState("");
   const [picked, setPicked] = useState("");
+  const [results, setResults] = useState<DraftResult[]>([]);
+  const [snapshots, setSnapshots] = useState<Record<string, ChannelSnapshot>>({});
+  const [failure, setFailure] = useState<Failure | null>(null);
+  const { busy, run } = useAction<"angles" | "draft">();
+  const { busy: savingFeature, run: runFeature } = useAction<FeatureKey>();
+  const [focusTick, setFocusTick] = useState(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHandled = useRef(0);
 
   useMountLoad(async (cancelled) => {
     const { ok, data } = await apiJson("GET /api/perf");
     if (ok && !cancelled()) setPerfInsights(activeRanking(parsePerf(data)));
   }, []);
 
+  useEffect(() => {
+    if (focusTick === focusHandled.current) return;
+    focusHandled.current = focusTick;
+    headingRef.current?.focus();
+  }, [focusTick]);
+
+  function show(next: View) {
+    setView(next);
+    setFocusTick((n) => n + 1);
+  }
+
+  const onSnapshot = useCallback((platform: string, snapshot: ChannelSnapshot) => {
+    setSnapshots((all) => (sameSnapshot(all[platform], snapshot) ? all : { ...all, [platform]: snapshot }));
+  }, []);
+
   function saveFeature<T>(key: FeatureKey, prev: T, next: T, set: (v: T) => void) {
     void runFeature(key, async () => {
       set(next);
-      setError("");
+      setFailure((f) => (f?.at === "options" ? null : f));
       const { ok, data } = await apiJson("PATCH /api/features", { body: { [key]: next } });
       if (!ok) {
         set(prev);
-        setError(errorText(data, "Could not save workspace setting."));
+        setFailure({ at: "options", message: errorText(data, "Could not save the option. Try again.") });
       }
     });
   }
 
-  async function getAngles(e: React.FormEvent) {
-    e.preventDefault();
+  async function requestAngles(raw: string) {
     const res = await run("angles", async () => {
+      setFailure(null);
       setAngles([]);
       setResults([]);
+      setSnapshots({});
       setPicked("");
+      setSelected("");
       setIdeasPath("");
-      return apiJson("POST /api/ideas", { body: { topic } });
+      setSentTopic(raw);
+      setUsedTopic(raw.trim());
+      show("angles");
+      return apiJson("POST /api/ideas", { body: { topic: raw } });
     });
     if (!res) return;
     const { ok, data } = res;
-    if (!ok) return setError(errorText(data, "Something went wrong."));
-    setAngles(data.angles ?? []);
+    if (!ok) return setFailure({ at: "angles", message: errorText(data, ANGLES_FAILED) });
+    const list = data.angles ?? [];
+    setAngles(list);
+    setSelected(list[0]?.title ?? "");
     setDate(data.date ?? "");
-    setUsedTopic(data.topic ?? topic.trim());
+    setUsedTopic(data.topic ?? raw.trim());
     setIdeasPath(data.path ?? "");
   }
 
   function recordCarouselPick(angle: Angle) {
-    setPicked(angle.title);
     const slug = extractIdeaSlug(ideasPath);
     if (!date || !slug) return;
     void apiJson("POST /api/pick", { body: { date, slug, angleTitle: angle.title, draft: false }, keepalive: true });
@@ -89,227 +119,109 @@ export default function DailyFlow({
   async function draft(angle: Angle) {
     if (angle.format === "carousel") return;
     const res = await run("draft", async () => {
+      setFailure(null);
       setResults([]);
+      setSnapshots({});
       setPicked(angle.title);
+      setSelected(angle.title);
+      show("drafts");
       const slug = extractIdeaSlug(ideasPath);
       const first = await apiJson("POST /api/pick", { body: { date, slug, angleTitle: angle.title, draft: true } });
       if (first.status !== 404 && !(first.ok && normalizeDraftResults(first.data) === null)) return first;
       return apiJson("POST /api/draft", { body: { date, topic: usedTopic, angle: angle.title } });
     });
     if (!res) return;
-    if (!res.ok) return setError(errorText(res.data, "Something went wrong."));
+    if (!res.ok) return setFailure({ at: "drafts", message: errorText(res.data, DRAFT_FAILED) });
     const normalized = normalizeDraftResults(res.data);
-    if (!normalized) return setError("Draft response was empty.");
+    if (!normalized) return setFailure({ at: "drafts", message: DRAFT_EMPTY });
     setResults(normalized);
   }
 
-  const activeStage = results.length > 0 ? 3 : angles.length > 0 ? 2 : 1;
-
-  function jumpToSection(id: string) {
-    const prefersReduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById(id)?.scrollIntoView({ behavior: prefersReduced ? "auto" : "smooth", block: "start" });
+  function startOver() {
+    setTopic("");
+    show("topic");
   }
 
-  const pipelineSteps = [
-    { num: 1, label: "1. Topic", targetId: "step1", enabled: true },
-    { num: 2, label: "2. Pick Angle", targetId: "step2", enabled: angles.length > 0 },
-    { num: 3, label: "3. 3-Channel Drafts", targetId: "step3", enabled: results.length > 0 },
-  ] as const;
+  const pickedAngle = angles.find((a) => a.title === picked);
+  const passCount = results.filter((r) => (snapshots[r.platform] ?? initialSnapshot(r)).passed).length;
+  const steps = buildSteps(
+    { view, busy, topic: usedTopic, angleCount: angles.length, picked, draftCount: results.length, passCount },
+    show,
+  );
+  const failureAt = (at: Failure["at"]) => (failure?.at === at ? failure.message : "");
+  const draftsMounted = view === "drafts" || results.length > 0;
 
   return (
-    <div className="mt-6 flex flex-col gap-8">
-      <nav aria-label="Daily pipeline" className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-surface px-4 py-3">
-        {pipelineSteps.map((step, index) => {
-          const isActive = activeStage === step.num;
-          return (
-            <div key={step.num} className="flex items-center gap-2">
-              {index > 0 && (
-                <span aria-hidden="true" className="text-xs text-muted">
-                  →
-                </span>
-              )}
-              <button
-                type="button"
-                disabled={!step.enabled}
-                onClick={() => jumpToSection(step.targetId)}
-                aria-current={isActive ? "step" : undefined}
-                className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
-                  isActive
-                    ? "border-accent/60 bg-accent-soft text-foreground"
-                    : activeStage > step.num
-                      ? "border-success-border bg-success-bg text-success-text hover:opacity-90"
-                      : step.enabled
-                        ? "border-border-strong bg-background text-foreground hover:border-accent/50"
-                        : "cursor-not-allowed border-transparent bg-transparent text-muted opacity-70"
-                }`}
-              >
-                {step.label}
-              </button>
-            </div>
-          );
-        })}
-      </nav>
-
-      {perfInsights && (
-        <Card as="section" aria-labelledby="whats-working" pad="p-5">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="whats-working" className="text-sm font-semibold text-foreground">
-              What&apos;s Working
-            </h2>
-            <span className="text-xs text-muted">Based on {perfInsights.loggedCount} logged posts</span>
-          </div>
-          <ul className="mt-3 flex flex-col gap-2">
-            {perfInsights.ranked.slice(0, 5).map((item, idx) => (
-              <li
-                key={`${item.topic}-${item.format}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-background/70 px-3.5 py-2.5 text-sm"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-foreground">{item.topic}</span>
-                    <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs text-muted">{item.format}</span>
-                  </div>
-                  {item.reason && <p className="mt-0.5 text-xs text-muted">{item.reason}</p>}
-                </div>
-                {item.topic && (
-                  <Button type="button" variant="surface-36-xs" onClick={() => setTopic(item.topic.slice(0, 300))}>
-                    Use topic
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-
-      <Card as="section" aria-labelledby="step1" pad="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="step1" className={H2}>
-            Step 1. Your topic
-          </h2>
-          {trendModeOn === false && <span className="text-xs text-muted">Trend mode off — angles come from your topic only</span>}
-        </div>
-
-        <form onSubmit={getAngles} className="mt-4 flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Field id="topic" label="What do you want to post about?" look="inline">
-              <TextArea
-                look="area-lg"
-                id="topic"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                maxLength={300}
-                rows={3}
-                placeholder="e.g. Why most onboarding checklists fail in week two..."
-              />
-            </Field>
-            <p className="text-xs text-muted">{topic.length} of 300 characters</p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4">
-            <div className="flex flex-wrap items-center gap-4">
-              <Switch
-                id="ws-trend-mode"
-                on={trendModeOn}
-                label="Trend mode"
-                disabled={savingFeature !== "" || trendModeOn === null}
-                onToggle={() => saveFeature("trend_mode", trendModeOn, !(trendModeOn === true), setTrendModeOn)}
-              />
-              <Switch
-                id="ws-humanise"
-                on={humaniseOn}
-                label="Humanise"
-                disabled={savingFeature !== "" || humaniseOn === null}
-                onToggle={() => saveFeature("humanise", humaniseOn, !(humaniseOn === true), setHumaniseOn)}
-              />
-              <div className="flex items-center gap-2">
-                <Field id="ws-length" label="Length" look="inline-xs">
-                  <Select
-                    look="select-xs"
-                    id="ws-length"
-                    value={defaultLength}
-                    disabled={savingFeature !== ""}
-                    onChange={(e) => saveFeature("length", defaultLength, e.target.value as PostLength, setDefaultLength)}
-                  >
-                    <option value="short">Short</option>
-                    <option value="medium">Medium</option>
-                    <option value="long">Long</option>
-                  </Select>
-                </Field>
-              </div>
-            </div>
-
-            <Button type="submit" variant="primary" disabled={busy !== "" || topic.trim() === ""}>
-              {busy === "angles" ? "Getting angles..." : "Get angles"}
+    <>
+      <DailyHeader
+        actions={
+          view !== "topic" && (
+            <Button type="button" variant="secondary" icon="refresh-cw" className="max-sm:hidden" onClick={startOver} disabled={busy !== ""}>
+              Start a new topic
             </Button>
+          )
+        }
+      />
+      <div className={STEP_STRIP}>
+        <Stepper label="Daily steps" steps={steps} />
+      </div>
+
+      <div className="mt-3">
+        {view === "topic" && (
+          <TopicStep
+            headingRef={headingRef}
+            topic={topic}
+            busy={busy !== ""}
+            onTopicChange={setTopic}
+            onSubmit={() => void requestAngles(topic)}
+            trendMode={trendModeOn}
+            humanise={humaniseOn}
+            length={defaultLength}
+            saving={savingFeature !== ""}
+            optionsError={failureAt("options")}
+            onTrendMode={() => saveFeature("trend_mode", trendModeOn, !(trendModeOn === true), setTrendModeOn)}
+            onHumanise={() => saveFeature("humanise", humaniseOn, !(humaniseOn === true), setHumaniseOn)}
+            onLength={(next) => saveFeature("length", defaultLength, next, setDefaultLength)}
+            perf={perfInsights}
+          />
+        )}
+
+        {view === "angles" && (
+          <AnglesStep
+            headingRef={headingRef}
+            topic={usedTopic}
+            loading={busy === "angles"}
+            error={failureAt("angles")}
+            angles={angles}
+            selected={selected}
+            onSelect={setSelected}
+            onDraft={(angle) => void draft(angle)}
+            carouselHref={(angle) => buildCarouselHref({ date, topic: usedTopic, angle: angle.title })}
+            onCarousel={recordCarouselPick}
+            onRetry={() => void requestAngles(sentTopic)}
+            onChangeTopic={() => show("topic")}
+          />
+        )}
+
+        {draftsMounted && (
+          <div hidden={view !== "drafts"}>
+            <DraftsStep
+              headingRef={view === "drafts" ? headingRef : undefined}
+              loading={busy === "draft"}
+              error={failureAt("drafts")}
+              results={results}
+              date={date}
+              usedTopic={usedTopic}
+              picked={picked}
+              defaultLength={defaultLength}
+              snapshots={snapshots}
+              onSnapshot={onSnapshot}
+              onRetry={() => pickedAngle && void draft(pickedAngle)}
+              onBackToAngles={() => show("angles")}
+            />
           </div>
-        </form>
-      </Card>
-
-      <Alert mode="live">{error}</Alert>
-
-      {angles.length > 0 && (
-        <section aria-labelledby="step2">
-          <h2 id="step2" className={H2}>
-            Step 2. Pick an angle
-          </h2>
-          <ul className="mt-3 flex flex-col gap-4">
-            {angles.map((a) => {
-              const isCarousel = a.format === "carousel";
-              return (
-                <Card as="li" key={a.title} pad="p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-medium text-foreground">{a.title}</h3>
-                    <span
-                      className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                        isCarousel ? "border-accent/50 bg-accent-soft text-accent-text" : "border-border bg-background text-muted"
-                      }`}
-                    >
-                      {a.format}
-                    </span>
-                  </div>
-                  {a.why_it_could_travel && <p className="mt-1.5 text-sm text-muted">{a.why_it_could_travel}</p>}
-                  <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">Opening lines to try</p>
-                  <ol className="mt-1.5 list-decimal space-y-1 pl-5 text-sm text-foreground">
-                    {a.hooks.map((h) => (
-                      <li key={h}>{h}</li>
-                    ))}
-                  </ol>
-                  <div className="mt-4">
-                    {isCarousel ? (
-                      <Link
-                        href={buildCarouselHref({ date, topic: usedTopic, angle: a.title })}
-                        onClick={() => recordCarouselPick(a)}
-                        className="inline-flex min-h-[40px] items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-                      >
-                        Open in Carousel Studio
-                      </Link>
-                    ) : (
-                      <Button type="button" variant="secondary" onClick={() => draft(a)} disabled={busy !== ""}>
-                        {busy === "draft" && picked === a.title ? "Drafting..." : "Draft this angle"}
-                      </Button>
-                    )}
-                  </div>
-                </Card>
-              );
-            })}
-          </ul>
-        </section>
-      )}
-
-      {results.length > 0 && (
-        <section aria-labelledby="step3">
-          <h2 id="step3" className={H2}>
-            Step 3. Your drafts
-          </h2>
-          <p className="mt-1 text-sm text-muted">Saved on this computer. Nothing is posted anywhere.</p>
-          <ul className="mt-3 flex flex-col gap-4">
-            {results.map((r) => (
-              <ResultCard key={r.platform} r={r} date={date} usedTopic={usedTopic} picked={picked} defaultLength={defaultLength} />
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
+        )}
+      </div>
+    </>
   );
 }

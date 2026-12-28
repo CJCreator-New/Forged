@@ -1,60 +1,77 @@
-import { Button } from "@/components/ui";
-import { Bullets } from "./card-header";
-import type { VariantItem } from "./helpers";
+import { Badge, Button, Disclosure, Icon } from "@/components/ui";
+import { checksSummary, type VariantItem } from "./helpers";
 
 type VariantsPanelProps = {
+  name: string;
+  headingId: string;
   variants: VariantItem[];
   selectedIndex: number | null;
   isBusy: boolean;
   onSelect: (v: VariantItem) => void;
 };
 
-export function VariantsPanel({ variants, selectedIndex, isBusy, onSelect }: VariantsPanelProps) {
+const CARD = "flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 shadow-1";
+const CARD_IN_USE = "flex min-w-0 flex-col gap-3 rounded-xl border border-accent bg-accent-soft p-4 forced-colors:outline-2";
+
+export function VariantsPanel({ name, headingId, variants, selectedIndex, isBusy, onSelect }: VariantsPanelProps) {
   return (
-    <div className="border-t border-border pt-4">
-      <h4 className="text-sm font-medium text-foreground">Variants comparison</h4>
-      <div className={`mt-2 grid grid-cols-1 gap-3 ${variants.length >= 3 ? "md:grid-cols-3" : "md:grid-cols-2"}`}>
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId} className="text-base font-semibold text-foreground">
+        Variants
+      </h3>
+      <p className="mt-0.5 text-meta text-subtle">Pick the version to keep. You can switch back at any time.</p>
+      <ul className="mt-3 grid grid-cols-1 gap-4 @xl:grid-cols-2">
         {variants.map((v) => {
-          const isSelected = selectedIndex === v.variant_index;
-          const vHard = v.lint?.hard ?? [];
-          const vSoft = v.lint?.soft ?? [];
+          const inUse = selectedIndex === v.variant_index;
+          const hard = v.lint?.hard ?? [];
+          const soft = v.lint?.soft ?? [];
+          const lead = v.hook || v.body.split(/\r?\n/)[0] || "";
           return (
-            <div
-              key={v.variant_index}
-              className={`flex flex-col justify-between rounded-lg border p-3.5 ${
-                isSelected ? "border-accent bg-accent-soft ring-1 ring-accent" : "border-border bg-background"
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase text-muted">Variant {v.variant_index}</span>
-                  {isSelected && <span className="rounded bg-accent px-2 py-0.5 text-xs font-medium text-white">Selected</span>}
-                </div>
-                {v.hook && <p className="mt-1.5 text-xs font-medium text-foreground">Hook: {v.hook}</p>}
-                <pre className="mt-2 whitespace-pre-wrap break-words rounded border border-border bg-surface p-2.5 text-xs text-foreground">
-                  {v.body}
-                </pre>
-                <div className="mt-2 text-xs">
-                  <span className={vHard.length === 0 ? "text-success-text" : "text-danger-text"}>Hard issues: {vHard.length}</span>
-                  <span className="text-muted">{" · "}</span>
-                  <span className="text-muted">Soft warnings: {vSoft.length}</span>
-                </div>
-                <Bullets items={vHard.map((i) => i.message)} className="mt-1 list-disc pl-4 text-xs text-danger-text" />
-                <Bullets items={vSoft.map((i) => i.message)} className="mt-1 list-disc pl-4 text-xs text-muted" />
+            <li key={v.variant_index} className={inUse ? CARD_IN_USE : CARD}>
+              <div className="flex min-h-(--control-sm) items-center justify-between gap-2">
+                <span className="text-overline uppercase text-subtle">Variant {v.variant_index}</span>
+                {inUse ? (
+                  <Badge tone="accent" icon="check">
+                    In use
+                  </Badge>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    aria-label={`Use variant ${v.variant_index} for ${name}`}
+                    onClick={() => onSelect(v)}
+                    disabled={isBusy}
+                  >
+                    Use this
+                  </Button>
+                )}
               </div>
-              <Button
-                type="button"
-                variant="surface-36-xs-tight"
-                className="mt-3"
-                onClick={() => onSelect(v)}
-                disabled={isBusy || isSelected}
-              >
-                {isSelected ? "Selected" : "Select variant"}
-              </Button>
-            </div>
+              {lead && <p className="wrap-anywhere text-base font-medium text-foreground">{lead}</p>}
+              <p className="text-meta tabular-nums text-subtle">{checksSummary(hard.length, soft.length)}</p>
+              {(hard.length > 0 || soft.length > 0) && (
+                <ul className="grid gap-1.5">
+                  {hard.map((issue, i) => (
+                    <li key={`h${i}`} className="flex items-start gap-2 text-meta text-foreground">
+                      <Icon name="circle-x" size={14} className="mt-0.5 text-danger-text" />
+                      <span className="min-w-0 wrap-anywhere">{issue.message}</span>
+                    </li>
+                  ))}
+                  {soft.map((issue, i) => (
+                    <li key={`s${i}`} className="flex items-start gap-2 text-meta text-foreground">
+                      <Icon name="triangle-alert" size={14} className="mt-0.5 text-warning-text" />
+                      <span className="min-w-0 wrap-anywhere">{issue.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Disclosure flush summary={`Read variant ${v.variant_index} in full`} className="mt-auto">
+                <div className="whitespace-pre-wrap wrap-anywhere text-sm text-foreground">{v.body}</div>
+              </Disclosure>
+            </li>
           );
         })}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }
