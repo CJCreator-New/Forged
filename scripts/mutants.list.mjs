@@ -32,11 +32,11 @@ export const MUTANTS = [
   },
   {
     id: "85444f6-fence-case", bug: "drift guard: fence regex must stay case-insensitive", test: LOGIC, title: "uppercase and mixed-case",
-    edits: [{ file: "src/lib/pipeline/shared.ts", find: "([\\s\\S]*?)\\n?```$/i);", replace: "([\\s\\S]*?)\\n?```$/);" }],
+    edits: [{ file: "src/lib/gateway/fences.ts", find: "([\\s\\S]*?)\\n?```$/i);", replace: "([\\s\\S]*?)\\n?```$/);" }],
   },
   {
     id: "fuzz-symlink-escape", bug: "resolveContentPath followed symlinks out of content/", test: STORE, title: "symlink",
-    edits: [{ file: "src/lib/store/paths.ts", find: "  assertNoSymlinkEscape(absolute, relativePath);\n", replace: "" }],
+    edits: [{ file: "src/lib/store/paths.ts", find: "  assertNoSymlinkEscape(root, absolute, relativePath);\n", replace: "" }],
   },
   {
     id: "fuzz-gray-matter-cache", bug: "gray-matter cache: crash on body 'valueOf', shared data between reads", test: STORE, title: "Object.prototype names|fresh data",
@@ -65,6 +65,6 @@ export const MUTANTS = [
   },
   {
     id: "perf-get-writes-log", bug: "GET /api/perf?sync=true rewrote content/log.md on every Performance tab open", test: "src/app/api/perf/route.test.ts", title: "GET never writes content/log.md",
-    edits: [{ file: "src/lib/store/log.ts", find: "  return Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n}\n\nfunction validateNonNegativeNullable", replace: "  const merged = Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n  await writeLog(merged);\n  return merged;\n}\n\nfunction validateNonNegativeNullable" }],
+    edits: [{ file: "src/lib/store/log.ts", find: "  return Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n}\n\nexport class LogInputError", replace: "  const merged = Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n  await writeLog(merged);\n  return merged;\n}\n\nexport class LogInputError" }],
   },
 ];
