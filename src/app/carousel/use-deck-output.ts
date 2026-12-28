@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useState } from "react";
+import { useToast } from "@/components/ui";
 import { apiJson, apiRaw, downloadBlob, type ResponseOf } from "@/lib/client/api";
 import type { Channel } from "@/lib/schemas/enums";
+import { plural } from "./options";
 import { errText, type FlowAction } from "./use-carousel-settings";
 
 export type ExportFormat = "zip" | "json";
@@ -10,15 +12,15 @@ export type ExportSummary = Partial<ResponseOf<"POST /api/export/deck">>;
 
 export function useDeckOutput({ run, setError }: FlowAction) {
   const [files, setFiles] = useState<string[]>([]);
-  const [renderNote, setRenderNote] = useState("");
+  const [skipped, setSkipped] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("zip");
-  const [exportNote, setExportNote] = useState("");
   const [exportError, setExportError] = useState("");
   const [exported, setExported] = useState<ExportSummary | null>(null);
+  const toast = useToast();
 
   const reset = useCallback(() => {
     setFiles([]);
-    setRenderNote("");
+    setSkipped(false);
   }, []);
 
   const renderImages = (date: string, channel: Channel) =>
@@ -26,15 +28,16 @@ export function useDeckOutput({ run, setError }: FlowAction) {
       reset();
       const r = await apiJson("POST /api/render", { body: { date, channel } });
       if (!r.ok) return setError(errText(r.data));
-      if (r.data.skipped === true) return setRenderNote("Rendering is off. Turn it on to make slide images.");
-      setFiles(r.data.files ?? []);
+      if (r.data.skipped === true) return setSkipped(true);
+      const list = r.data.files ?? [];
+      setFiles(list);
+      toast({ message: `Rendered ${plural(list.length, "file", "files")}.` });
     });
 
   async function exportDeckFiles(date: string, channel: Channel) {
     if (!date) return;
     await run("export", async () => {
       setExportError("");
-      setExportNote("");
       setExported(null);
       const zip = exportFormat === "zip";
       const r = await apiRaw("/api/export/deck", {
@@ -48,14 +51,14 @@ export function useDeckOutput({ run, setError }: FlowAction) {
         const blob = await r.res.blob().catch(() => null);
         if (!blob) return setExportError("Could not reach the app. Is it still running?");
         downloadBlob(blob, name, { revokeDelayMs: 1000 });
-        return setExportNote(`Downloaded ${name}.`);
+        return toast({ message: `Downloaded ${name}.` });
       }
       setExported((await r.res.json().catch(() => ({}))) as ExportSummary);
-      setExportNote("Exported deck metadata (JSON).");
+      toast({ message: "Exported deck metadata (JSON)." });
     });
   }
 
-  return { files, renderNote, exportFormat, setExportFormat, exportNote, exportError, exported, reset, renderImages, exportDeckFiles };
+  return { files, skipped, exportFormat, setExportFormat, exportError, exported, reset, renderImages, exportDeckFiles };
 }
 
 export type DeckOutputState = ReturnType<typeof useDeckOutput>;

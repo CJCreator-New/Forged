@@ -1,6 +1,11 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
+import { PageHeader, PageShell, Skeleton, SkeletonText, cx } from "@/components/ui";
 import { loadSwitches } from "../load-switches";
 import CarouselFlow from "./carousel-flow";
+import { SLIDE_SIZE, STAGE_WELL, WORKBENCH } from "./section";
+
+export const metadata: Metadata = { title: "Carousel" };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -27,20 +32,35 @@ async function CarouselWithParams({ searchParams }: { searchParams: SearchParams
   );
 }
 
+function WorkbenchSkeleton() {
+  return (
+    <div role="status" aria-label="Loading the carousel studio" className={WORKBENCH}>
+      <div className="grid grid-cols-1 gap-3">
+        <Skeleton className="h-6 w-32" />
+        <div className={STAGE_WELL}>
+          <Skeleton className={cx("aspect-4/5", SLIDE_SIZE)} />
+        </div>
+        <Skeleton className="mx-auto h-10 w-48" />
+      </div>
+      <div className="grid grid-cols-1 gap-4">
+        <Skeleton className="h-14 w-full rounded-xl" />
+        <div className="grid gap-6 rounded-xl border border-border bg-surface p-4 sm:p-6">
+          <Skeleton className="h-6 w-40" />
+          <SkeletonText lines={6} />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function CarouselPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-6xl px-4 py-8 text-foreground focus:outline-none sm:px-6">
-      <div className="border-b border-border pb-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-accent-text">Carousel Studio</p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-foreground">Carousel slides</h1>
-        <p className="mt-1 text-sm text-muted">
-          Make a slide deck from an angle, preview it live in 4:5, and turn it into images. Everything stays on this
-          computer.
-        </p>
-      </div>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading carousel studio...</p>}>
+    <PageShell>
+      <PageHeader overline="Carousel" title="Carousel slides" lede="Shape a 4:5 slide deck from one angle, then render it as images, all on this computer." />
+      <Suspense fallback={<WorkbenchSkeleton />}>
         <CarouselWithParams searchParams={searchParams} />
       </Suspense>
-    </main>
+    </PageShell>
   );
 }

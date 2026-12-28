@@ -17,25 +17,24 @@ export function useDeck({ run, setError }: FlowAction, settings: CarouselSetting
   const [slides, setSlides] = useState<PreviewSlide[]>([]);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [deckPath, setDeckPath] = useState("");
-  const [deckNote, setDeckNote] = useState("");
+  const [skipped, setSkipped] = useState(false);
 
   const badColors = badColorFields(colors);
 
-  async function makeSlides(e: React.FormEvent) {
-    e.preventDefault();
+  async function makeSlides() {
     if (badColors.length > 0) return;
     await run("deck", async () => {
       setSlides([]);
       setActiveSlideIdx(0);
       setDeckPath("");
-      setDeckNote("");
+      setSkipped(false);
       onReset();
       const { theme, corner, card, padding, icons, logoOn } = settings;
       const body = { date, topic, angle, channel, theme, styling: { corner, card, padding }, iconsOn: icons, logoOn, colors: colorOverrides(colors) };
       const r = await apiJson("POST /api/deck", { body });
       if (!r.ok) return setError(errText(r.data));
       const d = r.data;
-      if (d.skipped === true) return setDeckNote("Rendering is off. Turn it on to make slides.");
+      if (d.skipped === true) return setSkipped(true);
       if ("error" in d && typeof d.error === "string") {
         const errs = Array.isArray(d.errors) ? d.errors.join(" ") : "";
         return setError(`${d.error} ${errs}`.trim());
@@ -45,6 +44,11 @@ export function useDeck({ run, setError }: FlowAction, settings: CarouselSetting
       setActiveSlideIdx(0);
       setDeckPath(String(d.path ?? ""));
     });
+  }
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    void makeSlides();
   }
 
   const isSample = slides.length === 0;
@@ -65,8 +69,9 @@ export function useDeck({ run, setError }: FlowAction, settings: CarouselSetting
     badColors,
     slides,
     deckPath,
-    deckNote,
+    skipped,
     makeSlides,
+    submit,
     isSample,
     displaySlides,
     safeSlideIdx,

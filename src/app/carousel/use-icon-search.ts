@@ -8,22 +8,27 @@ import { errText } from "./use-carousel-settings";
 export function useIconSearch() {
   const [q, setQ] = useState("");
   const [names, setNames] = useState<string[]>([]);
-  const [iconNote, setIconNote] = useState("");
+  const [note, setNote] = useState("");
+  const [failure, setFailure] = useState("");
   const { busy, run } = useAction<"icons">();
 
-  async function search(e: React.FormEvent) {
-    e.preventDefault();
-    await run("icons", async () => {
-      setIconNote("");
+  const find = () =>
+    run("icons", async () => {
+      setNote("");
+      setFailure("");
       const r = await apiJson("GET /api/icons", { query: { q } });
-      if (!r.ok) return setIconNote(errText(r.data));
+      if (!r.ok) return setFailure(errText(r.data));
       const list = r.data.names ?? [];
       setNames(list);
-      if (list.length === 0) setIconNote("No icons match that search.");
+      if (list.length === 0) setNote("No icons match that search.");
     });
+
+  function search(e: React.FormEvent) {
+    e.preventDefault();
+    void find();
   }
 
-  return { q, setQ, names, iconNote, busy: busy !== "", search };
+  return { q, setQ, names, note, failure, busy: busy !== "", find, search };
 }
 
 export type IconSearchState = ReturnType<typeof useIconSearch>;

@@ -108,3 +108,49 @@ export function sampleSlides(angle: string, topic: string, channel: Channel): Pr
 export const str = (v: unknown) => (typeof v === "string" ? v : null);
 
 export const clampIndex = (i: number, length: number) => Math.min(Math.max(0, i), length - 1);
+
+export const STAGES = ["look", "slides", "render"] as const;
+export type Stage = (typeof STAGES)[number];
+export type StageState = "done" | "current" | "todo";
+export const STAGE_LABELS: Record<Stage, string> = { look: "Look", slides: "Slides", render: "Render" };
+
+export const isPrefilled = (topic: string, angle: string, format: string) => format === "carousel" || topic !== "" || angle !== "";
+
+export const initialStage = (prefilled: boolean): Stage => (prefilled ? "slides" : "look");
+
+export function stageStates(stage: Stage, slideCount: number, fileCount: number): Record<Stage, StageState> {
+  const rest: Record<Stage, StageState> = { look: "done", slides: slideCount > 0 ? "done" : "todo", render: fileCount > 0 ? "done" : "todo" };
+  return { ...rest, [stage]: "current" };
+}
+
+export type RenderGate = "on" | "unsaved" | "off";
+
+export const renderGate = (local: boolean, saved: boolean): RenderGate => (!local ? "off" : saved ? "on" : "unsaved");
+
+export const GATE_HELP: Record<RenderGate, string> = {
+  on: "On and saved. Slides and images can be made.",
+  unsaved: "On, but not saved yet. Save your defaults to use it.",
+  off: "Off. Slides and images cannot be made until this is on and saved.",
+};
+
+export const labelOf = <V extends string>(options: readonly Opt<V>[], value: V): string => options.find((o) => o.value === value)?.label ?? value;
+
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+export function colorSummary(colors: ColorInputs): { text: string; bad: boolean } {
+  const bad = badColorFields(colors).length;
+  if (bad > 0) return { text: `${bad} to fix`, bad: true };
+  const set = Object.keys(colorOverrides(colors)).length;
+  return { text: set === 0 ? "Theme colours" : `${set} custom`, bad: false };
+}
+
+export const logoSummary = (on: boolean, logo: { present: boolean; kind: string | null }) =>
+  `${on ? "On" : "Off"} · ${logo.present && logo.kind ? `${logo.kind.toUpperCase()} file` : "no file"}`;
+
+export function folderOf(files: readonly string[]): string {
+  const first = files[0] ?? "";
+  const cut = first.lastIndexOf("/");
+  return cut > 0 ? `content/${first.slice(0, cut)}` : "content";
+}
+
+export const deckRef = (date: string, channel: Channel) => `${date || "no date yet"} · ${labelOf(CHANNELS, channel)}`;
