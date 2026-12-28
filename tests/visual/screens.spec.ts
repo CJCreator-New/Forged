@@ -23,6 +23,7 @@ for (const state of STATES) {
         await page.evaluate(async () => {
           await document.fonts.ready;
           document.querySelectorAll("nextjs-portal").forEach((el) => el.remove());
+          window.scrollTo(0, 0);
         });
         await expect(page).toHaveScreenshot(`${state.name}-${theme}-${width}.png`, { fullPage: true });
       });
