@@ -17,6 +17,7 @@ declare global {
 export const CPU_RATE = 4;
 export const LATENCY_MS = 150;
 export const API_DELAY_MS = 300;
+export const ACT_DELAY_MS = 800;
 export const CLS_BUDGET = 0.05;
 
 export function observeShifts(): void {

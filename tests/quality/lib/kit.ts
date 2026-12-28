@@ -13,11 +13,15 @@ export type Kit = {
   fullText: (el: Element) => boolean;
   control: (el: Element) => Element | null;
   viewport: () => { width: number; height: number };
+  pulse: () => Pulse;
 };
+
+export type Pulse = { stamp: string; raw: number; waits: string[] };
 
 declare global {
   interface Window {
     __q: Kit;
+    __qHeld?: string[];
   }
 }
 
@@ -164,9 +168,53 @@ export function installKit(): void {
     return { width: document.documentElement.clientWidth, height: document.documentElement.clientHeight };
   }
 
-  window.__q = { sel, clean, paint, contrast, shown, veiled, backdrop, fullText, control, viewport };
+  const held = new Set(window.__qHeld ?? []);
+  const HYDRATED = "main button, main a[href], main input, main select, main textarea";
+  let beats = 0;
+  let started = 0;
+  let open = 0;
+  new MutationObserver((records) => {
+    beats += records.length;
+  }).observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+
+  const native = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const url = new URL(request ? request.url : String(input), window.location.href);
+    const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
+    if (!url.pathname.startsWith("/api/") || held.has(`${method} ${url.pathname}`)) return native(input, init);
+    started++;
+    open++;
+    const done = () => {
+      setTimeout(() => {
+        open--;
+      }, 0);
+    };
+    try {
+      const response = await native(input, init);
+      response.clone().arrayBuffer().then(done, done);
+      return response;
+    } catch (error) {
+      done();
+      throw error;
+    }
+  };
+
+  function pulse(): Pulse {
+    const waits: string[] = [];
+    if (document.readyState !== "complete") waits.push("document");
+    if (document.fonts.status !== "loaded") waits.push("fonts");
+    if (open > 0) waits.push(`${open} api`);
+    const raw = Array.from(document.querySelectorAll(HYDRATED)).filter((el) => !Object.keys(el).some((key) => key.startsWith("__react"))).length;
+    return { stamp: `${beats} ${started}`, raw, waits };
+  }
+
+  window.__q = { sel, clean, paint, contrast, shown, veiled, backdrop, fullText, control, viewport, pulse };
 }
 
-export async function addKit(page: Page): Promise<void> {
+export async function addKit(page: Page, held: string[] = []): Promise<void> {
+  await page.addInitScript((keys) => {
+    window.__qHeld = keys;
+  }, held);
   await page.addInitScript(installKit);
 }

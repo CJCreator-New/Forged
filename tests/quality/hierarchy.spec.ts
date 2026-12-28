@@ -18,10 +18,10 @@ for (const state of STATES) {
     for (const view of VIEWS) {
       if (view !== VIEWS[0]) await resize(page, view.width, view.height);
       const h = await measureHierarchy(page);
-      numbers[`primary${view.width}`] = h.primaries.filter((p) => p.inView).length;
-      numbers[`primaryPage${view.width}`] = h.primaries.length;
-      numbers[`h1px${view.width}`] = h.h1Size;
-      numbers[`maxOtherPx${view.width}`] = h.largest?.size ?? 0;
+      numbers[`max:primary${view.width}`] = h.primaries.filter((p) => p.inView).length;
+      numbers[`max:primaryPage${view.width}`] = h.primaries.length;
+      numbers[`max:h1px${view.width}`] = h.h1Size;
+      numbers[`max:maxOtherPx${view.width}`] = h.largest?.size ?? 0;
       numbers[`headings${view.width}`] = h.headings.length;
       found.push(...hierarchyFailures(h).map((text) => ({ view: `${view.width}`, text })));
       await squint(page, path.join(test.info().project.outputDir, "squint", `${state.name}-${view.width}.png`));
