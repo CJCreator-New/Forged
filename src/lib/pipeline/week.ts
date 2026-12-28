@@ -27,7 +27,7 @@ import {
   saveBrief,
   savePillar,
   saveWeekDeck,
-  saveWeekPost,
+  saveWeekPostUnless,
   weekPostPath,
   type WeekBriefInput,
 } from "../store/weeks";
@@ -293,21 +293,28 @@ async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResul
   const { raw, body, humanised, model, attempts, lint } = draft;
   const notes: string[] = [...(ctx.voiceMissing ? ["voice_missing"] : []), ...draft.notes];
 
-  const postPathRel = await saveWeekPost({
-    week: ctx.week,
-    date: ctx.date,
-    platform: ctx.platform,
-    topic: ctx.topic,
-    angle: ctx.angle,
-    format: ctx.format,
-    model,
-    body,
-    length: ctx.length,
-    humanised,
-    reviewRequired: ctx.reviewRequired,
-    lint: { hard: lint.hard.map(issueText), soft: lint.soft.map(issueText) },
-    ...(humanised ? { rawBody: raw } : {}),
-  });
+  const saved = await saveWeekPostUnless(
+    {
+      week: ctx.week,
+      date: ctx.date,
+      platform: ctx.platform,
+      topic: ctx.topic,
+      angle: ctx.angle,
+      format: ctx.format,
+      model,
+      body,
+      length: ctx.length,
+      humanised,
+      reviewRequired: ctx.reviewRequired,
+      lint: { hard: lint.hard.map(issueText), soft: lint.soft.map(issueText) },
+      ...(humanised ? { rawBody: raw } : {}),
+    },
+    PROTECTED_STATUSES,
+  );
+  if (saved.skippedStatus) {
+    return skippedResult(ctx.week, ctx.date, ctx.platform, saved.skippedStatus, saved.existingData);
+  }
+  const postPathRel = saved.path;
 
   let deckPathRel: string | undefined;
   if (ctx.format === "carousel" && carouselRender()) {

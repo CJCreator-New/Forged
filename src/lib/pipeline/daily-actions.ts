@@ -3,10 +3,10 @@ import { humanise, linterSoftWarnings, variants as variantsFlag } from "../featu
 import { callJson, callModel } from "../gateway";
 import { lintPost, type LintResult } from "../linter";
 import { PLATFORMS, dailyDir, ideaPath, postPath, rawPath, variantPath, type Platform } from "../store/daily";
-import { readIdeas } from "../store/ideas";
-import { readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
+import { readMarkdown, updateMarkdown, writeMarkdown, createMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { isEnoent } from "../store/fs-utils";
+import { parsePostFrontmatter } from "../schemas/post";
 import { readPost, savePost, saveVariant, type PostDoc, type PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
 import {
@@ -57,6 +57,10 @@ async function fileExists(rel: string): Promise<boolean> {
   }
 }
 
+function isEexist(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.code === "EEXIST";
+}
+
 async function readPostOr404(date: string, platform: Platform, message: string, index?: number): Promise<PostDoc> {
   try {
     return index === undefined ? await readPost(date, platform) : await readPost(date, platform, index);
@@ -96,19 +100,16 @@ export async function pickIdeaAngle(input: {
   const { date, slug, angleTitle, draft, platforms } = parsePickInput(input);
 
   const relIdea = ideaPath(date, slug);
-  let doc: MarkdownDoc;
-  try {
-    doc = await readIdeas(date, slug);
-  } catch (err) {
+  const updatedDoc = await updateMarkdown(relIdea, (doc) => {
+    doc.data.picked = angleTitle;
+    doc.body = updateYourPickSection(doc.body, angleTitle);
+    return doc;
+  }).catch((err) => {
     if (isEnoent(err)) throw new NotFoundError("Ideas file not found.");
     throw err;
-  }
+  });
 
-  doc.data.picked = angleTitle;
-  doc.body = updateYourPickSection(doc.body, angleTitle);
-  await writeMarkdown(relIdea, doc);
-
-  const format = angleFormat(doc.body, angleTitle);
+  const format = angleFormat(updatedDoc.body, angleTitle);
 
   if (!draft) {
     return { ok: true, path: relIdea, picked: angleTitle, format };
@@ -118,7 +119,7 @@ export async function pickIdeaAngle(input: {
     return { ok: true, path: relIdea, picked: angleTitle, format: "carousel" };
   }
 
-  const topic = pickTopic(doc, angleTitle);
+  const topic = pickTopic(updatedDoc, angleTitle);
   let draftOut;
   try {
     draftOut = await draftDaily({
@@ -233,44 +234,56 @@ export async function updateDailyPostMeta(input: {
   const meta = parseMetaInput(input);
   const { date, platform } = meta;
 
-  const post = await readPostOr404(date, platform, "Post not found.");
+  const chosen =
+    meta.selectedVariantIdx !== undefined
+      ? await readPostOr404(date, platform, "Variant not found.", meta.selectedVariantIdx)
+      : undefined;
 
   if (meta.selectedVariantIdx !== undefined) {
-    const chosen = await readPostOr404(date, platform, "Variant not found.", meta.selectedVariantIdx);
-    applyVariantChoice(post, chosen, meta.selectedVariantIdx);
-
     const allVariants = await listPostVariants(date, platform);
     for (const v of allVariants) {
-      const vDoc = await readPost(date, platform, v.variant_index);
-      vDoc.data.selected = v.variant_index === meta.selectedVariantIdx;
-      await writeMarkdown(variantPath(date, platform, v.variant_index), vDoc);
+      await updateMarkdown(variantPath(date, platform, v.variant_index), (vDoc) => {
+        vDoc.data.selected = v.variant_index === meta.selectedVariantIdx;
+        return vDoc;
+      });
     }
   }
 
-  if (meta.body !== undefined) {
-    applyBodyEdit(post, meta.body);
-  }
+  const relPost = postPath(date, platform);
+  const updated = await updateMarkdown(relPost, (doc) => {
+    const post: PostDoc = { path: relPost, data: parsePostFrontmatter(doc.data, relPost), body: doc.body };
+    if (chosen && meta.selectedVariantIdx !== undefined) {
+      applyVariantChoice(post, chosen, meta.selectedVariantIdx);
+    }
 
-  if (meta.reviewRequired !== undefined || meta.body !== undefined) {
-    if (meta.reviewRequired !== undefined) post.data.review_required = meta.reviewRequired;
-    const lint = lintPost(postLintInput(platform, post.body.trim(), post, linterSoftWarnings()));
-    post.data.lint = lintPayload(lint);
-  }
+    if (meta.body !== undefined) {
+      applyBodyEdit(post, meta.body);
+    }
 
-  if (meta.status !== undefined) {
-    post.data.status = meta.status;
-  }
+    if (meta.reviewRequired !== undefined || meta.body !== undefined) {
+      if (meta.reviewRequired !== undefined) post.data.review_required = meta.reviewRequired;
+      const lint = lintPost(postLintInput(platform, post.body.trim(), post, linterSoftWarnings()));
+      post.data.lint = lintPayload(lint);
+    }
 
-  if (meta.editRating !== undefined) {
-    post.data.edit_rating = meta.editRating;
-  }
+    if (meta.status !== undefined) {
+      post.data.status = meta.status;
+    }
 
-  await writeMarkdown(postPath(date, platform), post);
+    if (meta.editRating !== undefined) {
+      post.data.edit_rating = meta.editRating;
+    }
+    return { data: post.data, body: post.body };
+  }).catch((err) => {
+    if (isEnoent(err)) throw new NotFoundError("Post not found.");
+    throw err;
+  });
+
   return {
     ok: true as const,
-    path: post.path,
-    data: post.data,
-    body: post.body.trim(),
+    path: relPost,
+    data: updated.data,
+    body: updated.body.trim(),
   };
 }
 
@@ -317,13 +330,21 @@ export async function humaniseText(input: {
 
   if (date && platform && postDoc && scope !== "week") {
     const rPath = rawPath(date, platform);
-    if (!(await fileExists(rPath))) {
-      await writeMarkdown(rPath, rawDoc(date, platform, text));
-    }
+    await createMarkdown(rPath, rawDoc(date, platform, text)).catch((err) => {
+      if (!isEexist(err)) throw err;
+    });
 
-    const lint = lintPost(postLintInput(platform, rewrite, postDoc, linterSoftWarnings()));
-    applyHumanised(postDoc, rewrite, lint);
-    await writeMarkdown(postPath(date, platform), postDoc);
+    const relPost = postPath(date, platform);
+    let lint: LintResult | undefined;
+    await updateMarkdown(relPost, (doc) => {
+      const current: PostDoc = { path: relPost, data: parsePostFrontmatter(doc.data, relPost), body: doc.body };
+      lint = lintPost(postLintInput(platform, rewrite, current, linterSoftWarnings()));
+      applyHumanised(current, rewrite, lint);
+      return { data: current.data, body: current.body };
+    }).catch((err) => {
+      if (isEnoent(err)) throw new NotFoundError("Post not found.");
+      throw err;
+    });
 
     return {
       skipped: false,
@@ -411,22 +432,31 @@ export async function generateVariants(input: {
 
   if (date && platform) {
     for (const v of variants) {
-      const rel = await saveVariant({
-        date,
-        platform,
-        topic: ctx.topic,
-        angle: ctx.angle,
-        model: ctx.model,
-        body: v.body,
-        length: ctx.length ?? "medium",
-        humanised: ctx.humanised,
-        reviewRequired: ctx.reviewRequired,
-        variantIndex: v.variant_index,
-        selected: false,
+      const rel = await saveVariant(
+        {
+          date,
+          platform,
+          topic: ctx.topic,
+          angle: ctx.angle,
+          model: ctx.model,
+          body: v.body,
+          length: ctx.length ?? "medium",
+          humanised: ctx.humanised,
+          reviewRequired: ctx.reviewRequired,
+          variantIndex: v.variant_index,
+          selected: false,
+        },
+        { exclusive: true },
+      ).catch((err) => {
+        if (isEexist(err)) {
+          throw new ConflictError("Variants for this post already exist, so nothing was overwritten. They are listed under the post.");
+        }
+        throw err;
       });
-      const vDoc = await readMarkdown(rel);
-      vDoc.data.lint = lintPayload(v.lint);
-      await writeMarkdown(rel, vDoc);
+      await updateMarkdown(rel, (vDoc) => {
+        vDoc.data.lint = lintPayload(v.lint);
+        return vDoc;
+      });
     }
   }
 
@@ -484,16 +514,33 @@ export async function regenerateLength(input: {
   );
   const { raw: rawGenerated, body: text, humanised: didHumanise, model, lint } = draft;
 
-  if (didHumanise) {
-    await writeMarkdown(rawPath(date, platform), rawDoc(date, platform, rawGenerated));
-  } else {
-    await fs.rm(resolveContentPath(rawPath(date, platform)), { force: true });
-  }
-
   if (existing) {
-    applyRegenerated(existing, { length: normLength, model, humanised: didHumanise, lint, body: text });
-    await writeMarkdown(postPath(date, platform), existing);
+    const initialStatus = typeof existing.data.status === "string" ? existing.data.status : null;
+    const relPost = postPath(date, platform);
+    let skipped = false;
+    await updateMarkdown(relPost, (doc) => {
+      const status = typeof doc.data.status === "string" ? doc.data.status : null;
+      if (status !== initialStatus && (status === "reviewed" || status === "exported")) {
+        skipped = true;
+        return null;
+      }
+      const current: PostDoc = { path: relPost, data: parsePostFrontmatter(doc.data, relPost), body: doc.body };
+      applyRegenerated(current, { length: normLength, model, humanised: didHumanise, lint, body: text });
+      return { data: current.data, body: current.body };
+    });
+    if (!skipped) {
+      if (didHumanise) {
+        await writeMarkdown(rawPath(date, platform), rawDoc(date, platform, rawGenerated));
+      } else {
+        await fs.rm(resolveContentPath(rawPath(date, platform)), { force: true });
+      }
+    }
   } else {
+    if (didHumanise) {
+      await writeMarkdown(rawPath(date, platform), rawDoc(date, platform, rawGenerated));
+    } else {
+      await fs.rm(resolveContentPath(rawPath(date, platform)), { force: true });
+    }
     const rel = await savePost({
       date,
       platform,
@@ -505,9 +552,10 @@ export async function regenerateLength(input: {
       humanised: didHumanise,
       ...(didHumanise ? { rawBody: rawGenerated } : {}),
     });
-    const saved = await readMarkdown(rel);
-    saved.data.lint = lintPayload(lint);
-    await writeMarkdown(rel, saved);
+    await updateMarkdown(rel, (saved) => {
+      saved.data.lint = lintPayload(lint);
+      return saved;
+    });
   }
 
   return {
