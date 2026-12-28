@@ -146,4 +146,20 @@ describe("generateDeckSlides", () => {
     mCallModel.mockRejectedValueOnce(new Error("down"));
     await expect(generateDeckSlides(input, "v")).rejects.toThrow("down");
   });
+
+  it("includes the topic in the prompt sent to the model", async () => {
+    mCallModel.mockResolvedValueOnce(good());
+    const r = await generateDeckSlides({ ...input, topic: "Weekly planning rituals" }, "v");
+    if (!("deck" in r)) throw new Error("expected a deck");
+    const prompt = mCallModel.mock.calls[0][1].user;
+    expect(prompt).toContain("<topic>\nWeekly planning rituals\n</topic>");
+    expect(mCallModel.mock.calls[0][1].system).toContain("<topic>");
+  });
+
+  it("accepts a stat slide whose number comes from the topic", async () => {
+    mCallModel.mockResolvedValueOnce(good({ 3: { type: "stat", title: "15 minutes" } }));
+    const r = await generateDeckSlides({ ...input, topic: "15 minutes of daily ops review" }, "v");
+    if (!("deck" in r)) throw new Error("expected a deck");
+    expect(r.attempts).toBe(1);
+  });
 });

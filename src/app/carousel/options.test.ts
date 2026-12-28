@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import type { Deck } from "../../lib/deck/schema";
 import { THEMES as THEME_PALETTES } from "../../lib/deck/themes";
 import {
+  applyDeckResponse,
   badColorFields,
   basePaletteOf,
   bodyLine,
@@ -21,12 +23,14 @@ import {
   logoSummary,
   plural,
   previewPalette,
+  previewState,
   renderGate,
   sampleSlides,
   settingsFromRows,
   stageStates,
   str,
   type FeatureRow,
+  type SavedDeckState,
 } from "./options";
 
 const row = (key: string, currentValue: unknown): FeatureRow => ({ key, defaultValue: currentValue, currentValue });
@@ -184,5 +188,86 @@ describe("summaries", () => {
   it("deckRef names the date and channel, or says the date is missing", () => {
     expect(deckRef("2026-11-24", "linkedin")).toBe("2026-11-24 · LinkedIn");
     expect(deckRef("", "facebook")).toBe("no date yet · Facebook");
+  });
+});
+
+function makeDeck(overrides: Partial<Deck> = {}): Deck {
+  return {
+    deck_id: "2026-11-24-linkedin",
+    channel: "linkedin",
+    size: { w: 1080, h: 1350 },
+    theme: "warm-paper",
+    colors: { bg: "#111111", text: "#eeeeee", accent: "#ff5500", muted: "#888888" },
+    styling: { corner: "square", card: "outlined", padding: "large" },
+    icons_on: true,
+    logo_on: true,
+    slides: Array.from({ length: 7 }, (_, i) => ({
+      type: i === 0 ? "cover" : i === 6 ? "cta" : "point",
+      title: `Saved slide ${i + 1}`,
+      body: "Saved body",
+      icon: null,
+    })),
+    ...overrides,
+  };
+}
+
+describe("applyDeckResponse", () => {
+  const errFallback = (d: unknown) => (d && typeof d === "object" && "error" in d ? String(d.error) : "fallback");
+
+  it("replaces the deck and resets slide index on success", () => {
+    const first = makeDeck();
+    const second = makeDeck({ deck_id: "2026-11-25-instagram", channel: "instagram" });
+    const prev: SavedDeckState = { deck: first, path: "daily/2026-11-24/decks/linkedin-deck.json", activeSlideIdx: 3, skipped: true };
+    const result = applyDeckResponse(prev, { ok: true, data: { skipped: false, path: "daily/2026-11-25/decks/instagram-deck.json", deck: second } }, errFallback);
+    expect(result).toEqual({
+      next: { deck: second, path: "daily/2026-11-25/decks/instagram-deck.json", activeSlideIdx: 0, skipped: false },
+      error: "",
+      replaced: true,
+    });
+  });
+
+  it("preserves the first deck when a second make slides request fails", () => {
+    const first = makeDeck();
+    const prev: SavedDeckState = { deck: first, path: "daily/2026-11-24/decks/linkedin-deck.json", activeSlideIdx: 2, skipped: false };
+
+    const httpFail = applyDeckResponse(prev, { ok: false, data: { error: "Conflict" } }, errFallback);
+    expect(httpFail).toEqual({ next: prev, error: "Conflict", replaced: false });
+
+    const modelFail = applyDeckResponse(prev, { ok: true, data: { skipped: false, error: "Invalid deck.", errors: ["Bad JSON."] } }, errFallback);
+    expect(modelFail).toEqual({ next: prev, error: "Invalid deck. Bad JSON.", replaced: false });
+
+    const skipped = applyDeckResponse(prev, { ok: true, data: { skipped: true } }, errFallback);
+    expect(skipped).toEqual({ next: { ...prev, skipped: true }, error: "", replaced: false });
+  });
+});
+
+describe("previewState", () => {
+  it("returns live form state and sample slides when no deck is saved", () => {
+    const formPalette = THEME_PALETTES["clean-light"];
+    const result = previewState(null, DEFAULT_SETTINGS, formPalette, "facebook", "My angle", "My topic");
+    expect(result.isSample).toBe(true);
+    expect(result.channel).toBe("facebook");
+    expect(result.palette).toBe(formPalette);
+    expect(result.settings).toBe(DEFAULT_SETTINGS);
+    expect(result.slides[0].title).toBe("My angle");
+  });
+
+  it("returns the saved deck slides, styling, colors, and channel over unsaved form state", () => {
+    const saved = makeDeck();
+    const unsavedSettings = { ...DEFAULT_SETTINGS, theme: "dark-tech" as const, corner: "very-rounded" as const, card: "shadow" as const, padding: "small" as const, icons: false, logoOn: false };
+    const result = previewState(saved, unsavedSettings, THEME_PALETTES["dark-tech"], "instagram", "Stale angle", "Stale topic");
+    expect(result.isSample).toBe(false);
+    expect(result.slides).toBe(saved.slides);
+    expect(result.channel).toBe("linkedin");
+    expect(result.palette).toBe(saved.colors);
+    expect(result.settings).toEqual({
+      ...unsavedSettings,
+      theme: "warm-paper",
+      corner: "square",
+      card: "outlined",
+      padding: "large",
+      icons: true,
+      logoOn: true,
+    });
   });
 });
