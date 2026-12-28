@@ -1,4 +1,4 @@
-import { UpstreamError } from "../../http/errors";
+import { throwIfAborted, UpstreamError } from "../../http/errors";
 
 export interface Prompt {
   system?: string;
@@ -16,7 +16,12 @@ export interface ProviderReply {
   usage: Usage;
 }
 
-export type ProviderCall = (modelId: string, prompt: Prompt, timeoutMs: number) => Promise<ProviderReply>;
+export type ProviderCall = (
+  modelId: string,
+  prompt: Prompt,
+  timeoutMs: number,
+  signal?: AbortSignal,
+) => Promise<ProviderReply>;
 
 export class RetryableError extends Error {}
 
@@ -41,8 +46,12 @@ export async function postJsonWithTimeout(
   body: unknown,
   providerLabel: string,
   timeoutMs: number,
+  signal?: AbortSignal,
 ): Promise<unknown> {
+  throwIfAborted(signal);
   const controller = new AbortController();
+  const onAbort = () => controller.abort(signal?.reason);
+  if (signal) signal.addEventListener("abort", onAbort, { once: true });
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     let res: Response;
@@ -54,6 +63,7 @@ export async function postJsonWithTimeout(
         signal: controller.signal,
       });
     } catch {
+      throwIfAborted(signal);
       throw new RetryableError("network error or timeout");
     }
 
@@ -66,9 +76,11 @@ export async function postJsonWithTimeout(
     try {
       return await res.json();
     } catch {
+      throwIfAborted(signal);
       throw new RetryableError("unreadable response body or timeout");
     }
   } finally {
     clearTimeout(timer);
+    if (signal) signal.removeEventListener("abort", onAbort);
   }
 }

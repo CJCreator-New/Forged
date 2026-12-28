@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { rejectIfNotLocal } from "../local-guard";
 import { logStructured, withApiObservability } from "../observability";
-import { HttpError, UPSTREAM_MESSAGE, UpstreamError, ValidationError } from "./errors";
+import { HttpError, isAbortError, UPSTREAM_MESSAGE, UpstreamError, ValidationError } from "./errors";
 
 export const BAD_JSON = "Send the request as JSON.";
 export const GENERIC_ERROR = "Something went wrong. Check Settings and try again.";
@@ -11,6 +11,7 @@ type Params = Record<string, string | string[] | undefined>;
 
 export interface RouteContext<B, Q> {
   request: Request;
+  signal: AbortSignal;
   body: B;
   query: Q;
   params: Params;
@@ -45,6 +46,9 @@ async function readJson(request: Request): Promise<unknown> {
 }
 
 function errorResponse(err: unknown, name: string, fallback = GENERIC_ERROR): Response {
+  if (isAbortError(err)) {
+    return Response.json({ error: "Request cancelled." }, { status: 499 });
+  }
   if (err instanceof HttpError && !(err instanceof UpstreamError)) {
     return Response.json(
       { error: err.message, ...(err.reasons ? { reasons: err.reasons } : {}) },
@@ -74,7 +78,10 @@ export function route<B = undefined, Q = undefined>(
           : (undefined as Q);
         const body = opts.body ? validate(opts.body, await readJson(request)) : (undefined as B);
         const params = context?.params ? await context.params : {};
-        const out = await fn({ request, body, query, params });
+        if (request.signal.aborted) {
+          return Response.json({ error: "Request cancelled." }, { status: 499 });
+        }
+        const out = await fn({ request, signal: request.signal, body, query, params });
         return out instanceof Response ? out : Response.json(out);
       } catch (err) {
         return errorResponse(err, name, opts.error);

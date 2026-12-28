@@ -409,4 +409,31 @@ describe("week pipeline", () => {
     expect(out.failures).toHaveLength(21);
     expect(out.failures[0]).toMatchObject({ date: DATES[0], platform: "linkedin", error: "provider down" });
   });
+
+  it("stops scheduling new model calls when the signal is aborted mid-week", async () => {
+    await generateWeekPillar(WEEK, { goal: "Abort mid-run" });
+    vi.mocked(callModel).mockClear();
+    vi.mocked(callJson).mockClear();
+
+    const ac = new AbortController();
+    let started = 0;
+    vi.mocked(callModel).mockImplementation(async (_task, prompt, opts) => {
+      started++;
+      if (started === 3) ac.abort();
+      if (opts?.signal?.aborted) throw new DOMException("Request cancelled.", "AbortError");
+      const m = prompt.user.match(/PLATFORM:\s*(linkedin|instagram|facebook)/);
+      const platform = m ? m[1] : "linkedin";
+      return {
+        text: validBodyFor(platform),
+        model: "openrouter/test-adapt",
+        usage: { promptTokens: 10, completionTokens: 20, totalTokens: 30 },
+        attempts: ["openrouter/test-adapt"],
+      };
+    });
+
+    await expect(generateWeekPosts(WEEK, { concurrency: 1, signal: ac.signal })).rejects.toMatchObject({
+      name: "AbortError",
+    });
+    expect(started).toBe(3);
+  });
 });

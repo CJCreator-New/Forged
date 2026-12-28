@@ -16,19 +16,20 @@ export const GET = route({ query: WeekQuery, error: "Could not read week data." 
 
 export const POST = route(
   { body: WeekPostBody, error: "Could not generate the week plan. Check Settings and try again." },
-  async ({ body }) => {
+  async ({ body, signal }) => {
     const { week, postOpts } = body;
+    const weekPostOpts = { ...postOpts, signal };
     if (body.action === "posts") {
-      const posts = await generateWeekPosts(week, postOpts);
+      const posts = await generateWeekPosts(week, weekPostOpts);
       if (posts.succeeded === 0 && posts.skipped === 0 && posts.failed > 0) {
         return Response.json({ ok: false, action: "posts", error: postFailureSummary(posts), ...posts }, { status: 502 });
       }
       return { ok: true, action: "posts", ...posts };
     }
-    const pillarOpts = body.confirmReplace !== undefined ? { confirmReplace: body.confirmReplace } : undefined;
+    const pillarOpts = body.confirmReplace !== undefined ? { confirmReplace: body.confirmReplace, signal } : { signal };
     const pillar = await generateWeekPillar(week, body.brief, pillarOpts);
     if (body.action === "pillar") return { ok: true, action: "pillar", week, pillar };
-    const posts = await generateWeekPosts(week, postOpts);
+    const posts = await generateWeekPosts(week, weekPostOpts);
     if (posts.succeeded === 0 && posts.skipped === 0 && posts.failed > 0) {
       return Response.json({ ok: false, action: "all", error: postFailureSummary(posts), week, pillar, posts }, { status: 502 });
     }
