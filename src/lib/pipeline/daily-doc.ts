@@ -78,18 +78,23 @@ export function applyVariantChoice(post: PostDoc, chosen: PostDoc, index: number
   if (chosen.data.lint !== undefined) {
     post.data.lint = chosen.data.lint;
   }
+  if (typeof chosen.data.model === "string" && chosen.data.model.trim()) {
+    post.data.model = chosen.data.model;
+  }
   post.data.variant_index = index;
   resetReview(post);
 }
 
 export function applyBodyEdit(post: PostDoc, body: string): void {
   post.body = formatBody(body.trim());
+  delete post.data.variant_index;
   resetReview(post);
 }
 
 export function applyHumanised(post: PostDoc, rewrite: string, lint: LintResult): void {
   post.body = formatBody(rewrite);
   post.data.humanised = true;
+  delete post.data.variant_index;
   resetReview(post);
   post.data.lint = lintPayload(lint);
 }
@@ -103,6 +108,7 @@ export function applyRegenerated(
   post.data.humanised = out.humanised;
   post.data.lint = lintPayload(out.lint);
   post.body = formatBody(out.body);
+  delete post.data.variant_index;
   resetReview(post);
 }
 
@@ -113,8 +119,8 @@ export function rawDoc(date: string, platform: Platform, text: string): Markdown
   };
 }
 
-export function previousPath(dir: string, platform: Platform, length: PostLength): string {
-  return `${dir}/raw/${platform}-prev-${length}.md`;
+export function previousPath(dir: string, platform: Platform, length: PostLength, stamp?: string): string {
+  return stamp ? `${dir}/raw/${platform}-prev-${length}-${stamp}.md` : `${dir}/raw/${platform}-prev-${length}.md`;
 }
 
 export function previousDoc(
@@ -123,10 +129,11 @@ export function previousDoc(
   length: PostLength,
   existing: PostDoc,
   savedAt: string,
+  stamp?: string,
 ): MarkdownDoc {
   return {
     data: {
-      id: `${date}-${platform}-prev-${length}`,
+      id: stamp ? `${date}-${platform}-prev-${length}-${stamp}` : `${date}-${platform}-prev-${length}`,
       platform,
       length: validLengthOrUndefined(existing.data.length) ?? "medium",
       saved_at: savedAt,

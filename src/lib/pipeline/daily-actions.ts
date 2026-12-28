@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { humanise, linterSoftWarnings, variants as variantsFlag } from "../features/flags";
 import { callJson, callModel } from "../gateway";
@@ -199,6 +200,17 @@ async function listPostVariants(date: string, platform: Platform): Promise<Persi
   return items;
 }
 
+async function clearSelectedVariants(date: string, platform: Platform): Promise<void> {
+  const allVariants = await listPostVariants(date, platform);
+  for (const v of allVariants) {
+    if (!v.selected) continue;
+    await updateMarkdown(variantPath(date, platform, v.variant_index), (vDoc) => {
+      vDoc.data.selected = false;
+      return vDoc;
+    });
+  }
+}
+
 export async function getDailyPostState(input: { date: unknown; platform: unknown }) {
   const { date, platform } = parseDatePlatform(input);
 
@@ -260,7 +272,7 @@ export async function updateDailyPostMeta(input: {
       applyBodyEdit(post, meta.body);
     }
 
-    if (meta.reviewRequired !== undefined || meta.body !== undefined) {
+    if (meta.reviewRequired !== undefined || meta.body !== undefined || chosen !== undefined) {
       if (meta.reviewRequired !== undefined) post.data.review_required = meta.reviewRequired;
       const lint = lintPost(postLintInput(platform, post.body.trim(), post, linterSoftWarnings()));
       post.data.lint = lintPayload(lint);
@@ -278,6 +290,10 @@ export async function updateDailyPostMeta(input: {
     if (isEnoent(err)) throw new NotFoundError("Post not found.");
     throw err;
   });
+
+  if (meta.body !== undefined) {
+    await clearSelectedVariants(date, platform);
+  }
 
   return {
     ok: true as const,
@@ -316,7 +332,10 @@ export async function humaniseText(input: {
   }
 
   const { data: res } = await callJson("humanise", { user: humaniseUser(text) }, HumaniseSchema);
-  const rewrite = stripFences(res.rewrite);
+  const rewrite = stripFences(res.rewrite).trim();
+  if (!rewrite) {
+    throw new ValidationError("The rewrite came back empty, so your post was kept as it is.");
+  }
 
   if (!keepsNumbers(text, rewrite)) {
     return {
@@ -345,6 +364,7 @@ export async function humaniseText(input: {
       if (isEnoent(err)) throw new NotFoundError("Post not found.");
       throw err;
     });
+    await clearSelectedVariants(date, platform);
 
     return {
       skipped: false,
@@ -417,7 +437,7 @@ export async function generateVariants(input: {
   const existing = date && platform ? await readPostOrNull(date, platform) : null;
   const ctx = variantContext(parsed, existing);
 
-  const { data: rawList } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+  const { data: rawList, model: variantsModel } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
   const variants = selectVariants(
     body,
     rawList.map((item) => ({ ...item, body: stripFences(item.body) })),
@@ -438,7 +458,7 @@ export async function generateVariants(input: {
           platform,
           topic: ctx.topic,
           angle: ctx.angle,
-          model: ctx.model,
+          model: variantsModel,
           body: v.body,
           length: ctx.length ?? "medium",
           humanised: ctx.humanised,
@@ -493,12 +513,6 @@ export async function regenerateLength(input: {
     throw new ValidationError("topic and angle are required when post metadata is incomplete.");
   }
 
-  let previousPath: string | null = null;
-  if (existing) {
-    previousPath = prevPath(dailyDir(date), platform, normLength);
-    await writeMarkdown(previousPath, previousDoc(date, platform, normLength, existing, new Date().toISOString()));
-  }
-
   const voice = (await readVoice("voice.md")) ?? NO_VOICE;
   const draft = await draftPost(
     {
@@ -513,7 +527,11 @@ export async function regenerateLength(input: {
     { callModel, callJson },
   );
   const { raw: rawGenerated, body: text, humanised: didHumanise, model, lint } = draft;
+  if (!text.trim()) {
+    throw new ValidationError("The rewrite came back empty, so your post was kept as it is.");
+  }
 
+  let previousPath: string | null = null;
   if (existing) {
     const initialStatus = typeof existing.data.status === "string" ? existing.data.status : null;
     const relPost = postPath(date, platform);
@@ -529,6 +547,11 @@ export async function regenerateLength(input: {
       return { data: current.data, body: current.body };
     });
     if (!skipped) {
+      const now = new Date();
+      const stamp = `${now.toISOString().replace(/[:.]/g, "-")}-${randomBytes(3).toString("hex")}`;
+      previousPath = prevPath(dailyDir(date), platform, normLength, stamp);
+      await createMarkdown(previousPath, previousDoc(date, platform, normLength, existing, now.toISOString(), stamp));
+      await clearSelectedVariants(date, platform);
       if (didHumanise) {
         await writeMarkdown(rawPath(date, platform), rawDoc(date, platform, rawGenerated));
       } else {

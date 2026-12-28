@@ -23,6 +23,24 @@ describe("slugify", () => {
     expect(slugify("")).toBe("topic");
     expect(slugify("!!!")).toBe("topic");
   });
+  it("gives distinct hashed slugs to non-Latin topics on the same day while keeping Latin unchanged", () => {
+    const t1 = slugify("தமிழ் வணிகம்");
+    const t2 = slugify("தமிழ் தொழில்நுட்பம்");
+    expect(t1).not.toBe(t2);
+    expect(t1).toMatch(/^topic-[0-9a-f]{8}$/);
+    expect(t2).toMatch(/^topic-[0-9a-f]{8}$/);
+    expect(assertSlug(t1)).toBe(t1);
+    expect(assertSlug(t2)).toBe(t2);
+    expect(slugify(t1)).toBe(t1);
+    expect(ideaPath("2026-11-25", t1)).not.toBe(ideaPath("2026-11-25", t2));
+
+    const mixed = slugify("AI பற்றி தமிழ்");
+    expect(mixed).toMatch(/^ai-[0-9a-f]{8}$/);
+    expect(mixed.length).toBeLessThanOrEqual(40);
+    expect(slugify(mixed)).toBe(mixed);
+
+    expect(slugify("AI in Ops — 2026")).toBe("ai-in-ops-2026");
+  });
 });
 
 describe("validators", () => {

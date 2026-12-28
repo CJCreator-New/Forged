@@ -1,6 +1,5 @@
 import { promises as fs } from "node:fs";
 import { z } from "zod";
-import { readModelsConfig } from "../config";
 import { callJson, callModel } from "../gateway";
 import { humanise, length as lengthFlag, linterSoftWarnings, trendMode, variants as variantsFlag } from "../features/flags";
 import { fetchTrends, formatTrendContext } from "../trends";
@@ -42,10 +41,6 @@ function modelLog(task: string, model: string): void {
   console.log(`[pipeline] task=${task} model=${model} status=ok`);
 }
 
-function configuredModel(task: string): string {
-  return readModelsConfig()[task]?.primary ?? "unknown";
-}
-
 const AngleSchema = z.object({
   title: z.string().min(1),
   hooks: z.array(z.string()).length(3),
@@ -82,7 +77,7 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
     }
   }
 
-  const { data: parsed } = await callJson("ideas", { user: userPrompt }, AnglesSchema);
+  const { data: parsed, model: ideasModel } = await callJson("ideas", { user: userPrompt }, AnglesSchema);
   const allowedUrls = new Set(trends.sourceUrls);
   const angles = parsed.map((a) => ({
     ...a,
@@ -91,7 +86,7 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
   const savedPath = await saveIdeas({
     date: input.date,
     topic,
-    model: configuredModel("ideas"),
+    model: ideasModel,
     angles,
     trendSources: trendOn ? trends.sourceUrls : [],
   });
@@ -165,9 +160,11 @@ async function draftOne(
 
   const n = variantsFlag();
   const candidates: { hook: string; body: string; lint: ReturnType<typeof lintBody> }[] = [];
+  let variantsModel: string | undefined;
   if (n === 2 || n === 3) {
     try {
-      const { data: list } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+      const { data: list, model: vModel } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+      variantsModel = vModel;
       const sorted = [...list].sort((a, b) => a.variant_index - b.variant_index).slice(0, n);
       for (const v of sorted) {
         const vb = stripFences(v.body);
@@ -193,6 +190,7 @@ async function draftOne(
     const rel = await saveVariant(
       {
         ...base,
+        model: variantsModel ?? model,
         body: c.body,
         variantIndex: i + 1,
         selected: i === chosen,
@@ -209,6 +207,8 @@ async function draftOne(
   const postRel = await savePost(
     {
       ...base,
+      model: chosen >= 0 && variantsModel ? variantsModel : model,
+      ...(chosen >= 0 ? { variantIndex: chosen + 1 } : {}),
       body,
       ...(humanised ? { rawBody: raw } : {}),
     },

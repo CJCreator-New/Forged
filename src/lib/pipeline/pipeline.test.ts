@@ -170,6 +170,8 @@ describe("generateAngles", () => {
     expect(r.draftable).toHaveLength(4);
     expect(r.draftable.every((a) => a.format === "text")).toBe(true);
     expect(existsSync(resolveContentPath(r.path))).toBe(true);
+    const saved = await readMarkdown(r.path);
+    expect(saved.data.model).toBe("test/json");
   });
 
   it("stops if the ideas file already exists", async () => {
@@ -252,6 +254,10 @@ describe("draftDaily", () => {
     expect(v1.data.selected).toBe(false);
     expect((v1.data.lint as { hard: string[] }).hard.join(" ")).toContain("H2");
     expect(v2.data.selected).toBe(true);
+    expect(v1.data.model).toBe("test/json");
+    expect(v2.data.model).toBe("test/json");
+    expect(post.data.variant_index).toBe(2);
+    expect(post.data.model).toBe("test/json");
   });
 
   it("emoji or em dash in the draft records a hard failure and no export", async () => {
