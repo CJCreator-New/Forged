@@ -206,8 +206,8 @@ describe("Alert", () => {
 
 describe("StatusText", () => {
   it("is a polite status line", () => {
-    expect(html(h(StatusText, {}, "Saved 2 files"))).toBe('<p role="status" class="text-sm text-muted">Saved 2 files</p>');
-    expect(html(h(StatusText, { ink: "success", size: "xs" }, "ok"))).toBe('<p role="status" class="text-meta text-success-text">ok</p>');
+    expect(html(h(StatusText, {}, "Saved 2 files"))).toBe('<p role="status" class="wrap-anywhere text-sm text-muted">Saved 2 files</p>');
+    expect(html(h(StatusText, { ink: "success", size: "xs" }, "ok"))).toBe('<p role="status" class="wrap-anywhere text-meta text-success-text">ok</p>');
   });
 });
 

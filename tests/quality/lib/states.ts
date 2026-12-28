@@ -78,8 +78,9 @@ function inspect(): Snapshot {
     .filter((el) => q.shown(el))
     .map(worded)
     .filter(Boolean);
+  const failureShown = Array.from(main.querySelectorAll("p, span, li, h2, h3")).some((el) => el.children.length === 0 && /^unavailable$|^could not /i.test(q.clean(el.textContent)) && q.shown(el) && !q.veiled(el));
   out.statuses = Array.from(main.querySelectorAll('[role="status"], [aria-live="polite"]'))
-    .filter((el) => q.shown(el) && !q.veiled(el))
+    .filter((el) => failureShown || (q.shown(el) && !q.veiled(el)))
     .map((el) => worded(el) || q.clean(el.getAttribute("aria-label")))
     .filter(Boolean);
   out.busy = Array.from(main.querySelectorAll('[aria-busy="true"]')).filter((el) => q.shown(el)).length;
