@@ -14,6 +14,7 @@ import {
   groupByDate,
   hardIssues,
   isReachDirty,
+  isStaleWeekReply,
   isValidIsoWeek,
   loggedValue,
   plural,
@@ -108,6 +109,59 @@ describe("week/helpers", () => {
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }
+  });
+
+  it("serializes cleared reach and followers as null instead of omitting, 0, or NaN", () => {
+    const cleared = buildPerfPostPayload({
+      postId: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      reach: "",
+      followers: "   ",
+    });
+    expect(cleared).toEqual({
+      post_id: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      reach: null,
+      followers: null,
+    });
+  });
+
+  it("omits unprovided, negative, and non-numeric reach and followers", () => {
+    const omitted = buildPerfPostPayload({
+      postId: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      reach: undefined,
+      followers: "not-a-number",
+    });
+    expect(omitted).toEqual({
+      post_id: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+    });
+    expect(
+      buildPerfPostPayload({
+        postId: "2026-11-28-linkedin",
+        date: "2026-11-28",
+        platform: "linkedin",
+        reach: "-5",
+        followers: "0",
+      }),
+    ).toEqual({
+      post_id: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      followers: 0,
+    });
+  });
+
+  it("treats replies with a mismatched week or superseded token as stale", () => {
+    expect(isStaleWeekReply("2026-W48", "2026-W48", 3, 3)).toBe(false);
+    expect(isStaleWeekReply("2026-W48", "2026-W49", 3, 3)).toBe(true);
+    expect(isStaleWeekReply("2026-W48", "2026-W48", 2, 3)).toBe(true);
+    expect(isStaleWeekReply("2026-W48", "2026-W49", 2, 3)).toBe(true);
   });
 });
 
