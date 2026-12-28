@@ -3,15 +3,28 @@ import { THEMES as THEME_PALETTES } from "../../lib/deck/themes";
 import {
   badColorFields,
   basePaletteOf,
+  bodyLine,
+  CHANNELS,
   clampIndex,
   colorOverrides,
+  colorSummary,
+  CORNERS,
+  deckRef,
   DEFAULT_SETTINGS,
   EMPTY_COLORS,
   FEATURES_LOAD_ERROR,
+  folderOf,
   initialSettings,
+  initialStage,
+  isPrefilled,
+  labelOf,
+  logoSummary,
+  plural,
   previewPalette,
+  renderGate,
   sampleSlides,
   settingsFromRows,
+  stageStates,
   str,
   type FeatureRow,
 } from "./options";
@@ -101,5 +114,75 @@ describe("helpers", () => {
   it("keeps only strings", () => {
     expect(str("a")).toBe("a");
     expect(str(1)).toBeNull();
+  });
+});
+
+describe("stages", () => {
+  it("starts on the look unless the page was prefilled", () => {
+    expect(initialStage(isPrefilled("", "", ""))).toBe("look");
+    expect(initialStage(isPrefilled("", "", "post"))).toBe("look");
+    expect(initialStage(isPrefilled("", "", "carousel"))).toBe("slides");
+    expect(initialStage(isPrefilled("AI ops", "", ""))).toBe("slides");
+    expect(initialStage(isPrefilled("", "An angle", ""))).toBe("slides");
+  });
+
+  it("marks one stage current and the others by what exists", () => {
+    expect(stageStates("look", 0, 0)).toEqual({ look: "current", slides: "todo", render: "todo" });
+    expect(stageStates("slides", 0, 0)).toEqual({ look: "done", slides: "current", render: "todo" });
+    expect(stageStates("render", 7, 0)).toEqual({ look: "done", slides: "done", render: "current" });
+    expect(stageStates("look", 7, 8)).toEqual({ look: "current", slides: "done", render: "done" });
+  });
+});
+
+describe("renderGate", () => {
+  it("is on only when the switch is on and saved", () => {
+    expect(renderGate(true, true)).toBe("on");
+    expect(renderGate(true, false)).toBe("unsaved");
+    expect(renderGate(false, false)).toBe("off");
+    expect(renderGate(false, true)).toBe("off");
+  });
+});
+
+describe("summaries", () => {
+  it("labelOf returns the label, or the raw value when unknown", () => {
+    expect(labelOf(CORNERS, "very-rounded")).toBe("Very rounded");
+    expect(labelOf(CHANNELS, "linkedin")).toBe("LinkedIn");
+    expect(labelOf([], "x")).toBe("x");
+  });
+
+  it("plural picks the noun by count", () => {
+    expect(plural(1, "file", "files")).toBe("1 file");
+    expect(plural(0, "file", "files")).toBe("0 files");
+    expect(plural(8, "file", "files")).toBe("8 files");
+  });
+
+  it("colorSummary counts custom colours and puts invalid ones first", () => {
+    expect(colorSummary(EMPTY_COLORS)).toEqual({ text: "Theme colours", bad: false });
+    expect(colorSummary({ ...EMPTY_COLORS, accent: "#ff0000", text: "#00ff00" })).toEqual({ text: "2 custom", bad: false });
+    expect(colorSummary({ ...EMPTY_COLORS, accent: "#ff0000", bg: "#12" })).toEqual({ text: "1 to fix", bad: true });
+  });
+
+  it("logoSummary joins the switch and the file kind", () => {
+    expect(logoSummary(false, { present: false, kind: null })).toBe("Off · no file");
+    expect(logoSummary(true, { present: true, kind: "png" })).toBe("On · PNG file");
+    expect(logoSummary(false, { present: true, kind: "svg" })).toBe("Off · SVG file");
+    expect(logoSummary(true, { present: true, kind: null })).toBe("On · no file");
+  });
+
+  it("folderOf returns the folder of the first file under content", () => {
+    expect(folderOf(["daily/2026-11-24/renders/linkedin/slide-01.png", "daily/2026-11-24/renders/linkedin/deck.pdf"])).toBe("content/daily/2026-11-24/renders/linkedin");
+    expect(folderOf(["slide-01.png"])).toBe("content");
+    expect(folderOf([])).toBe("content");
+  });
+
+  it("bodyLine joins the lines of a slide body and drops blank ones", () => {
+    expect(bodyLine("Where work waits\nWhy nobody sees it")).toBe("Where work waits · Why nobody sees it");
+    expect(bodyLine(" one \n\n two ")).toBe("one · two");
+    expect(bodyLine("")).toBe("");
+  });
+
+  it("deckRef names the date and channel, or says the date is missing", () => {
+    expect(deckRef("2026-11-24", "linkedin")).toBe("2026-11-24 · LinkedIn");
+    expect(deckRef("", "facebook")).toBe("no date yet · Facebook");
   });
 });

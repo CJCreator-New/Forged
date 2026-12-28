@@ -1,9 +1,10 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Button, Card } from "@/components/ui";
+import { Badge, IconButton, cx } from "@/components/ui";
 import type { Colors as Palette } from "@/lib/deck/themes";
 import type { Channel } from "@/lib/schemas/enums";
-import type { CarouselSettings, PreviewSlide } from "./options";
+import { CARDS, CHANNELS, CORNERS, PADDINGS, THEMES, labelOf, type CarouselSettings, type PreviewSlide } from "./options";
 import { cardStyle, paddingClass, radiusClass } from "./preview-style";
+import { SLIDE_SIZE, STAGE_WELL } from "./section";
 import type { LogoInfo } from "./use-logo";
 
 type Props = {
@@ -15,98 +16,92 @@ type Props = {
   index: number;
   isSample: boolean;
   onSelect: Dispatch<SetStateAction<number>>;
+  className?: string;
 };
 
-export function SlidePreview({ settings, palette: pc, logo, channel, slides, index, isSample, onSelect }: Props) {
+const CHIP = "rounded-xs border px-1.5 py-0.5 text-overline uppercase";
+
+export function SlidePreview({ settings, palette: pc, logo, channel, slides, index, isSample, onSelect, className }: Props) {
   const { theme, corner, card, padding, logoOn } = settings;
-  const currentSlide = slides[index];
+  const slide = slides[index];
   const lastIdx = slides.length - 1;
-  const navBtn = (label: string, step: (i: number) => number, disabled: boolean) =>
-    ({ type: "button", variant: "secondary-38-offset", "aria-label": label, onClick: () => onSelect(step), disabled }) as const;
+  const look = [
+    ["Theme", labelOf(THEMES, theme)],
+    ["Corners", labelOf(CORNERS, corner)],
+    ["Card", labelOf(CARDS, card)],
+    ["Padding", labelOf(PADDINGS, padding)],
+  ] as const;
 
   return (
-    <aside aria-label="Live 4:5 slide preview" className="lg:sticky lg:top-6 lg:col-span-5">
-      <Card pad="p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-semibold text-foreground">Live 4:5 Slide Preview</h2>
-            <p className="text-xs text-muted">Updates in real time from your theme &amp; styling controls</p>
-          </div>
-          <span
-            className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-              isSample ? "border-border bg-background text-muted" : "border-success-border bg-success-bg text-success-text"
-            }`}
-          >
-            {isSample ? "Sample preview" : "Generated deck"}
-          </span>
-        </div>
+    <aside aria-label="Live 4:5 slide preview" className={cx("grid min-w-0 grid-cols-1 gap-3", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-foreground">Live preview</h2>
+        <Badge tone={isSample ? "neutral" : "success"} icon={isSample ? "eye" : "circle-check"}>
+          {isSample ? "Sample preview" : "Generated deck"}
+        </Badge>
+      </div>
 
-        <div className="mt-4 flex items-center justify-center rounded-xl border border-border bg-background p-4 sm:p-6">
-          <div
-            className={`flex aspect-[4/5] w-full max-w-[340px] flex-col justify-between transition-all duration-200 ${radiusClass(corner)} ${paddingClass(padding)}`}
-            style={cardStyle(card, pc)}
-          >
+      <div className={STAGE_WELL}>
+        <div className={cx("@container ring-1 ring-border", SLIDE_SIZE, radiusClass(corner))}>
+          <div className={cx("flex aspect-4/5 flex-col justify-between overflow-hidden", radiusClass(corner), paddingClass(padding))} style={cardStyle(card, pc)}>
             <div className="flex items-center justify-between gap-2">
-              <span className="rounded border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider" style={{ borderColor: pc.accent, color: pc.accent }}>
-                {currentSlide.type}
+              <span className={CHIP} style={{ borderColor: pc.accent, color: pc.accent }}>
+                {slide.type}
               </span>
               <div className="flex items-center gap-2">
                 {logoOn && (
-                  <span className="rounded border px-1.5 py-0.5 text-[10px] font-medium uppercase" style={{ borderColor: `${pc.muted}55`, color: pc.muted }}>
-                    {logo.present && logo.kind ? `${String(logo.kind).toUpperCase()} Logo` : "Logo"}
+                  <span className={CHIP} style={{ borderColor: `${pc.muted}55`, color: pc.muted }}>
+                    {logo.present && logo.kind ? `${logo.kind.toUpperCase()} Logo` : "Logo"}
                   </span>
                 )}
-                <span className="font-mono text-[11px]" style={{ color: pc.muted }}>
+                <span className="font-mono text-xs tabular-nums" style={{ color: pc.muted }}>
                   {index + 1}/{slides.length}
                 </span>
               </div>
             </div>
 
-            <div className="my-auto py-3">
+            <div className="my-auto min-w-0 py-2">
               <div className="mb-3 h-1 w-10 rounded-full" style={{ backgroundColor: pc.accent }} />
-              <h3 className="text-lg font-bold leading-snug tracking-tight sm:text-xl">{currentSlide.title}</h3>
-              {currentSlide.body && (
-                <p className="mt-3 whitespace-pre-line text-xs leading-relaxed sm:text-sm" style={{ color: pc.muted }}>
-                  {currentSlide.body}
+              <h3 className="line-clamp-4 text-base font-bold tracking-tight wrap-break-word @3xs:text-lg @xs:text-xl">{slide.title}</h3>
+              {slide.body && (
+                <p className="mt-2 line-clamp-4 text-xs whitespace-pre-line wrap-break-word @3xs:text-meta @xs:text-sm" style={{ color: pc.muted }}>
+                  {slide.body}
                 </p>
               )}
             </div>
 
-            <div className="flex items-center justify-between border-t pt-3 text-[11px]" style={{ borderColor: `${pc.muted}33`, color: pc.muted }}>
-              <span className="capitalize">{channel}</span>
+            <div className="flex items-center justify-between gap-2 border-t pt-3 text-xs" style={{ borderColor: `${pc.muted}33`, color: pc.muted }}>
+              <span>{labelOf(CHANNELS, channel)}</span>
               <div className="flex items-center gap-1" aria-hidden="true">
                 {slides.map((_, idx) => (
                   <span
                     key={idx}
-                    className="h-1.5 rounded-full transition-all"
-                    style={{
-                      width: idx === index ? "14px" : "6px",
-                      backgroundColor: idx === index ? pc.accent : `${pc.muted}55`,
-                    }}
+                    className={cx("h-1.5 rounded-full", idx === index ? "w-3.5" : "w-1.5")}
+                    style={{ backgroundColor: idx === index ? pc.accent : `${pc.muted}55` }}
                   />
                 ))}
               </div>
             </div>
           </div>
         </div>
+      </div>
 
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <Button {...navBtn("Previous slide", (i) => Math.max(0, i - 1), index === 0)}>Prev slide</Button>
-          <span className="font-mono text-xs text-muted">
-            Slide {index + 1} of {slides.length}
-          </span>
-          <Button {...navBtn("Next slide", (i) => Math.min(lastIdx, i + 1), index >= lastIdx)}>Next slide</Button>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <IconButton label="Previous slide" icon="chevron-left" variant="secondary" disabled={index === 0} onClick={() => onSelect((i) => Math.max(0, i - 1))} />
+        <p className="text-sm text-muted tabular-nums">
+          Slide {index + 1} of {slides.length}
+        </p>
+        <IconButton label="Next slide" icon="chevron-right" variant="secondary" disabled={index >= lastIdx} onClick={() => onSelect((i) => Math.min(lastIdx, i + 1))} />
+      </div>
 
-        <dl className="mt-4 grid grid-cols-2 gap-2 border-t border-border pt-4 text-xs sm:grid-cols-4">
-          {Object.entries({ Theme: theme, Corners: corner, Card: card, Padding: padding }).map(([term, val]) => (
-            <div key={term} className="rounded-md bg-background px-2.5 py-2">
-              <dt className="text-xs uppercase tracking-wider text-muted">{term}</dt>
-              <dd className="mt-0.5 truncate font-medium text-foreground">{val}</dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-3">
+        {look.map(([term, value]) => (
+          <div key={term} className="grid min-w-0 content-start gap-0.5">
+            <dt className="text-overline text-subtle uppercase">{term}</dt>
+            <dd className="text-meta font-medium text-foreground">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </aside>
   );
 }
