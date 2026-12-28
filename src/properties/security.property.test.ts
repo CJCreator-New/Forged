@@ -114,6 +114,14 @@ describe("local guard", () => {
       }),
     ));
 
+  it.each([
+    { host: "localhost:99999" },
+    { host: "localhost", "x-forwarded-for": "127.0.0.999" },
+    { host: "localhost", "x-real-ip": "127.0.0.256" },
+  ])("rejects out-of-range octets and ports: %o", (headers) => {
+    expect(isLocalRequest(new Headers(headers))).toBe(false);
+  });
+
   it("still lets genuine loopback requests through (guard is not trivially closed)", () =>
     check(
       fc.property(
