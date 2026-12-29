@@ -178,7 +178,7 @@ test.describe("week planner: brief and generation", () => {
       "POST /api/week": async () => {
         await hold.p;
         generated = true;
-        return { ok: true };
+        return { ok: true, action: "all", posts: { total: 21, succeeded: 21, failed: 0, skipped: 0, failures: [] } };
       },
     };
     const calls = await setup(page, table);
@@ -235,8 +235,11 @@ test.describe("week planner: brief and generation", () => {
     const table: ApiTable = {
       ...baseTable(() => state),
       "POST /api/week": (_r: Route, body: unknown) => {
-        state = (body as { action: string }).action === "pillar" ? withPillar() : fullWeek();
-        return { ok: true };
+        const action = (body as { action: string }).action;
+        state = action === "pillar" ? withPillar() : fullWeek();
+        return action === "pillar"
+          ? { ok: true, action }
+          : { ok: true, action, total: 21, succeeded: 21, failed: 0, skipped: 0, failures: [] };
       },
     };
     const calls = await setup(page, table);
@@ -442,7 +445,7 @@ test.describe("week planner: pillar", () => {
     await goal(page).fill("Typed unsaved goal");
     await tab(page, "Pillar").click();
     await page.getByRole("button", { name: "Edit pillar" }).click();
-    await page.getByLabel("Pillar draft (markdown)").fill("Updated pillar.");
+    await page.getByLabel("Pillar draft text").fill("Updated pillar.");
     await page.getByRole("button", { name: "Save pillar" }).click();
     await expect(toast(page, "Saved pillar.md.")).toBeVisible();
     await tab(page, "Brief").click();
@@ -684,15 +687,15 @@ test.describe("week planner: schedule and post cards", () => {
   test("generating posts reports how many reviewed posts were kept", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(fullWeek()),
-      "POST /api/week": () => ({ ok: true, action: "posts", skipped: 2 }),
+      "POST /api/week": () => ({ ok: true, action: "posts", total: 21, succeeded: 19, failed: 0, skipped: 2, failures: [] }),
     };
     await setup(page, table);
     await tab(page, "Pillar").click();
     await page.getByRole("button", { name: "Generate 21 posts from pillar" }).click();
-    await expect(toast(page, "21 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.")).toBeVisible();
+    await expect(toast(page, "19 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.")).toBeVisible();
   });
 
-  test("edit rating: maps 1-5 to the API enum, clears, and shows the saved rating", async ({ page }) => {
+  test("edit rating: sends 1-5 as numbers, clears, and shows the saved rating", async ({ page }) => {
     const target = { date: DATES[2], channel: "facebook" as const };
     const table: ApiTable = {
       ...baseTable(fullWeek({ [`${DATES[0]}|linkedin`]: { edit_rating: "light" } })),
@@ -714,7 +717,7 @@ test.describe("week planner: schedule and post cards", () => {
 
     await select.selectOption("4");
     await expect(c.getByRole("status")).toHaveText("Saved rating (4/5).");
-    await expect(select).toHaveValue("5");
+    await expect(select).toHaveValue("4");
     await select.selectOption("3");
     await expect(c.getByRole("status")).toHaveText("Saved rating (3/5).");
     await select.selectOption("1");
@@ -723,9 +726,9 @@ test.describe("week planner: schedule and post cards", () => {
     await expect(c.getByRole("status")).toHaveText("Cleared rating.");
 
     expect(bodiesOf(calls, "PATCH /api/week")).toEqual([
-      { week: WEEK, date: target.date, channel: target.channel, edit_rating: "as-is" },
-      { week: WEEK, date: target.date, channel: target.channel, edit_rating: "light" },
-      { week: WEEK, date: target.date, channel: target.channel, edit_rating: "rewrite" },
+      { week: WEEK, date: target.date, channel: target.channel, edit_rating: 4 },
+      { week: WEEK, date: target.date, channel: target.channel, edit_rating: 3 },
+      { week: WEEK, date: target.date, channel: target.channel, edit_rating: 1 },
       { week: WEEK, date: target.date, channel: target.channel, edit_rating: null },
     ]);
   });
@@ -933,6 +936,7 @@ test.describe("week planner: ZIP export", () => {
       },
     };
     await setup(page, table);
+    await scheduleTab(page).click();
     await expect(page.getByText("21 posts · 0 reviewed · 0 exported")).toBeVisible();
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export week" }).click();
