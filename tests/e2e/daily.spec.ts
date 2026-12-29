@@ -1032,6 +1032,35 @@ test.describe("daily: channel actions", () => {
     expect(bodies(calls, "POST /api/export/post")).toEqual([]);
   });
 
+  test("a health claim can be overridden for the exact text shown, and editing the text turns the override off", async ({ page }) => {
+    const claim = { id: "H4", message: 'Medical claim: "treats thyroid".' };
+    const calls = await open(
+      page,
+      drafted({
+        "POST /api/lint": { hard: [claim], soft: [], passed: false },
+        "POST /api/export/post": { path: `daily/${DATE}/linkedin.md`, date: DATE, platform: "linkedin", markdown: "x" },
+      }),
+    );
+    await toDrafts(page);
+    const li = await card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Check LinkedIn draft again" }).click();
+    const exportButton = li.getByRole("button", { name: "Export post" });
+    const override = li.getByRole("checkbox", { name: "Override health claim block for this post" });
+    await expect(exportButton).toBeDisabled();
+    await override.check();
+    await expect(exportButton).toBeEnabled();
+    await li.getByRole("button", { name: "Edit LinkedIn draft", exact: true }).click();
+    const box = li.getByRole("textbox", { name: "LinkedIn draft body" });
+    const text = await box.inputValue();
+    await box.fill("Different claim.");
+    await expect(override).not.toBeChecked();
+    await expect(exportButton).toBeDisabled();
+    await box.fill(text);
+    await override.check();
+    await exportButton.click();
+    await expect.poll(() => bodies(calls, "POST /api/export/post")).toEqual([{ date: DATE, channel: "linkedin", overrideHealthClaims: true }]);
+  });
+
   test("Export post re-enables once a new check clears the blocking issues", async ({ page }) => {
     await open(page, drafted({ "POST /api/lint": { hard: [], soft: [], passed: true } }));
     await toDrafts(page);

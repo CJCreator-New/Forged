@@ -35,7 +35,7 @@ import { CONTENT_ROOT, resolveContentPath } from "../../../lib/store/paths";
 import { LOG_FILE, upsertLogEntry } from "../../../lib/store/log";
 import { updateDailyPostMeta } from "../../../lib/pipeline/daily-actions";
 import { savePost } from "../../../lib/store/posts";
-import { saveWeekPost, saveWeekPostUnless, updateWeekPost } from "../../../lib/store/weeks";
+import { readWeekPost, saveWeekPost, saveWeekPostUnless, updateWeekPost } from "../../../lib/store/weeks";
 import { FEATURE_DEFAULTS } from "../../../lib/features/defaults";
 import * as flags from "../../../lib/features/flags";
 import { DELETE, GET, POST } from "./route";
@@ -406,7 +406,7 @@ describe("/api/perf week post IDs", () => {
     await updateDailyPostMeta({ date: WEEK_DATE, platform: "linkedin", edit_rating: null });
     let rows = await synced();
     expect([rows[NEW_ID].edit_rating, rows[OLD_ID].edit_rating]).toEqual([null, null]);
-    await saveWeekPostUnless({ ...base, week: WEEK, body: "Rewritten" }, new Set());
+    await saveWeekPostUnless({ ...base, week: WEEK, body: "Rewritten" }, new Set(), await readWeekPost(WEEK, WEEK_DATE, "linkedin"));
     expect((await synced())[NEW_ID].edit_rating).toBeNull();
 
     await save(NEW_ID, { reach: 150 });

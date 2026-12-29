@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Alert, Button, Card, Dialog } from "@/components/ui";
+import { Alert, Button, Card, Checkbox, Dialog } from "@/components/ui";
 import { ActionsBar } from "./actions-bar";
 import { CardError, CardStatus, DraftNotes } from "./card-messages";
 import { channelStatus, type ChannelSnapshot } from "./channel-status";
@@ -60,10 +60,15 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
   const { activeLength } = length;
   const humanise = useHumanise(r, date, core, { body, reviewRequired, activeLength });
   const variants = useVariants(r, date, core, { body, usedTopic, picked, activeLength });
+  const [allowedText, setAllowedText] = useState<string | null>(null);
   const [last, setLast] = useState<Attempt | null>(null);
 
   const hasPath = r.path !== "";
-  const { hard, passed } = core.lint;
+  const { hard } = core.lint;
+  const hasHealthClaim = hard.some((issue) => issue.id === "H4");
+  const healthClaimAllowed = hasHealthClaim && allowedText === body.currentBody;
+  const blocked = hard.some((issue) => !(healthClaimAllowed && issue.id === "H4"));
+  const passed = core.lint.passed || (healthClaimAllowed && !blocked);
   const chars = body.currentBody.length;
   const status = channelStatus({
     hasPath,
@@ -100,7 +105,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
     selectVariant: variants.select,
     revertOriginal: variants.revertToOriginal,
     regenerate: length.regenerate,
-    exportPost: () => meta.exportPost(body.saveEdits),
+    exportPost: () => meta.exportPost(body.saveEdits, healthClaimAllowed),
     relint: handleRelint,
     reviewRequired: (next) => meta.changeReviewRequired(next, relint),
     reviewed: meta.changeReviewed,
@@ -168,6 +173,11 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
               <DraftBody name={name} body={body.currentBody} editing={body.editing} busy={core.isBusy} onChange={body.setCurrentBody} />
             </div>
             <div className="border-t border-border p-4 sm:px-6">
+              {hasHealthClaim && (
+                <Checkbox checked={healthClaimAllowed} disabled={core.isBusy} onChange={(e) => setAllowedText(e.target.checked ? body.currentBody : null)}>
+                  Override health claim block for this post
+                </Checkbox>
+              )}
               <ActionsBar
                 name={name}
                 busy={core.busy}
@@ -177,9 +187,9 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
                 onGenerateVariants={() => attempt("draft", (a) => a.variants())}
                 onRegenerateLength={() => attempt("draft", (a) => a.regenerate())}
                 onExport={() => attempt("draft", (a) => a.exportPost())}
-                exportDisabled={core.isBusy || !date || hard.length > 0}
-                blocked={hard.length > 0}
-                describedBy={hard.length > 0 ? hardListId : undefined}
+                exportDisabled={core.isBusy || !date || blocked}
+                blocked={blocked}
+                describedBy={blocked ? hardListId : undefined}
               />
               <CardError message={errorIn("draft")} onRetry={retry} disabled={core.isBusy} size="sm" />
               <DraftNotes humaniseNote={humanise.humaniseNote} variantNote={variants.variantNote} />

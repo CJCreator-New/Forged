@@ -62,10 +62,10 @@ export function useReviewMeta(r: DraftResult, date: string, core: CardCore) {
     done(`Saved edit rating (${nextRating} of 5).`);
   }
 
-  async function exportPost(saveEdits: () => Promise<boolean>) {
+  async function exportPost(saveEdits: () => Promise<boolean>, overrideHealthClaims: boolean) {
     if (!(await saveEdits())) return;
     const err = (d: unknown) => reasonsOrError(d, "Could not export the post.");
-    const data = await act("export", "POST /api/export/post", { date, channel: r.platform }, { err });
+    const data = await act("export", "POST /api/export/post", { date, channel: r.platform, ...(overrideHealthClaims ? { overrideHealthClaims } : {}) }, { err });
     if (!data) return;
     const pathStr = exportedPath(data.path);
     setExported(true);
