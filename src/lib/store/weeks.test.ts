@@ -111,6 +111,16 @@ describe("weeks store", () => {
     expect(pillar.body.trim()).toBe("Long form pillar content here.");
   });
 
+  it("drops the health claim override when the text changes, and keeps it for other edits", async () => {
+    const date = DATES[0];
+    await saveWeekPost({ week: WEEK, date, platform: "linkedin", topic: "t", angle: "a", length: "short", humanised: false, format: "text", model: "m", body: "Old text." });
+    await updateWeekPost(WEEK, date, "linkedin", { health_claim_override: true });
+    await updateWeekPost(WEEK, date, "linkedin", { edit_rating: 4, body: "Old text." });
+    expect((await readWeekPost(WEEK, date, "linkedin"))?.data.health_claim_override).toBe(true);
+    await updateWeekPost(WEEK, date, "linkedin", { body: "New text: this cures cancer." });
+    expect((await readWeekPost(WEEK, date, "linkedin"))?.data.health_claim_override).toBeUndefined();
+  });
+
   it("saves, reads, lists, and updates week posts and decks", async () => {
     const day0 = DATES[0];
     const rel = await saveWeekPost({
@@ -295,5 +305,25 @@ describe("weeks store", () => {
     await savePillar(WEEK, { topic: "Ops", angle: "V3", model: "manual", body: "Third pillar" }, { confirmReplace: true });
     const backupsAfter = (await fs.readdir(weekFolder)).filter((name) => name.startsWith("pillar.backup-") && name.endsWith(".md"));
     expect(backupsAfter).toHaveLength(2);
+  });
+
+  it("backs up brief.md only when its content changes, and reading and listing weeks ignore the backups", async () => {
+    const folder = resolveContentPath(`weeks/${WEEK}`);
+    const briefBackups = async () => (await fs.readdir(folder)).filter((name) => name.startsWith("brief.backup-"));
+
+    await saveBrief(WEEK, { goal: "First goal", topic: "Ops" });
+    await saveBrief(WEEK, { goal: "First goal", topic: "Ops" });
+    expect(await briefBackups()).toEqual([]);
+
+    const original = await fs.readFile(path.join(folder, "brief.md"), "utf8");
+    await saveBrief(WEEK, { goal: "Second goal", topic: "Ops" });
+    const backups = await briefBackups();
+    expect(backups).toHaveLength(1);
+    expect(await fs.readFile(path.join(folder, backups[0]), "utf8")).toBe(original);
+
+    const state = await readWeekState(WEEK);
+    expect(state.brief?.data.goal).toBe("Second goal");
+    expect(state.days).toEqual([]);
+    expect((await listWeeks()).filter((w) => w === WEEK)).toEqual([WEEK]);
   });
 });

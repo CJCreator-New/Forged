@@ -79,6 +79,9 @@ describe("POST /api/export/[week]", () => {
       data: { id: `${DATE}-instagram`, platform: "instagram", status: "draft", review_required: true },
       body: "\nUnreviewed post.\n",
     });
+    for (const name of ["brief", "pillar"]) {
+      await writeMarkdown(`weeks/${WEEK}/${name}.backup-2099-11-30T10-00-00-000Z.md`, { data: {}, body: "\nOld copy.\n" });
+    }
 
     const res = await POST(new Request(`http://127.0.0.1:3000/api/export/${WEEK}`, { method: "POST", headers: LOCAL }), {
       params: Promise.resolve({ week: WEEK }),
@@ -89,6 +92,7 @@ describe("POST /api/export/[week]", () => {
 
     const buf = Buffer.from(await res.arrayBuffer());
     const entries = listAndReadZip(buf);
+    expect(Object.keys(entries).sort()).toEqual(["README.md", `days/${DATE}/linkedin.md`]);
     expect(entries["README.md"]).toContain(`# Postline Week Export: ${WEEK}`);
     expect(entries["README.md"]).toContain(`${DATE} (instagram)`);
     expect(entries[`days/${DATE}/linkedin.md`]).toContain("status: exported");

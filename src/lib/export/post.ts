@@ -1,5 +1,6 @@
 import type { Platform } from "../store/daily";
-import { formatMarkdown, updateMarkdown } from "../store/markdown";
+import { formatMarkdown } from "../store/markdown";
+import { updatePostFile } from "../store/weeks";
 import {
   ExportBlockedError,
   ExportNotFoundError,
@@ -35,7 +36,7 @@ export async function exportPost(input: ExportPostInput): Promise<ExportPostResu
   const relPath = resolvePostRelativePath(target);
 
   let softWarnings: string[] = [];
-  const updatedDoc = await updateMarkdown(relPath, (doc) => {
+  const updatedDoc = await updatePostFile(relPath, (doc) => {
     const gate = evaluatePostExportGate(doc, target.channel, {
       overrideHealthClaims: input.overrideHealthClaims === true,
     });

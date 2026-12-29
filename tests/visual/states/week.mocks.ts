@@ -150,7 +150,7 @@ export const perfBelow = { enabled: true, active: false, loggedCount: 0, thresho
 
 const entry = (day: number, channel: Channel, reach: number, followers: number) => ({
   date: DATES[day],
-  post_id: `${DATES[day]}-${channel}`,
+  post_id: `${WEEK}-${DATES[day]}-${channel}`,
   platform: channel,
   topic: "Operations",
   format: "text",

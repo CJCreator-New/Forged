@@ -67,6 +67,10 @@ export function variantPath(date: string, platform: string, index: number): stri
   return `${dailyDir(date)}/variants/${assertPlatform(platform)}-v${assertVariantIndex(index)}.md`;
 }
 
+export function originalPath(date: string, platform: string): string {
+  return `${dailyDir(date)}/variants/${assertPlatform(platform)}-original.md`;
+}
+
 export function rawPath(date: string, platform: string): string {
   return `${dailyDir(date)}/raw/${assertPlatform(platform)}.md`;
 }

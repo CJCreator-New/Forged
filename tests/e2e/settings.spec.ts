@@ -49,7 +49,7 @@ const keyStatus = (page: Page, env: string) => keysTable(page).getByRole("row", 
 const patches = (calls: { key: string; body: unknown }[]) => calls.filter((c) => c.key === "PATCH /api/features");
 const saveBar = (page: Page) => main(page).locator("form div").filter({ has: page.getByRole("button", { name: /^(Save settings|Saving…)$/ }) }).last();
 const save = (page: Page) => page.getByRole("button", { name: "Save settings" }).click();
-const saved = (page: Page) => expect(main(page).getByRole("status").filter({ hasText: "Saved settings to config/features.json." })).toBeVisible();
+const saved = (page: Page) => expect(main(page).getByRole("status").filter({ hasText: "Saved settings to config/features.local.json." })).toBeVisible();
 
 async function pick(page: Page, group: string, option: string) {
   await radioGroup(page, group).getByText(option, { exact: true }).click();
@@ -184,7 +184,7 @@ test.describe("settings: load", () => {
     await saved(page);
     await expect(humanise).toHaveAccessibleDescription(/On by default\.$/);
     await expect(main(page).getByText("Unsaved", { exact: true })).toHaveCount(0);
-    await expect(page.getByText("Saved in config/features.json")).toBeVisible();
+    await expect(page.getByText("Saved in config/features.local.json")).toBeVisible();
     await expect(humanise).not.toBeChecked();
   });
 

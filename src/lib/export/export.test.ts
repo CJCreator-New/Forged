@@ -471,9 +471,7 @@ describe("exportWeekZip", () => {
         { type: "cover", title: "Stale Deck", body: "Stale body", icon: null },
         { type: "cta", title: "CTA", body: "Bye", icon: null },
       ],
-    });
-    const older = new Date(Date.now() - 60_000);
-    await fs.utimes(resolveContentPath(staleDeckRel), older, older);
+    }, { postBody: "The caption before the update." });
 
     const result = await exportWeekZip(WEEK);
     expect(result.exportedPosts).toHaveLength(2);

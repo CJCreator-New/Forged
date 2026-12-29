@@ -87,6 +87,7 @@ describe("/api/pick", () => {
       body: "Post body",
       rawBody: "Raw body",
       variants: [],
+      original: "Post body",
     });
     const res = await GET(new Request("http://127.0.0.1:3000/api/pick?date=2099-05-10&platform=linkedin", { headers: localHeaders }));
     expect(res.status).toBe(200);

@@ -7,6 +7,7 @@ import { reasonsOrError } from "@/lib/client/parsers";
 import { actionReducer, initialActionState, runAction, type ActionEvent, type ActionState } from "@/lib/client/use-action";
 import type { Channel } from "@/lib/schemas/enums";
 import type { WeekDayPostEntry } from "@/lib/schemas/week";
+import { CHANGED_NOTE } from "./helpers";
 
 export type PostBusy = "patch" | "regen" | "export";
 export type PostTarget = { week: string; date: string; channel: Channel };
@@ -26,6 +27,7 @@ type Deps = {
 
 const NET = "Could not reach the app.";
 const SKIPPED = "Not regenerated: this post is already reviewed or exported, so it was kept as is.";
+const CHANGED = "Not regenerated: this post changed while it was being rewritten, so your version was kept as it is.";
 const IDLE = initialActionState<PostBusy>();
 
 export const postKey = (t: PostTarget) => `${t.week}|${t.date}|${t.channel}`;
@@ -102,7 +104,9 @@ export function usePostActions({ onPostUpdated, onRefreshWeek, onRatingSaved }: 
       return false;
     }
     if (r.data.result?.skipped === true) {
-      note(target, SKIPPED);
+      const changed = r.data.result.notes.includes(CHANGED_NOTE);
+      if (changed) await onRefreshWeek();
+      note(target, changed ? CHANGED : SKIPPED);
       return "skipped";
     }
     await onRefreshWeek();

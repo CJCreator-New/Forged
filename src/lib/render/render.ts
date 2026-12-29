@@ -8,6 +8,7 @@ import { hasEmDash, hasEmoji } from "../linter";
 import { LOGO_ASSET_PATHS, validateLogoFile } from "../assets/logo";
 import { resolveIconSvgs } from "../icons";
 import { assertWeek } from "../schemas/calendar";
+import { DECK_HASH_FILE, deckHash } from "../store/decks";
 import { resolveContentPath } from "../store/paths";
 import { buildDeckHtml, buildSlideHtml, type HtmlOptions, type LogoRenderOptions } from "./html";
 
@@ -225,6 +226,7 @@ export async function renderDeck(input: RenderInput, opts: { idleTimeoutMs?: num
 
       fs.writeFileSync(resolveContentPath(tmpRel("alt.txt")), altText(deck) + "\n", { encoding: "utf8", flag: "wx" });
       files.push(rel("alt.txt"));
+      fs.writeFileSync(resolveContentPath(tmpRel(DECK_HASH_FILE)), `${deckHash(deck)}\n`, "utf8");
 
       if (fs.existsSync(dir)) {
         if (fs.readdirSync(dir).length > 0) {

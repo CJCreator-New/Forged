@@ -13,7 +13,7 @@ import {
   type PostLength,
   type PostStatus,
 } from "../schemas/enums";
-import { parseFrontmatter, parsePostFrontmatter } from "../schemas/post";
+import { parseFrontmatter, parsePostFrontmatter, setEditRating, type UnreadableFile } from "../schemas/post";
 import {
   BriefFrontmatterSchema,
   PillarFrontmatterSchema,
@@ -26,10 +26,12 @@ import {
 } from "../schemas/week";
 import { PLATFORMS, assertDate, assertPlatform } from "./daily";
 import { withFileLock, writeFileAtomic } from "./atomic";
+import { postTextHash } from "./decks";
 import { isEnoent, pathExists } from "./fs-utils";
 import { ConflictError, NotFoundError } from "../http/errors";
 import { formatMarkdown, readMarkdown, updateMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
+import { isYamlError, throwUnreadable, toUnreadable } from "./unreadable";
 import type { PostDoc } from "./posts";
 import {
   briefFrontmatter,
@@ -39,7 +41,7 @@ import {
   type WeekBriefInput,
   type WeekPillarInput,
 } from "./week-format";
-import { briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
+import { briefBackupPath, briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
 
 export { assertDateInWeek, assertWeek, getWeekDates } from "../schemas/calendar";
 export { EDIT_RATINGS, type EditRating } from "../schemas/enums";
@@ -96,10 +98,25 @@ export async function listWeeks(): Promise<string[]> {
   return weeks.sort((a, b) => b.localeCompare(a));
 }
 
+async function ignoreMissing<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (err) {
+    if (isEnoent(err) || err instanceof NotFoundError) return null;
+    throw err;
+  }
+}
+
+export async function assertPlanReadable(week: string): Promise<void> {
+  await ignoreMissing(readBrief(week));
+  await ignoreMissing(readPillar(week));
+}
+
 export async function readBrief(week: string): Promise<WeekBriefDoc> {
   const rel = briefPath(week);
-  const doc = await readMarkdown(rel);
-  return { path: rel, data: parseFrontmatter(BriefFrontmatterSchema, doc.data, rel), body: doc.body };
+  return readMarkdown(rel)
+    .then((doc) => ({ path: rel, data: parseFrontmatter(BriefFrontmatterSchema, doc.data, rel), body: doc.body }))
+    .catch(throwUnreadable(rel));
 }
 
 export async function saveBrief(week: string, brief: WeekBriefInput | string): Promise<string> {
@@ -114,20 +131,34 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
   if (format !== "text" && format !== "carousel") {
     throw new Error("format must be text or carousel.");
   }
-  const data = briefFrontmatter(w, obj, format, new Date().toISOString());
-  await writeMarkdown(rel, { data, body: formatBriefBody(obj) });
+  await ignoreMissing(readBrief(w));
+  const now = new Date().toISOString();
+  const next = formatMarkdown({ data: briefFrontmatter(w, obj, format, now), body: formatBriefBody(obj) });
+  const abs = resolveContentPath(rel);
+  const withoutUpdated = (raw: string) => raw.replace(/^updated: .*$/m, "");
+  await withFileLock(abs, async () => {
+    const existingRaw = await fs.readFile(abs, "utf8").catch((err) => {
+      if (isEnoent(err)) return null;
+      throw err;
+    });
+    if (existingRaw !== null && withoutUpdated(existingRaw) !== withoutUpdated(next)) {
+      await writeBackup((stamp) => briefBackupPath(w, stamp), existingRaw, now);
+    }
+    await writeFileAtomic(abs, next);
+  });
   return rel;
 }
 
 export async function readPillar(week: string): Promise<WeekPillarDoc> {
   const rel = pillarPath(week);
-  const doc = await readMarkdown(rel).catch((err) => {
-    if (isEnoent(err)) {
-      throw new NotFoundError("Pillar draft not found for this week. Generate the pillar first.");
-    }
-    throw err;
-  });
-  return { path: rel, data: parseFrontmatter(PillarFrontmatterSchema, doc.data, rel), body: doc.body };
+  return readMarkdown(rel)
+    .then((doc) => ({ path: rel, data: parseFrontmatter(PillarFrontmatterSchema, doc.data, rel), body: doc.body }))
+    .catch((err) => {
+      if (isEnoent(err)) {
+        throw new NotFoundError("Pillar draft not found for this week. Generate the pillar first.");
+      }
+      throw toUnreadable(rel, err);
+    });
 }
 
 export async function updatePillarBody(week: string, body: string): Promise<string> {
@@ -144,7 +175,7 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
       const parsed = matter(raw, {});
       data = parseFrontmatter(PillarFrontmatterSchema, parsed.data, rel);
     } catch (err) {
-      if (!isEnoent(err)) throw err;
+      if (!isEnoent(err)) throw toUnreadable(rel, err);
     }
     const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : undefined);
     const nextData = pillarFrontmatter(
@@ -163,10 +194,10 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
   return rel;
 }
 
-async function writePillarBackup(week: string, raw: string, now: string): Promise<string> {
+async function writeBackup(pathFor: (stamp: string) => string, raw: string, now: string): Promise<string> {
   for (let i = 1; ; i++) {
     const stamp = i === 1 ? now : `${now}-${i}`;
-    const rel = pillarBackupPath(week, stamp);
+    const rel = pathFor(stamp);
     const abs = resolveContentPath(rel);
     if (!(await pathExists(abs))) {
       await writeFileAtomic(abs, raw);
@@ -200,7 +231,8 @@ export async function savePillar(
       if (!opts?.confirmReplace) {
         throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
       }
-      await writePillarBackup(w, existingRaw, now);
+      await readPillar(w);
+      await writeBackup((stamp) => pillarBackupPath(w, stamp), existingRaw, now);
     }
     await writeFileAtomic(abs, formatMarkdown({ data, body: formatPillarBody(input.body) }));
   });
@@ -213,8 +245,9 @@ export async function readWeekPost(
   platform: string,
 ): Promise<PostDoc> {
   const rel = weekPostPath(week, date, platform);
-  const doc = await readMarkdown(rel);
-  return { path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body };
+  return readMarkdown(rel)
+    .then((doc) => ({ path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body }))
+    .catch(throwUnreadable(rel));
 }
 
 function buildWeekPostDoc(input: WeekPostInput): {
@@ -285,6 +318,7 @@ export async function saveWeekPost(input: WeekPostInput): Promise<string> {
 export async function saveWeekPostUnless(
   input: WeekPostInput,
   protectedStatuses: ReadonlySet<string>,
+  before: PostDoc | null,
 ): Promise<{ path: string; skippedStatus: string | null; existingData: Record<string, unknown> }> {
   const { w, d, p, rel, doc } = buildWeekPostDoc(input);
   const abs = resolveContentPath(rel);
@@ -296,8 +330,17 @@ export async function saveWeekPostUnless(
       if (status && protectedStatuses.has(status)) {
         return { path: rel, skippedStatus: status, existingData: parsed.data };
       }
+      parsePostFrontmatter(parsed.data, rel);
+      if (parsed.data.edit_rating_cleared === true) doc.data.edit_rating_cleared = true;
+      const sameRating = normalizeEditRating(parsed.data.edit_rating) === normalizeEditRating(before?.data.edit_rating);
+      if (parsed.content !== before?.body || !sameRating) {
+        return { path: rel, skippedStatus: "changed", existingData: parsed.data };
+      }
+      if (parsed.data.review_required !== before.data.review_required) {
+        doc.data.review_required = parsed.data.review_required;
+      }
     } catch (err) {
-      if (!isEnoent(err)) throw err;
+      if (!isEnoent(err)) throw toUnreadable(rel, err);
     }
     await writeFileAtomic(abs, formatMarkdown(doc));
     return { path: rel, skippedStatus: null, existingData: doc.data };
@@ -308,6 +351,22 @@ export async function saveWeekPostUnless(
   return result;
 }
 
+export function updatePostFile(
+  rel: string,
+  updater: (doc: MarkdownDoc) => MarkdownDoc | null,
+): Promise<MarkdownDoc> {
+  return updateMarkdown(rel, (doc) => {
+    try {
+      parsePostFrontmatter(doc.data, rel);
+    } catch (err) {
+      throw toUnreadable(rel, err);
+    }
+    return updater(doc);
+  }).catch((err) => {
+    throw isYamlError(err) ? toUnreadable(rel, err) : err;
+  });
+}
+
 export async function updateWeekPost(
   week: string,
   date: string,
@@ -315,7 +374,7 @@ export async function updateWeekPost(
   patch: WeekPostPatch,
 ): Promise<{ path: string } & MarkdownDoc> {
   const rel = weekPostPath(week, date, platform);
-  const updated = await updateMarkdown(rel, (doc) => {
+  const updated = await updatePostFile(rel, (doc) => {
     if (patch.status !== undefined) {
       if (!(POST_STATUSES as readonly string[]).includes(patch.status)) {
         throw new Error(`Status must be one of: ${POST_STATUSES.join(", ")}.`);
@@ -336,13 +395,13 @@ export async function updateWeekPost(
     }
     if (patch.edit_rating !== undefined) {
       if (patch.edit_rating === null) {
-        doc.data.edit_rating = null;
+        setEditRating(doc.data, null);
       } else {
         const converted = convertLegacyEditRating(patch.edit_rating);
         if (typeof converted !== "number" || !Number.isInteger(converted) || converted < 1 || converted > 5) {
           throw new Error("edit_rating must be an integer from 1 to 5, or null.");
         }
-        doc.data.edit_rating = converted;
+        setEditRating(doc.data, converted);
       }
     }
     if (patch.format !== undefined) {
@@ -361,6 +420,7 @@ export async function updateWeekPost(
       doc.data.lint = patch.lint;
     }
     if (patch.body !== undefined) {
+      if (patch.health_claim_override === undefined && patch.body.trim() !== doc.body.trim()) delete doc.data.health_claim_override;
       doc.body = `\n${patch.body}\n`;
     }
     return doc;
@@ -377,15 +437,16 @@ export async function saveWeekDeck(
   date: string,
   channel: string,
   deck: Deck,
-  opts?: { overwrite?: boolean },
+  opts?: { overwrite?: boolean; postBody?: string },
 ): Promise<string> {
   const rel = weekDeckPath(week, date, channel);
   const abs = resolveContentPath(rel);
+  const stored = opts?.postBody === undefined ? deck : { ...deck, post_hash: postTextHash(opts.postBody) };
   await withFileLock(abs, async () => {
     if (!opts?.overwrite && (await pathExists(abs))) {
       throw new Error(`Target already exists, stopping without writing: content/${rel}`);
     }
-    await writeFileAtomic(abs, `${JSON.stringify(deck, null, 2)}\n`);
+    await writeFileAtomic(abs, `${JSON.stringify(stored, null, 2)}\n`);
   });
   return rel;
 }
@@ -436,41 +497,34 @@ export async function listWeekDays(week: string): Promise<string[]> {
 
 export async function readWeekState(week: string): Promise<WeekState> {
   const w = assertWeek(week);
-  let brief: WeekState["brief"] = null;
-  try {
-    brief = await readBrief(w);
-  } catch (err) {
-    if (!isEnoent(err)) throw err;
-  }
+  const unreadable: UnreadableFile[] = [];
+  const load = async <T>(rel: string, read: Promise<T>): Promise<T | null> => {
+    try {
+      return await ignoreMissing(read);
+    } catch (err) {
+      unreadable.push(toUnreadable(rel, err).file);
+      return null;
+    }
+  };
 
-  let pillar: WeekState["pillar"] = null;
-  try {
-    pillar = await readPillar(w);
-  } catch (err) {
-    if (!(err instanceof NotFoundError)) throw err;
-  }
+  const brief = await load(briefPath(w), readBrief(w));
+  const pillar = await load(pillarPath(w), readPillar(w));
 
-  const dayDates = await listWeekDays(w);
   const days: WeekDayState[] = [];
-  for (const date of dayDates) {
+  for (const date of await listWeekDays(w)) {
     const posts: WeekDayPostEntry[] = [];
     for (const platform of PLATFORMS) {
-      try {
-        const doc = await readWeekPost(w, date, platform);
-        posts.push({ platform, path: doc.path, data: doc.data, body: doc.body });
-      } catch (err) {
-        if (!isEnoent(err)) throw err;
-      }
+      const doc = await load(weekPostPath(w, date, platform), readWeekPost(w, date, platform));
+      if (doc) posts.push({ platform, path: doc.path, data: doc.data, body: doc.body });
     }
     const decks: WeekDayDeckEntry[] = [];
     for (const channel of PLATFORMS) {
-      const deck = await readWeekDeck(w, date, channel);
-      if (deck !== null) {
-        decks.push({ channel, path: weekDeckPath(w, date, channel), deck });
-      }
+      const rel = weekDeckPath(w, date, channel);
+      const deck = await load(rel, readWeekDeck(w, date, channel));
+      if (deck !== null) decks.push({ channel, path: rel, deck });
     }
     days.push({ date, posts, decks });
   }
 
-  return { week: w, brief, pillar, days };
+  return { week: w, brief, pillar, days, unreadable };
 }

@@ -12,5 +12,14 @@ export const POST = route({ error: "Could not export the week archive." }, async
   if (result.skippedDecks.length > 0) {
     headers["X-Postline-Skipped-Decks"] = String(result.skippedDecks.length);
   }
+  if (result.unreadable.length > 0) {
+    headers["X-Postline-Unreadable-Files"] = String(result.unreadable.length);
+  }
+  if (result.changedDuringExport.length > 0) {
+    headers["X-Postline-Changed-Posts"] = String(result.changedDuringExport.length);
+  }
+  if (result.unverifiedDecks > 0) {
+    headers["X-Postline-Unverified-Decks"] = String(result.unverifiedDecks);
+  }
   return new Response(new Uint8Array(result.buffer), { status: 200, headers });
 });

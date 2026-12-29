@@ -12,7 +12,7 @@ export const POST = route(
       out.results.map(async (r) => {
         if (r.path === "") return { ...r, body: "" };
         const post = await readPost(body.date, r.platform).catch(() => null);
-        return { ...r, body: post?.body ?? "" };
+        return { ...r, body: post?.body.trim() ?? "" };
       }),
     );
     return { results };

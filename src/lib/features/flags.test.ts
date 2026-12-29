@@ -2,10 +2,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import features from "../../../config/features.json";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { FEATURE_DEFAULTS } from "./defaults";
 import * as flags from "./flags";
 import { listSwitches } from "./switches";
+
+function useTrackedDefaultsOnly(): void {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "postline-flags-defaults-"));
+  fs.mkdirSync(path.join(dir, "config"));
+  fs.writeFileSync(path.join(dir, "config", "features.json"), JSON.stringify(features), "utf8");
+  vi.spyOn(process, "cwd").mockReturnValue(dir);
+  onTestFinished(() => fs.rmSync(dir, { recursive: true, force: true }));
+}
 
 describe("feature switches (defaults load)", () => {
   afterEach(() => {
@@ -17,6 +25,7 @@ describe("feature switches (defaults load)", () => {
   });
 
   it("each switch function returns its default", () => {
+    useTrackedDefaultsOnly();
     expect(flags.trendMode()).toBe(false);
     expect(flags.humanise()).toBe(true);
     expect(flags.carouselRender()).toBe(false);
@@ -31,6 +40,7 @@ describe("feature switches (defaults load)", () => {
   });
 
   it("the settings list shows a default and a current value for every switch", () => {
+    useTrackedDefaultsOnly();
     const rows = listSwitches();
     expect(rows).toHaveLength(Object.keys(FEATURE_DEFAULTS).length);
     for (const row of rows) {

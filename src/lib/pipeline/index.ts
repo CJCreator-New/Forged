@@ -4,12 +4,13 @@ import { callJson, callModel } from "../gateway";
 import { humanise, length as lengthFlag, linterSoftWarnings, trendMode, variants as variantsFlag } from "../features/flags";
 import { fetchTrends, formatTrendContext } from "../trends";
 import { lintPost, type Issue } from "../linter";
-import { PLATFORMS, ideaPath, postPath, rawPath, slugify, variantPath } from "../store/daily";
-import { updateMarkdown } from "../store/markdown";
+import { PLATFORMS, ideaPath, originalPath, postPath, rawPath, slugify, variantPath } from "../store/daily";
+import { createMarkdown, updateMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { saveIdeas } from "../store/ideas";
 import { savePost, saveVariant, type PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
+import { originalDoc } from "./daily-doc";
 import { draftPost } from "./draft";
 import { NO_VOICE, adaptUser, ideasUser, variantsUser, type Platform } from "./prompts";
 import { VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
@@ -232,6 +233,14 @@ async function draftOne(
     });
     await stampLint(rel, c.lint.hard, c.lint.soft, attempts, []);
   }
+  if (chosen >= 0) {
+    await createMarkdown(originalPath(p.date, platform), originalDoc(p.date, platform, draft.body)).catch((err) => {
+      if (isEexist(err)) {
+        throw new ConflictError("Target already exists, stopping without writing.");
+      }
+      throw err;
+    });
+  }
   const postRel = await savePost(
     {
       ...base,
@@ -282,7 +291,7 @@ export async function draftDaily(input: {
 
   const targets: string[] = [];
   for (const p of platforms) {
-    targets.push(postPath(input.date, p), rawPath(input.date, p));
+    targets.push(postPath(input.date, p), rawPath(input.date, p), originalPath(input.date, p));
     for (let i = 1; i <= 3; i++) targets.push(variantPath(input.date, p, i));
   }
   await assertNoneExist(targets);

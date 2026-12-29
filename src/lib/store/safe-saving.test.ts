@@ -233,7 +233,7 @@ describe("P-03 safe saving", () => {
       };
     });
 
-    await regenerateLength({ date, platform: "linkedin", length: "short" });
+    await expect(regenerateLength({ date, platform: "linkedin", length: "short" })).rejects.toBeInstanceOf(ConflictError);
     const final = await readPost(date, "linkedin");
     expect(final.data.status).toBe("reviewed");
     expect(final.body.trim()).toBe("Reviewed daily body!");

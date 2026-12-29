@@ -1,5 +1,6 @@
 import { todayLocal } from "../../lib/client/api";
 import { parseIssues, type PerfEntry } from "../../lib/client/parsers";
+import { lintPost } from "../../lib/linter";
 import type { BodyOf } from "../../lib/schemas/api";
 import { assertWeek, getWeekDates as calendarWeekDates, isoWeekMonday } from "../../lib/schemas/calendar";
 import { normalizeEditRating, PLATFORMS, type Channel, type EditRatingNumber, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
@@ -95,7 +96,10 @@ export type CellState = "empty" | "blocked" | "needs-review" | PostStatus;
 
 export function hardIssues(post: WeekDayPostEntry) {
   const lint = post.data.lint && typeof post.data.lint === "object" ? post.data.lint : undefined;
-  return parseIssues(lint?.hard);
+  const stored = parseIssues(lint?.hard);
+  if (stored.some(isHealthClaimLintIssue)) return stored;
+  const live = lintPost({ platform: post.platform, body: post.body.trim(), softWarnings: false }).hard;
+  return [...stored, ...live.filter(isHealthClaimLintIssue)];
 }
 
 export function isHealthClaimLintIssue(issue: { id?: string }): boolean {
@@ -279,7 +283,10 @@ export type WeekPostSummary = {
   failed?: number;
   skipped?: number;
   failures?: ReadonlyArray<{ date: string; platform: string; error: string }>;
+  results?: ReadonlyArray<{ notes: readonly string[] }>;
 };
+
+export const CHANGED_NOTE = "skipped_changed";
 
 export function weekGenerateMessage(action: "all" | "pillar" | "posts", posts?: WeekPostSummary): { error: boolean; message: string } {
   if (action === "pillar") return { error: false, message: "Pillar draft generated and saved to pillar.md." };
@@ -287,7 +294,12 @@ export function weekGenerateMessage(action: "all" | "pillar" | "posts", posts?: 
   const succeeded = posts?.succeeded ?? 0;
   const failed = posts?.failed ?? 0;
   const skipped = posts?.skipped ?? 0;
-  const kept = skipped > 0 ? ` Kept ${skipped} reviewed or exported post(s) unchanged.` : "";
+  const changed = (posts?.results ?? []).filter((r) => r.notes.includes(CHANGED_NOTE)).length;
+  const locked = skipped - changed;
+  const kept = [
+    locked > 0 ? ` Kept ${locked} reviewed or exported post(s) unchanged.` : "",
+    changed > 0 ? ` Kept ${changed} post(s) that changed while the new posts were being written.` : "",
+  ].join("");
   if (failed > 0) {
     const list = (posts?.failures ?? []).slice(0, 5).map((f) => `${f.date} ${f.platform}`).join(", ");
     const extra = (posts?.failures?.length ?? 0) - 5;

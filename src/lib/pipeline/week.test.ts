@@ -19,8 +19,9 @@ vi.mock("../features/flags", () => ({
 
 import { carouselRender, humanise } from "../features/flags";
 import { callJson, callModel } from "../gateway";
+import { postTextHash } from "../store/decks";
 import { resolveContentPath } from "../store/paths";
-import { getWeekDates, readBrief, readPillar, readWeekDeck, readWeekPost, updateWeekPost } from "../store/weeks";
+import { getWeekDates, readBrief, readPillar, readWeekDeck, readWeekPost, saveWeekPost, updateWeekPost } from "../store/weeks";
 import { generateWeekPillar, generateWeekPosts, regenerateWeekPost } from "./week";
 
 const WEEK = "2098-W37";
@@ -163,6 +164,8 @@ describe("week pipeline", () => {
     const deck = await readWeekDeck(WEEK, DATES[0], "instagram");
     expect(deck).not.toBeNull();
     expect(deck).toMatchObject({ channel: "instagram", theme: "clean-light", icons_on: false, logo_on: false });
+    const post = await readWeekPost(WEEK, DATES[0], "instagram");
+    expect(deck).toMatchObject({ post_hash: postTextHash(post.body) });
   });
 
   it("notes deck_invalid and saves no deck when both slide answers are invalid", async () => {
@@ -378,6 +381,83 @@ describe("week pipeline", () => {
     expect(callModel).not.toHaveBeenCalled();
     expect(callJson).not.toHaveBeenCalled();
     expect(await fs.readFile(file, "utf8")).toBe(before);
+  });
+
+  async function changeDuringCall(platform: "linkedin" | "instagram" | "facebook", change: () => Promise<unknown>) {
+    const baseImpl = vi.mocked(callModel).getMockImplementation()!;
+    let done = false;
+    vi.mocked(callModel).mockImplementation(async (task, prompt) => {
+      if (!done && task === "adapt" && prompt.user.includes(DATES[0]) && prompt.user.includes(`PLATFORM: ${platform}`)) {
+        done = true;
+        await change();
+      }
+      return baseImpl(task, prompt);
+    });
+  }
+
+  it.each([
+    ["body", { body: "Typed during the call." }],
+    ["rating", { edit_rating: 4 as const }],
+  ])("keeps a post whose %s changed while it was regenerated", async (_name, patch) => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    await generateWeekPosts(WEEK, { concurrency: 4 });
+    const file = resolveContentPath(`weeks/${WEEK}/days/${DATES[0]}/linkedin.md`);
+    let edited = "";
+    await changeDuringCall("linkedin", async () => {
+      await updateWeekPost(WEEK, DATES[0], "linkedin", patch);
+      edited = await fs.readFile(file, "utf8");
+    });
+
+    const res = await regenerateWeekPost(WEEK, DATES[0], "linkedin");
+
+    expect(edited).not.toBe("");
+    expect(res).toMatchObject({ skipped: true, notes: ["skipped_changed"] });
+    expect(await fs.readFile(file, "utf8")).toBe(edited);
+  });
+
+  it("keeps a review flag set while the post was regenerated", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    await generateWeekPosts(WEEK, { concurrency: 4 });
+    await changeDuringCall("linkedin", () => updateWeekPost(WEEK, DATES[0], "linkedin", { review_required: true }));
+
+    const res = await regenerateWeekPost(WEEK, DATES[0], "linkedin");
+
+    expect(res.skipped).toBeUndefined();
+    expect((await readWeekPost(WEEK, DATES[0], "linkedin")).data.review_required).toBe(true);
+  });
+
+  it("counts posts edited or created during week generation as skipped", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    await regenerateWeekPost(WEEK, DATES[0], "linkedin");
+    await fs.rm(resolveContentPath(`weeks/${WEEK}/days/${DATES[0]}/facebook.md`), { force: true });
+    await changeDuringCall("linkedin", () => updateWeekPost(WEEK, DATES[0], "linkedin", { body: "Typed during the call." }));
+    await changeDuringCall("facebook", () =>
+      saveWeekPost({ week: WEEK, date: DATES[0], platform: "facebook", topic: "Ops", angle: "A", model: "m", body: "Made meanwhile.", length: "medium", humanised: false }),
+    );
+
+    const out = await generateWeekPosts(WEEK, { concurrency: 4 });
+
+    expect(out).toMatchObject({ total: 21, succeeded: 19, skipped: 2, failed: 0, failures: [] });
+    expect((await readWeekPost(WEEK, DATES[0], "linkedin")).body.trim()).toBe("Typed during the call.");
+    expect((await readWeekPost(WEEK, DATES[0], "facebook")).body.trim()).toBe("Made meanwhile.");
+  });
+
+  it("keeps the post when the regenerated text or its humanise rewrite is blank", async () => {
+    await generateWeekPillar(WEEK, { goal: "Ops clarity", topic: "Ops", angle: "Clarity first" });
+    vi.mocked(callJson).mockResolvedValue({ data: { rewrite: "   ", changes: [] }, model: "test/json", attempts: ["test/json"] });
+    const res = await regenerateWeekPost(WEEK, DATES[0], "linkedin");
+    expect(res).toMatchObject({ humanised: false, notes: expect.arrayContaining(["humanise_failed"]) });
+    const saved = await readWeekPost(WEEK, DATES[0], "linkedin");
+    expect(saved.body.trim()).toBe(validBodyFor("linkedin").trim());
+
+    vi.mocked(callModel).mockResolvedValue({
+      text: "```\n \n```",
+      model: "test/blank",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/blank"],
+    });
+    await expect(regenerateWeekPost(WEEK, DATES[0], "linkedin")).rejects.toThrow("came back empty");
+    expect((await readWeekPost(WEEK, DATES[0], "linkedin")).body).toBe(saved.body);
   });
 
   it("rejects regenerateWeekPost when date is outside the week", async () => {

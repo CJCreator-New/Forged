@@ -214,6 +214,13 @@ describe("week/helpers: schedule overview", () => {
     expect(softIssues(entry({ lint: "broken" }))).toEqual([]);
   });
 
+  it("shows a health claim the saved checks missed, so the override can be offered before export", () => {
+    const saved = { ...entry({ lint: { hard: [], soft: [] } }), body: "This tea cures PCOS." };
+    expect(hardIssues(saved).map((issue) => issue.id)).toEqual(["H4"]);
+    expect(cellState(saved)).toBe("blocked");
+    expect(cellState({ ...saved, data: { ...saved.data, health_claim_override: true } })).toBe("draft");
+  });
+
   it("derives one overview state per slot, with blocking issues winning over status", () => {
     expect(cellState(null)).toBe("empty");
     expect(cellState(entry())).toBe("draft");
@@ -337,6 +344,12 @@ describe("week/helpers: weekGenerateMessage", () => {
     expect(weekGenerateMessage("posts", { total: 21, succeeded: 19, failed: 0, skipped: 2 })).toEqual({
       error: false,
       message: "19 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.",
+    });
+    const results = [{ notes: ["skipped_changed"] }, { notes: ["skipped_reviewed"] }, { notes: ["skipped_exported"] }, { notes: [] }];
+    expect(weekGenerateMessage("posts", { total: 21, succeeded: 18, failed: 0, skipped: 3, results })).toEqual({
+      error: false,
+      message:
+        "18 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged. Kept 1 post(s) that changed while the new posts were being written.",
     });
     expect(weekGenerateMessage("pillar")).toEqual({
       error: false,

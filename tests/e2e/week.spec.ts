@@ -13,6 +13,7 @@ import {
   baseTable,
   emptyWeek,
   fullWeek,
+  perfEntry,
   perfState,
   post,
   postBody,
@@ -278,6 +279,99 @@ test.describe("week planner: brief and generation", () => {
     expect(bodiesOf(calls, "POST /api/week")[1]).toEqual(bodiesOf(calls, "POST /api/week")[0]);
     await expect(panelAlert(page)).toHaveText("All models failed. Try again later.");
   });
+
+  const replaceDialog = (page: Page) => page.getByRole("dialog", { name: `Replace the pillar for ${WEEK}?` });
+  const savedPillar = (updated: string) => ({ ...withPillar(), pillar: { ...withPillar().pillar!, data: { model: "openrouter:test/model:free", updated } } });
+  const pillarResult = { week: WEEK, briefPath: `weeks/${WEEK}/brief.md`, pillarPath: `weeks/${WEEK}/pillar.md`, pillar: PILLAR_BODY, model: "test", attempts: [], notes: [] };
+  const conflict = { error: `Pillar already exists for ${WEEK}. Confirm replace to overwrite it.` };
+  const actionsSent = (calls: Calls) =>
+    bodiesOf(calls, "POST /api/week").map((b) => {
+      const { action, confirmReplace } = b as { action: string; confirmReplace?: boolean };
+      return [action, confirmReplace];
+    });
+
+  for (const [button, sent] of [
+    ["Generate pillar only", "pillar"],
+    [GENERATE_ALL, "all"],
+  ]) {
+    test(`${button}: asks before replacing a saved pillar; cancel sends nothing`, async ({ page }) => {
+      const table: ApiTable = {
+        ...baseTable(withPillar()),
+        "POST /api/week": (route: Route, body: unknown) =>
+          (body as { confirmReplace?: boolean }).confirmReplace
+            ? { ok: true, action: sent, week: WEEK, pillar: pillarResult, posts: { week: WEEK, total: 21, succeeded: 21, failed: 0, skipped: 0, failures: [], results: [] } }
+            : route.fulfill({ status: 409, json: conflict }),
+      };
+      const calls = await setup(page, table);
+      await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+      await page.getByRole("button", { name: button }).click();
+      await expect(replaceDialog(page)).toContainText("kept as a backup");
+      await replaceDialog(page).getByRole("button", { name: "Keep current pillar" }).click();
+      await expect(replaceDialog(page)).toBeHidden();
+      expect(actionsSent(calls)).toEqual([]);
+
+      await page.getByRole("button", { name: button }).click();
+      await replaceDialog(page).getByRole("button", { name: "Replace pillar" }).click();
+      await expect(toast(page, "Pillar draft")).toBeVisible();
+      await expect(replaceDialog(page)).toBeHidden();
+      expect(actionsSent(calls)).toEqual([[sent, true]]);
+    });
+  }
+
+  test("a pillar the screen did not know about: the 409 opens the same dialog, not an error", async ({ page }) => {
+    let state: WeekStateFixture = emptyWeek();
+    const table: ApiTable = {
+      ...baseTable(() => state),
+      "POST /api/week": (route: Route, body: unknown) => {
+        state = withPillar();
+        return (body as { confirmReplace?: boolean }).confirmReplace
+          ? { ok: true, action: "pillar", week: WEEK, pillar: pillarResult }
+          : route.fulfill({ status: 409, json: conflict });
+      },
+    };
+    const calls = await setup(page, table);
+    await goal(page).fill("New goal");
+    await page.getByRole("button", { name: "Generate pillar only" }).click();
+    await expect(replaceDialog(page)).toBeVisible();
+    await expect(panelAlert(page)).toHaveCount(0);
+    await replaceDialog(page).getByRole("button", { name: "Replace pillar" }).click();
+    await expect(toast(page, "Pillar draft generated and saved to pillar.md.")).toBeVisible();
+    expect(actionsSent(calls)).toEqual([["pillar", undefined], ["pillar", true]]);
+    expect(bodiesOf(calls, "POST /api/week")[1]).toMatchObject({ brief: { goal: "New goal" } });
+  });
+
+  const noPosts = { week: WEEK, total: 21, succeeded: 0, failed: 21, skipped: 0, failures: [], results: [] };
+  const failures: [string, number, Record<string, unknown>, string][] = [
+    ["every post failed", 502, { ok: false, action: "all", error: "Failed to generate 21 of 21 posts.", week: WEEK, pillar: pillarResult, posts: noPosts }, "Failed to generate 21 of 21 posts."],
+    ["some posts failed", 200, { ok: true, action: "all", week: WEEK, pillar: pillarResult, posts: { ...noPosts, succeeded: 20, failed: 1 } }, "Generated 20 of 21 posts. 1 failed."],
+    ["the request broke after the pillar was saved", 500, { error: "Could not generate the week plan." }, "Could not generate the week plan."],
+  ];
+  for (const [name, status, reply, message] of failures) {
+    test(`generate all, ${name}: shows the saved pillar and Try again runs posts only`, async ({ page }) => {
+      let state: WeekStateFixture = savedPillar("2026-11-01T00:00:00.000Z");
+      const table: ApiTable = {
+        ...baseTable(() => state),
+        "POST /api/week": (route: Route, body: unknown) => {
+          if ((body as { action: string }).action === "posts") return route.fulfill({ status: 502, json: { ...noPosts, ok: false, action: "posts", error: "Posts failed again." } });
+          state = savedPillar("2026-11-25T10:00:00.000Z");
+          state.pillar!.body = "Fresh pillar text.";
+          return route.fulfill({ status, json: reply });
+        },
+      };
+      const calls = await setup(page, table);
+      await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+      await page.getByRole("button", { name: GENERATE_ALL }).click();
+      await replaceDialog(page).getByRole("button", { name: "Replace pillar" }).click();
+      await expect(panelAlert(page)).toHaveText(message);
+
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(panelAlert(page)).toHaveText("Posts failed again.");
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect.poll(() => actionsSent(calls)).toEqual([["all", true], ["posts", undefined], ["posts", undefined]]);
+      await tab(page, "Pillar").click();
+      await expect(page.getByText("Fresh pillar text.")).toBeVisible();
+    });
+  }
 
   test("generation failure without an error field falls back to a generic message", async ({ page }) => {
     const table: ApiTable = {
@@ -684,6 +778,24 @@ test.describe("week planner: schedule and post cards", () => {
     expect(calls.filter((x) => x.key.startsWith("GET /api/week?")).length).toBe(before);
   });
 
+  test("regenerate explains that a post changed meanwhile was kept, and shows the kept text", async ({ page }) => {
+    let week = fullWeek();
+    const table: ApiTable = {
+      ...baseTable(() => week),
+      "POST /api/week/regenerate": () => {
+        week = fullWeek({}, { [`${DATES[0]}|linkedin`]: "edited elsewhere" });
+        const { path, platform } = post(DATES[0], "linkedin");
+        const kept = { passed: true, hard: [], soft: [], humanised: true, model: "test/model", attempts: [], notes: ["skipped_changed"], skipped: true };
+        return { ok: true, result: { week: WEEK, date: DATES[0], platform, path, ...kept } };
+      },
+    };
+    await setup(page, table);
+    const c = await openCard(page, DATES[0], "linkedin");
+    await action(c, "Regenerate", DATES[0], "linkedin").click();
+    await expect(c.getByRole("status")).toHaveText("Not regenerated: this post changed while it was being rewritten, so your version was kept as it is.");
+    await expect(c.getByText(postBody(DATES[0], "linkedin", "edited elsewhere"))).toBeVisible();
+  });
+
   test("generating posts reports how many reviewed posts were kept", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(fullWeek()),
@@ -909,6 +1021,31 @@ test.describe("week planner: schedule and post cards", () => {
   });
 });
 
+test.describe("week planner: unreadable files", () => {
+  test("names each broken file on the week and in performance, and the export toast counts it", async ({ page }) => {
+    const path = `weeks/${WEEK}/days/${DATES[0]}/linkedin.md`;
+    const unreadable = [{ path, error: "status: Invalid enum value. Expected 'draft' | 'reviewed' | 'exported', received 'banana'" }];
+    const state = fullWeek();
+    state.days[0].posts = state.days[0].posts.filter((p) => p.platform !== "linkedin");
+    const table: ApiTable = {
+      ...baseTable({ ...state, unreadable }, perfState({ unreadable })),
+      [`POST /api/export/${WEEK}`]: (route: Route) =>
+        route.fulfill({ status: 200, contentType: "application/zip", headers: { "X-Postline-Unreadable-Files": "1" }, body: Buffer.from("PK\u0003\u0004zip") }),
+    };
+    await setup(page, table);
+    const notice = page.getByRole("note").filter({ hasText: `content/${path}` });
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toContainText("1 file has an error. Fix it by hand");
+    await expect(notice).toContainText("received 'banana'");
+    await openDay(page, DATES[0]);
+    await expect(card(page, DATES[0], "instagram")).toBeVisible();
+    await tab(page, "Performance").click();
+    await expect(notice).toHaveCount(2);
+    await page.getByRole("button", { name: "Export week" }).click();
+    await expect(toast(page, "Left out 1 file(s) that could not be read.")).toBeVisible();
+  });
+});
+
 test.describe("week planner: ZIP export", () => {
   test("downloads <week>.zip and reports success", async ({ page }) => {
     const table: ApiTable = {
@@ -1107,7 +1244,7 @@ test.describe("week planner: performance panel", () => {
   });
 
   test("logging reach for posts in the table sends the strict payload per changed row", async ({ page }) => {
-    let entries: unknown[] = [{ date: DATES[0], post_id: `${DATES[0]}-linkedin`, platform: "linkedin", topic: "AI Ops", format: "text", reach: 900, followers: 500 }];
+    let entries: unknown[] = [perfEntry(DATES[0], "linkedin", { reach: 900, followers: 500 })];
     const table: ApiTable = {
       ...baseTable(fullWeek()),
       "GET /api/perf": () => ({ ...perfState({ loggedCount: entries.length + 1 }), entries }),
@@ -1140,12 +1277,12 @@ test.describe("week planner: performance panel", () => {
     await expect(page.getByRole("button", { name: "Save reach" })).toBeDisabled();
     for (const dead of ["Likes", "Comments", "Shares"]) await expect(page.getByLabel(dead)).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
-      { post_id: `${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
+      { post_id: `${WEEK}-${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
     ]);
   });
 
   test("clearing a logged reach sends null instead of omitting it", async ({ page }) => {
-    const entries = [{ date: DATES[0], post_id: `${DATES[0]}-linkedin`, platform: "linkedin", topic: "AI Ops", format: "text", reach: 900, followers: 500 }];
+    const entries = [perfEntry(DATES[0], "linkedin", { reach: 900, followers: 500 })];
     const table: ApiTable = {
       ...baseTable(fullWeek()),
       "GET /api/perf": () => ({ ...perfState({ loggedCount: 1 }), entries }),
@@ -1158,8 +1295,44 @@ test.describe("week planner: performance panel", () => {
     await page.getByRole("button", { name: "Save reach" }).click();
     await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
-      { post_id: `${DATES[0]}-linkedin`, date: DATES[0], platform: "linkedin", topic: "AI Ops", format: "text", reach: null, followers: 500 },
+      { post_id: `${WEEK}-${DATES[0]}-linkedin`, date: DATES[0], platform: "linkedin", topic: "AI Ops", format: "text", reach: null, followers: 500 },
     ]);
+  });
+
+  test("saved reach shows after save and after reload, and clearing it sticks", async ({ page }) => {
+    const rows = DATES.flatMap((date) => CHANNELS.map((ch) => perfEntry(date, ch)));
+    const table: ApiTable = {
+      ...baseTable(fullWeek()),
+      "GET /api/perf": () => ({ ...perfState({ loggedCount: rows.filter((r) => r.reach !== null).length }), entries: rows }),
+      "POST /api/perf": (_r: Route, body: unknown) => {
+        const sent = body as { post_id: string };
+        const row = rows.find((r) => r.post_id === sent.post_id);
+        if (row) Object.assign(row, body);
+        return { ok: true, entry: row ?? sent, entries: rows };
+      },
+    };
+    await setup(page, table);
+    await perfTab(page).click();
+    const badge = page.getByRole("region", { name: `Reach and followers by post, ${WEEK}` }).getByRole("row").filter({ hasText: "Logged" });
+    const field = reach(page, DATES[0], "linkedin");
+    await field.fill("500");
+    await page.getByRole("button", { name: "Save reach" }).click();
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    await expect(field).toHaveValue("500");
+    await expect(badge).toHaveCount(1);
+
+    await page.reload();
+    await perfTab(page).click();
+    await expect(field).toHaveValue("500");
+    await field.fill("");
+    await page.getByRole("button", { name: "Save reach" }).click();
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    await expect(badge).toHaveCount(0);
+
+    await page.reload();
+    await perfTab(page).click();
+    await expect(page.getByText("0 of 20 posts logged")).toBeVisible();
+    await expect(field).toHaveValue("");
   });
 
   test("manual entry uses today's date from the clock and the manual fields", async ({ page }) => {

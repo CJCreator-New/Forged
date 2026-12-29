@@ -1,9 +1,23 @@
+import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
-import type { Deck } from "../deck";
+import { validateDeck, type Deck } from "../deck";
 import { withFileLock, writeFileAtomic } from "./atomic";
 import { assertDate, assertPlatform } from "./daily";
 import { isEnoent, pathExists } from "./fs-utils";
 import { resolveContentPath } from "./paths";
+
+export const DECK_HASH_FILE = "deck-hash.txt";
+
+const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
+
+export function postTextHash(body: string): string {
+  return sha256(body.replace(/\r\n?/g, "\n").trim());
+}
+
+export function deckHash(deck: unknown): string | null {
+  const checked = validateDeck(deck);
+  return checked.ok ? sha256(JSON.stringify(checked.deck)) : null;
+}
 
 export function deckPath(date: string, channel: string): string {
   return `daily/${assertDate(date)}/decks/${assertPlatform(channel)}-deck.json`;

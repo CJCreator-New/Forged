@@ -1,3 +1,5 @@
+import type { UnreadableFile } from "../schemas/post";
+
 export type Issue = { id: string; message: string };
 export type LintState = { hard: Issue[]; soft: Issue[]; passed: boolean };
 
@@ -59,6 +61,7 @@ export type PerfState = {
   threshold: number;
   entries: PerfEntry[];
   ranked: RankedAngle[];
+  unreadable?: UnreadableFile[];
 };
 
 const num = (v: unknown, fallback: number) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
@@ -89,6 +92,7 @@ export function parsePerf(raw: unknown): PerfState | null {
     threshold: obj.threshold,
     entries: Array.isArray(obj.entries) ? (obj.entries as PerfEntry[]) : [],
     ranked,
+    ...(Array.isArray(obj.unreadable) ? { unreadable: obj.unreadable as UnreadableFile[] } : {}),
   };
 }
 

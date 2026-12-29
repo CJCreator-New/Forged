@@ -33,6 +33,7 @@ export function post(date: string, channel: Channel, data: Record<string, unknow
     path: `weeks/${WEEK}/days/${date}/${channel}.md`,
     data: {
       id: `${date}-${channel}`,
+      week: WEEK,
       platform: channel,
       status: "draft",
       topic: "AI Ops",
@@ -46,11 +47,29 @@ export function post(date: string, channel: Channel, data: Record<string, unknow
   };
 }
 
+export function perfEntry(date: string, channel: Channel, over: Record<string, unknown> = {}) {
+  return {
+    date,
+    post_id: `${WEEK}-${date}-${channel}`,
+    platform: channel,
+    topic: "AI Ops",
+    format: "text",
+    length: "medium",
+    variant: 1,
+    minutes: null,
+    edit_rating: null,
+    reach: null,
+    followers: null,
+    ...over,
+  };
+}
+
 export type WeekStateFixture = {
   week: string;
   brief: { path: string; data: Record<string, unknown>; body: string } | null;
   pillar: { path: string; data: Record<string, unknown>; body: string } | null;
   days: { date: string; posts: ReturnType<typeof post>[]; decks: unknown[] }[];
+  unreadable?: { path: string; error: string }[];
 };
 
 export function emptyWeek(week = WEEK): WeekStateFixture {
@@ -77,7 +96,7 @@ export function fullWeek(overrides: Record<string, Record<string, unknown>> = {}
   };
 }
 
-export function perfState(over: Partial<{ active: boolean; loggedCount: number; threshold: number; enabled: boolean; ranked: unknown[] }> = {}) {
+export function perfState(over: Partial<{ active: boolean; loggedCount: number; threshold: number; enabled: boolean; ranked: unknown[]; unreadable: unknown[] }> = {}) {
   return { active: false, loggedCount: 0, threshold: 20, needed: 20, entries: [], ranked: [], enabled: true, ...over };
 }
 

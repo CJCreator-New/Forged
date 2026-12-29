@@ -31,6 +31,7 @@ export const PostFrontmatterSchema = z
     model: z.string().optional(),
     created: TimestampSchema.optional(),
     edit_rating: EditRatingSchema.nullable().optional(),
+    edit_rating_cleared: z.boolean().optional(),
     review_required: z.boolean().optional(),
     reviewed: z.boolean().optional(),
     health_claim_override: z.boolean().optional(),
@@ -47,13 +48,31 @@ export const PostFrontmatterSchema = z
 
 export type PostFrontmatter = z.infer<typeof PostFrontmatterSchema>;
 
+export const UnreadableFileSchema = z.object({ path: z.string(), error: z.string() });
+export type UnreadableFile = z.infer<typeof UnreadableFileSchema>;
+
+export class FrontmatterError extends Error {
+  constructor(
+    source: string,
+    readonly detail: string,
+  ) {
+    super(`Invalid frontmatter in content/${source}: ${detail}`);
+  }
+}
+
+export function setEditRating(data: Record<string, unknown>, rating: number | null): void {
+  data.edit_rating = rating;
+  if (rating === null) data.edit_rating_cleared = true;
+  else delete data.edit_rating_cleared;
+}
+
 export function parseFrontmatter<T extends z.ZodTypeAny>(schema: T, data: unknown, source: string): z.infer<T> {
   const res = schema.safeParse(data ?? {});
   if (!res.success) {
     const detail = res.error.issues
       .map((i) => `${i.path.join(".") || "frontmatter"}: ${i.message}`)
       .join("; ");
-    throw new Error(`Invalid frontmatter in content/${source}: ${detail}`);
+    throw new FrontmatterError(source, detail);
   }
   return res.data;
 }

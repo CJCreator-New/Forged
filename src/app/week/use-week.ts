@@ -5,6 +5,7 @@ import { useToast } from "@/components/ui";
 import { apiJson, apiRaw, downloadBlob, errorText, NETWORK_ERROR, type ResponseOf } from "@/lib/client/api";
 import { reasonsOrError } from "@/lib/client/parsers";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { weekPostId } from "@/lib/schemas/calendar";
 import type { Channel, PostFormat, PostLength } from "@/lib/schemas/enums";
 import type { WeekDayPostEntry, WeekState } from "@/lib/schemas/week";
 import { briefFromData, buildBriefPayload, countPosts, getWeekDates, isStaleWeekReply, isValidIsoWeek, shiftIsoWeek, weekGenerateMessage, type BriefForm, type WeekPostSummary } from "./helpers";
@@ -41,6 +42,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
   const [brief, setBrief] = useState<BriefForm>(() => briefFromData(undefined));
   const [length, setLength] = useState<PostLength>("medium");
   const [problem, setProblem] = useState<Problem | null>(null);
+  const [replacing, setReplacing] = useState<Exclude<GenerateAction, "posts"> | null>(null);
   const [perfSync, setPerfSync] = useState(0);
   const currentWeekRef = useRef(week);
   const loadTokenRef = useRef(0);
@@ -69,15 +71,22 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     if (weeks) setSavedWeeks(weeks);
   }
 
-  async function loadWeek(targetWeek: string, refillBrief = false) {
-    if (!isValidIsoWeek(targetWeek)) return setWeekInputError(BAD_WEEK);
+  async function loadWeek(targetWeek: string, refillBrief = false): Promise<WeekState | null> {
+    if (!isValidIsoWeek(targetWeek)) {
+      setWeekInputError(BAD_WEEK);
+      return null;
+    }
     const token = ++loadTokenRef.current;
     const isStale = () => isStaleWeekReply(targetWeek, currentWeekRef.current, token, loadTokenRef.current);
     const r = await start("load", () => loadState(targetWeek), false);
-    if (!r || isStale()) return;
-    if (!r.ok) return fail("week", errorText(r.data, "Could not load week."), "load");
+    if (!r || isStale()) return null;
+    if (!r.ok) {
+      fail("week", errorText(r.data, "Could not load week."), "load");
+      return null;
+    }
     const state = stateOf(r.data);
     if (state) applyState(state, refillBrief);
+    return state;
   }
 
   useMountLoad(
@@ -133,11 +142,13 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     }
   }
 
-  async function generate(action: GenerateAction, opts?: { confirmReplace?: boolean }) {
+  async function generate(action: GenerateAction, opts?: { confirmReplace?: boolean; scope?: ProblemScope }) {
     if (busy) return;
     const targetWeek = week;
-    const scope: ProblemScope = action === "posts" ? "pillar" : "brief";
+    const scope = opts?.scope ?? (action === "posts" ? "pillar" : "brief");
+    setReplacing(null);
     if (action !== "posts" && brief.goal.trim() === "") return fail(scope, "Campaign goal is empty. Enter a goal, then generate.", null);
+    if (action !== "posts" && weekState?.pillar && !opts?.confirmReplace) return setReplacing(action);
     const body = {
       week: targetWeek,
       action,
@@ -149,7 +160,19 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     };
     const r = await start(action, () => apiJson("POST /api/week", { body }));
     if (!r || currentWeekRef.current !== targetWeek) return;
-    if (!r.ok) return fail(scope, errorText(r.data, "Generation failed."), action);
+    if (!r.ok && r.status === 409 && action !== "posts" && !opts?.confirmReplace) {
+      await loadWeek(targetWeek);
+      if (currentWeekRef.current === targetWeek) setReplacing(action);
+      return;
+    }
+    if (!r.ok) {
+      if (action !== "all") return fail(scope, errorText(r.data, "Generation failed."), action);
+      await loadSavedWeeks();
+      const pillar = (await loadWeek(targetWeek))?.pillar;
+      if (currentWeekRef.current !== targetWeek) return;
+      const pillarSaved = "pillar" in r.data || (pillar && pillar.data.updated !== weekState?.pillar?.data.updated);
+      return fail(scope, errorText(r.data, "Generation failed."), pillarSaved ? "posts" : "all");
+    }
     await loadSavedWeeks();
     await loadWeek(targetWeek);
     if (currentWeekRef.current !== targetWeek) return;
@@ -157,7 +180,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     const posts = action === "all" ? ("posts" in r.data ? r.data.posts : undefined) : (r.data as WeekPostSummary);
     const outcome = weekGenerateMessage(action, posts);
     if (outcome.error) {
-      fail(scope, outcome.message, action);
+      fail(scope, outcome.message, action === "all" ? "posts" : action);
       return;
     }
     toast({ message: outcome.message, ...(posts && (posts.skipped ?? 0) > 0 ? { duration: 8000 } : {}) });
@@ -193,12 +216,22 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     if (r === null) return fail("week", SHORT_NET, "zip");
     if (!r) return;
     if (!r.ok) return fail("week", reasonsOrError(r.data, "Could not export week ZIP."), "zip");
-    const skippedDecks = Number(r.res?.headers.get("X-Postline-Skipped-Decks") ?? "0");
+    const count = (name: string) => Number(r.res?.headers.get(name) ?? "0");
+    const skippedDecks = count("X-Postline-Skipped-Decks");
+    const leftOut = count("X-Postline-Unreadable-Files");
+    const unverified = count("X-Postline-Unverified-Decks");
+    const changed = count("X-Postline-Changed-Posts");
+    const notes = [
+      leftOut > 0 ? `Left out ${leftOut} file(s) that could not be read. README.md in the ZIP names them.` : "",
+      skippedDecks > 0 ? `Skipped ${skippedDecks} outdated deck(s) (not deleted).` : "",
+      unverified > 0 ? `Could not check ${unverified} deck(s). See README.md in the ZIP.` : "",
+      changed > 0 ? `${changed} post(s) changed during the export and were not marked as exported.` : "",
+    ].filter(Boolean);
     await loadWeek(targetWeek);
     if (currentWeekRef.current !== targetWeek) return;
     toast(
-      skippedDecks > 0
-        ? { message: `Downloaded ${targetWeek}.zip. Skipped ${skippedDecks} outdated deck(s) (not deleted).`, duration: 8000 }
+      notes.length > 0
+        ? { message: [`Downloaded ${targetWeek}.zip.`, ...notes].join(" "), duration: 8000 }
         : { message: `Downloaded ${targetWeek}.zip.` },
     );
   }
@@ -207,7 +240,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     const again = problem?.again;
     if (again === "load") void loadWeek(week, true);
     else if (again === "zip") void exportZip();
-    else if (again === "all" || again === "pillar" || again === "posts") void generate(again);
+    else if (again === "all" || again === "pillar" || again === "posts") void generate(again, { scope: problem?.scope });
   }
 
   function updatePost(date: string, channel: Channel, updated: WeekDayPostEntry) {
@@ -239,7 +272,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
         day.posts.map((post) => {
           const postFormat: PostFormat = post.data.format === "carousel" ? "carousel" : "text";
           return {
-            id: typeof post.data.id === "string" ? post.data.id : `${day.date}-${post.platform}`,
+            id: weekPostId(week, post.data.id?.trim() || `${day.date}-${post.platform}`),
             date: day.date,
             platform: post.platform,
             topic: typeof post.data.topic === "string" ? post.data.topic : topic || "General",
@@ -247,7 +280,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
           };
         }),
       ),
-    [days, topic],
+    [days, topic, week],
   );
 
   const locked = busy !== "";
@@ -280,8 +313,12 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     selectWeek,
     shiftWeek: (delta: number) => selectWeek(shiftIsoWeek(week, delta)),
     submitWeek,
-    reloadWeek: () => loadWeek(week),
+    reloadWeek: async () => {
+      await loadWeek(week);
+    },
     generate,
+    replacing,
+    cancelReplace: () => setReplacing(null),
     savePillar,
     exportZip,
     retry,

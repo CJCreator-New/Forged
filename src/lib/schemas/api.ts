@@ -6,6 +6,7 @@ import type { logo } from "../features/flags";
 import type { SwitchRow } from "../features/switches";
 import type { gatewayStatus } from "../gateway";
 import type { ModelsRoutingMap } from "./models";
+import type { UnreadableFile } from "./post";
 import type { RankResult } from "../perf/rank";
 import type { Angle, PlatformResult } from "../pipeline";
 import type {
@@ -45,9 +46,11 @@ export type PickedDraftItem = HydratedDraftResult;
 export type VariantItem = Out<typeof generateVariants>["variants"][number];
 export type SavedVariant = Out<typeof getDailyPostState>["variants"][number];
 
-export type PerfResponse =
-  | { active: false; loggedCount: number; threshold: number; needed: number; entries: LogEntry[]; ranked: []; enabled: false }
-  | (RankResult & { entries: LogEntry[]; enabled: true });
+type Unreadable = { unreadable: UnreadableFile[] };
+
+export type PerfResponse = Unreadable &
+  (| { active: false; loggedCount: number; threshold: number; needed: number; entries: LogEntry[]; ranked: []; enabled: false }
+    | (RankResult & { entries: LogEntry[]; enabled: true }));
 
 export type SettingsResponse = {
   keys: ReturnType<typeof gatewayStatus> & { tavily: boolean; firecrawl: boolean };
@@ -89,8 +92,8 @@ export interface Endpoints {
   "GET /api/logo": { res: { present: boolean; kind: "png" | "svg" | null; enabled: ReturnType<typeof logo>["enabled"] } };
   "POST /api/logo": { body: FormData; res: Saved };
   "GET /api/perf": { query?: { sync?: "true" }; res: PerfResponse };
-  "POST /api/perf": { body: z.input<typeof PerfUpsertBody>; res: { ok: true; entry: LogEntry; entries: LogEntry[] } };
-  "DELETE /api/perf": { res: { ok: true; entries: LogEntry[] } };
+  "POST /api/perf": { body: z.input<typeof PerfUpsertBody>; res: { ok: true; entry: LogEntry; entries: LogEntry[] } & Unreadable };
+  "DELETE /api/perf": { res: { ok: true; entries: LogEntry[] } & Unreadable };
   "GET /api/week": { query?: { week?: string }; res: WeekState | { weeks: string[] } };
   "POST /api/week": { body: z.input<typeof WeekPostBody>; res: WeekPostResponse };
   "PATCH /api/week": {
