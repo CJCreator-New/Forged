@@ -6,7 +6,6 @@ export const MUTANTS = [
   {
     id: "419a502-unlocked-markdown-write", bug: "markdown writes were plain mkdir+writeFile, no lock", test: STORE, title: "regression 419a502",
     edits: [
-      { file: "src/lib/store/markdown.ts", find: 'import { withFileLock, writeFileAtomic } from "./atomic";', replace: 'import path from "node:path";' },
       { file: "src/lib/store/markdown.ts", find: "  await withFileLock(file, () => writeFileAtomic(file, out));", replace: '  await fs.mkdir(path.dirname(file), { recursive: true });\n  await fs.writeFile(file, out, "utf8");' },
     ],
   },
