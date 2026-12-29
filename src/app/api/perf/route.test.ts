@@ -33,8 +33,9 @@ vi.mock("../../../lib/store/paths", async (importOriginal) => {
 
 import { CONTENT_ROOT, resolveContentPath } from "../../../lib/store/paths";
 import { LOG_FILE, upsertLogEntry } from "../../../lib/store/log";
+import { updateDailyPostMeta } from "../../../lib/pipeline/daily-actions";
 import { savePost } from "../../../lib/store/posts";
-import { saveWeekPost } from "../../../lib/store/weeks";
+import { saveWeekPost, saveWeekPostUnless, updateWeekPost } from "../../../lib/store/weeks";
 import * as flags from "../../../lib/features/flags";
 import { DELETE, GET, POST } from "./route";
 
@@ -67,6 +68,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   await fs.rm(LOG_ABS, { force: true });
   await fs.rm(resolveContentPath(`daily/${DAILY_DATE}`), { recursive: true, force: true });
+  await fs.rm(resolveContentPath(`daily/${WEEK_DATE}`), { recursive: true, force: true });
   await fs.rm(resolveContentPath(`weeks/${WEEK}`), { recursive: true, force: true });
 });
 
@@ -323,5 +325,100 @@ describe("/api/perf", () => {
     expect((await GET(localReq("GET", undefined, "?sync=true"))).status).toBe(200);
     expect(await fs.readFile(logPath, "utf8")).toBe(before);
     expect((await fs.stat(logPath)).mtimeMs).toBe(mtimeMs);
+  });
+});
+
+describe("/api/perf week post IDs", () => {
+  const OLD_ID = `${WEEK_DATE}-linkedin`;
+  const NEW_ID = `${WEEK}-${OLD_ID}`;
+  const HEAD = [
+    "| date | post_id | platform | topic | format | length | variant | minutes | edit_rating | reach | followers | notes |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  const OLD_ROW = `| ${WEEK_DATE} | ${OLD_ID} | linkedin | AI | text | medium | 1 | 9 | light | 700 | 55 | Winner hook |`;
+  const base = { date: WEEK_DATE, platform: "linkedin", topic: "AI", angle: "A", model: "test/model", body: "Body", length: "medium", humanised: false } as const;
+
+  type Row = { post_id: string; reach: number | null; followers: number | null; minutes: number | null; edit_rating: number | null };
+  const synced = async () => {
+    const { entries } = (await (await GET(localReq("GET", undefined, "?sync=true"))).json()) as { entries: Row[] };
+    return Object.fromEntries(entries.map((e) => [e.post_id, e]));
+  };
+  const save = async (post_id: string, fields: Record<string, unknown>) => {
+    const res = await POST(localReq("POST", { post_id, date: WEEK_DATE, platform: "linkedin", ...fields }));
+    expect(res.status).toBe(200);
+  };
+  const writeOldLog = () => fs.writeFile(LOG_ABS, [...HEAD, OLD_ROW, ""].join("\n"), "utf8");
+  const readRaw = () => fs.readFile(LOG_ABS, "utf8");
+
+  it("moves an old un-prefixed week row to the week ID on save and keeps its other values", async () => {
+    await saveWeekPost({ ...base, week: WEEK });
+    await writeOldLog();
+
+    await save(NEW_ID, { reach: 800 });
+    const raw = await readRaw();
+    expect(raw).toContain(`| ${NEW_ID} | linkedin | AI | text | medium | 1 | 9 | 3 | 800 | 55 | Winner hook |`);
+    expect(raw).not.toContain(`| ${OLD_ID} |`);
+    expect(Object.keys(await synced())).toEqual([NEW_ID]);
+
+    await save(NEW_ID, { reach: null });
+    expect((await synced())[NEW_ID]).toMatchObject({ reach: null, followers: 55, minutes: 9, edit_rating: 3 });
+  });
+
+  it.each(["readable", "unreadable"])("leaves an old row with a %s daily post on the same date and channel", async (kind) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await saveWeekPost({ ...base, week: WEEK });
+    const daily = await savePost(base);
+    if (kind === "unreadable") await fs.writeFile(resolveContentPath(daily), "---\n: [unclosed\n---\nBody\n", "utf8");
+    await writeOldLog();
+
+    expect((await synced())[NEW_ID]).toMatchObject({ reach: null, followers: null });
+    await save(NEW_ID, { reach: 800 });
+    expect(await readRaw()).toContain(OLD_ROW.replace("light", "3"));
+    const rows = await synced();
+    expect(rows[OLD_ID]).toMatchObject({ reach: 700, followers: 55 });
+    expect(rows[NEW_ID]).toMatchObject({ reach: 800, followers: null });
+  });
+
+  it.each([
+    [OLD_ID, NEW_ID],
+    [NEW_ID, OLD_ID],
+  ])("keeps daily and week reach apart when %s is saved first", async (first, second) => {
+    await saveWeekPost({ ...base, week: WEEK });
+    await savePost(base);
+    await save(first, { reach: 100 });
+    await save(second, { reach: 200 });
+    const rows = await synced();
+    expect(rows[first].reach).toBe(100);
+    expect(rows[second].reach).toBe(200);
+  });
+
+  it("a cleared rating does not come back from the log, for week and daily posts", async () => {
+    await saveWeekPost({ ...base, week: WEEK, editRating: 4 });
+    await savePost(base);
+    await updateDailyPostMeta({ date: WEEK_DATE, platform: "linkedin", edit_rating: 5 });
+    await save(NEW_ID, { reach: 100 });
+    await save(OLD_ID, { reach: 200 });
+    expect((await readRaw()).match(/\| [45] \| [12]00 \|/g)).toHaveLength(2);
+
+    await updateWeekPost(WEEK, WEEK_DATE, "linkedin", { edit_rating: null });
+    await updateDailyPostMeta({ date: WEEK_DATE, platform: "linkedin", edit_rating: null });
+    let rows = await synced();
+    expect([rows[NEW_ID].edit_rating, rows[OLD_ID].edit_rating]).toEqual([null, null]);
+    await saveWeekPostUnless({ ...base, week: WEEK, body: "Rewritten" }, new Set());
+    expect((await synced())[NEW_ID].edit_rating).toBeNull();
+
+    await save(NEW_ID, { reach: 150 });
+    expect(await readRaw()).toMatch(/\|  \| 150 \|/);
+
+    await updateWeekPost(WEEK, WEEK_DATE, "linkedin", { edit_rating: 2 });
+    rows = await synced();
+    expect(rows[NEW_ID].edit_rating).toBe(2);
+  });
+
+  it("keeps log ratings for posts with no file and for files that were never rated", async () => {
+    await writeOldLog();
+    expect((await synced())[OLD_ID].edit_rating).toBe(3);
+    await saveWeekPost({ ...base, week: WEEK });
+    expect((await synced())[NEW_ID].edit_rating).toBe(3);
   });
 });

@@ -1,5 +1,6 @@
 import { promises as fs } from "node:fs";
 import { isEnoent } from "./fs-utils";
+import { weekPostId } from "../schemas/calendar";
 import { normalizeEditRating, POST_LENGTHS, type EditRatingNumber, type PostLength } from "../schemas/enums";
 import { PLATFORMS, assertDate, dailyDir, type Platform } from "./daily";
 import { readMarkdown } from "./markdown";
@@ -17,6 +18,7 @@ export interface PostMetadata {
   length: PostLength;
   variant: number;
   edit_rating: EditRatingNumber | null;
+  rating_cleared: boolean;
 }
 
 const LENGTHS: readonly string[] = POST_LENGTHS;
@@ -28,9 +30,8 @@ function extractMetadataFromDoc(
   week?: string,
 ): PostMetadata {
   const rawId = typeof data.id === "string" && data.id.trim() ? data.id.trim() : `${date}-${platform}`;
-  const hasWeekPrefix = week ? rawId.startsWith(`${week}-`) : false;
-  const post_id = week ? (hasWeekPrefix ? rawId : `${week}-${rawId}`) : rawId;
-  const legacy_post_id = week ? (hasWeekPrefix ? rawId.slice(week.length + 1) : rawId) : undefined;
+  const post_id = week ? weekPostId(week, rawId) : rawId;
+  const legacy_post_id = week ? post_id.slice(week.length + 1) : undefined;
   const topic = typeof data.topic === "string" ? data.topic : "";
   const format = data.format === "carousel" ? "carousel" : "text";
   const length =
@@ -54,6 +55,7 @@ function extractMetadataFromDoc(
     length,
     variant,
     edit_rating,
+    rating_cleared: data.edit_rating_cleared === true,
   };
 }
 
@@ -183,6 +185,11 @@ export async function scanPostMetadata(): Promise<PostMetadataScanResult> {
     ),
     unreadable,
   };
+}
+
+export function claimedPostIds({ posts, unreadable }: PostMetadataScanResult): Set<string> {
+  const unreadableDaily = unreadable.map((u) => u.path.replace(/^daily\/([^/]+)\/([^/]+)\.md$/, "$1-$2"));
+  return new Set([...posts.map((p) => p.post_id), ...unreadableDaily]);
 }
 
 export async function collectPostMetadata(): Promise<PostMetadata[]> {

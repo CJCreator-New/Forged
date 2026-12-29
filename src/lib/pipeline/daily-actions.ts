@@ -7,7 +7,7 @@ import { PLATFORMS, dailyDir, ideaPath, postPath, rawPath, variantPath, type Pla
 import { readMarkdown, updateMarkdown, writeMarkdown, createMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { isEnoent } from "../store/fs-utils";
-import { parsePostFrontmatter } from "../schemas/post";
+import { parsePostFrontmatter, setEditRating } from "../schemas/post";
 import { readPost, savePost, saveVariant, type PostDoc, type PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
 import {
@@ -283,7 +283,7 @@ export async function updateDailyPostMeta(input: {
     }
 
     if (meta.editRating !== undefined) {
-      post.data.edit_rating = meta.editRating;
+      setEditRating(post.data, meta.editRating);
     }
     return { data: post.data, body: post.body };
   }).catch((err) => {

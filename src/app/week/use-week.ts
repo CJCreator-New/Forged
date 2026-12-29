@@ -5,6 +5,7 @@ import { useToast } from "@/components/ui";
 import { apiJson, apiRaw, downloadBlob, errorText, NETWORK_ERROR, type ResponseOf } from "@/lib/client/api";
 import { reasonsOrError } from "@/lib/client/parsers";
 import { useAction, useMountLoad } from "@/lib/client/use-action";
+import { weekPostId } from "@/lib/schemas/calendar";
 import type { Channel, PostFormat, PostLength } from "@/lib/schemas/enums";
 import type { WeekDayPostEntry, WeekState } from "@/lib/schemas/week";
 import { briefFromData, buildBriefPayload, countPosts, getWeekDates, isStaleWeekReply, isValidIsoWeek, shiftIsoWeek, weekGenerateMessage, type BriefForm, type WeekPostSummary } from "./helpers";
@@ -239,7 +240,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
         day.posts.map((post) => {
           const postFormat: PostFormat = post.data.format === "carousel" ? "carousel" : "text";
           return {
-            id: typeof post.data.id === "string" ? post.data.id : `${day.date}-${post.platform}`,
+            id: weekPostId(week, post.data.id?.trim() || `${day.date}-${post.platform}`),
             date: day.date,
             platform: post.platform,
             topic: typeof post.data.topic === "string" ? post.data.topic : topic || "General",
@@ -247,7 +248,7 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
           };
         }),
       ),
-    [days, topic],
+    [days, topic, week],
   );
 
   const locked = busy !== "";

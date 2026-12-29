@@ -13,6 +13,7 @@ import {
   baseTable,
   emptyWeek,
   fullWeek,
+  perfEntry,
   perfState,
   post,
   postBody,
@@ -1107,7 +1108,7 @@ test.describe("week planner: performance panel", () => {
   });
 
   test("logging reach for posts in the table sends the strict payload per changed row", async ({ page }) => {
-    let entries: unknown[] = [{ date: DATES[0], post_id: `${DATES[0]}-linkedin`, platform: "linkedin", topic: "AI Ops", format: "text", reach: 900, followers: 500 }];
+    let entries: unknown[] = [perfEntry(DATES[0], "linkedin", { reach: 900, followers: 500 })];
     const table: ApiTable = {
       ...baseTable(fullWeek()),
       "GET /api/perf": () => ({ ...perfState({ loggedCount: entries.length + 1 }), entries }),
@@ -1140,12 +1141,12 @@ test.describe("week planner: performance panel", () => {
     await expect(page.getByRole("button", { name: "Save reach" })).toBeDisabled();
     for (const dead of ["Likes", "Comments", "Shares"]) await expect(page.getByLabel(dead)).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
-      { post_id: `${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
+      { post_id: `${WEEK}-${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
     ]);
   });
 
   test("clearing a logged reach sends null instead of omitting it", async ({ page }) => {
-    const entries = [{ date: DATES[0], post_id: `${DATES[0]}-linkedin`, platform: "linkedin", topic: "AI Ops", format: "text", reach: 900, followers: 500 }];
+    const entries = [perfEntry(DATES[0], "linkedin", { reach: 900, followers: 500 })];
     const table: ApiTable = {
       ...baseTable(fullWeek()),
       "GET /api/perf": () => ({ ...perfState({ loggedCount: 1 }), entries }),
@@ -1158,8 +1159,44 @@ test.describe("week planner: performance panel", () => {
     await page.getByRole("button", { name: "Save reach" }).click();
     await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
-      { post_id: `${DATES[0]}-linkedin`, date: DATES[0], platform: "linkedin", topic: "AI Ops", format: "text", reach: null, followers: 500 },
+      { post_id: `${WEEK}-${DATES[0]}-linkedin`, date: DATES[0], platform: "linkedin", topic: "AI Ops", format: "text", reach: null, followers: 500 },
     ]);
+  });
+
+  test("saved reach shows after save and after reload, and clearing it sticks", async ({ page }) => {
+    const rows = DATES.flatMap((date) => CHANNELS.map((ch) => perfEntry(date, ch)));
+    const table: ApiTable = {
+      ...baseTable(fullWeek()),
+      "GET /api/perf": () => ({ ...perfState({ loggedCount: rows.filter((r) => r.reach !== null).length }), entries: rows }),
+      "POST /api/perf": (_r: Route, body: unknown) => {
+        const sent = body as { post_id: string };
+        const row = rows.find((r) => r.post_id === sent.post_id);
+        if (row) Object.assign(row, body);
+        return { ok: true, entry: row ?? sent, entries: rows };
+      },
+    };
+    await setup(page, table);
+    await perfTab(page).click();
+    const badge = page.getByRole("region", { name: `Reach and followers by post, ${WEEK}` }).getByRole("row").filter({ hasText: "Logged" });
+    const field = reach(page, DATES[0], "linkedin");
+    await field.fill("500");
+    await page.getByRole("button", { name: "Save reach" }).click();
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    await expect(field).toHaveValue("500");
+    await expect(badge).toHaveCount(1);
+
+    await page.reload();
+    await perfTab(page).click();
+    await expect(field).toHaveValue("500");
+    await field.fill("");
+    await page.getByRole("button", { name: "Save reach" }).click();
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    await expect(badge).toHaveCount(0);
+
+    await page.reload();
+    await perfTab(page).click();
+    await expect(page.getByText("0 of 20 posts logged")).toBeVisible();
+    await expect(field).toHaveValue("");
   });
 
   test("manual entry uses today's date from the clock and the manual fields", async ({ page }) => {

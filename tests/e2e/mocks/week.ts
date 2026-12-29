@@ -33,6 +33,7 @@ export function post(date: string, channel: Channel, data: Record<string, unknow
     path: `weeks/${WEEK}/days/${date}/${channel}.md`,
     data: {
       id: `${date}-${channel}`,
+      week: WEEK,
       platform: channel,
       status: "draft",
       topic: "AI Ops",
@@ -43,6 +44,23 @@ export function post(date: string, channel: Channel, data: Record<string, unknow
       ...data,
     },
     body: postBody(date, channel, tag),
+  };
+}
+
+export function perfEntry(date: string, channel: Channel, over: Record<string, unknown> = {}) {
+  return {
+    date,
+    post_id: `${WEEK}-${date}-${channel}`,
+    platform: channel,
+    topic: "AI Ops",
+    format: "text",
+    length: "medium",
+    variant: 1,
+    minutes: null,
+    edit_rating: null,
+    reach: null,
+    followers: null,
+    ...over,
   };
 }
 

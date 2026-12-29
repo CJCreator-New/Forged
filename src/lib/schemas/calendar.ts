@@ -47,6 +47,10 @@ export function assertWeek(value: unknown): string {
   return value;
 }
 
+export function weekPostId(week: string, id: string): string {
+  return id.startsWith(`${week}-`) ? id : `${week}-${id}`;
+}
+
 export function getWeekDates(week: string): string[] {
   assertWeek(week);
   const [, yStr, wStr] = WEEK_RE.exec(week)!;

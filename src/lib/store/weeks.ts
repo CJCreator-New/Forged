@@ -13,7 +13,7 @@ import {
   type PostLength,
   type PostStatus,
 } from "../schemas/enums";
-import { parseFrontmatter, parsePostFrontmatter } from "../schemas/post";
+import { parseFrontmatter, parsePostFrontmatter, setEditRating } from "../schemas/post";
 import {
   BriefFrontmatterSchema,
   PillarFrontmatterSchema,
@@ -296,6 +296,7 @@ export async function saveWeekPostUnless(
       if (status && protectedStatuses.has(status)) {
         return { path: rel, skippedStatus: status, existingData: parsed.data };
       }
+      if (parsed.data.edit_rating_cleared === true) doc.data.edit_rating_cleared = true;
     } catch (err) {
       if (!isEnoent(err)) throw err;
     }
@@ -336,13 +337,13 @@ export async function updateWeekPost(
     }
     if (patch.edit_rating !== undefined) {
       if (patch.edit_rating === null) {
-        doc.data.edit_rating = null;
+        setEditRating(doc.data, null);
       } else {
         const converted = convertLegacyEditRating(patch.edit_rating);
         if (typeof converted !== "number" || !Number.isInteger(converted) || converted < 1 || converted > 5) {
           throw new Error("edit_rating must be an integer from 1 to 5, or null.");
         }
-        doc.data.edit_rating = converted;
+        setEditRating(doc.data, converted);
       }
     }
     if (patch.format !== undefined) {
