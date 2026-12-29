@@ -2,10 +2,12 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ZipArchive } from "archiver";
 import { PLATFORMS, type Platform } from "../store/daily";
+import { parsePostFrontmatter, type UnreadableFile } from "../schemas/post";
 import { DECK_HASH_FILE, deckHash, postTextHash } from "../store/decks";
-import { formatMarkdown, readMarkdown, updateMarkdown, type MarkdownDoc } from "../store/markdown";
+import { formatMarkdown, readMarkdown, type MarkdownDoc } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
-import { listWeekDays, weekExists, weekPostPath } from "../store/weeks";
+import { UnreadableFileError, toUnreadable } from "../store/unreadable";
+import { listWeekDays, updatePostFile, weekExists, weekPostPath } from "../store/weeks";
 import { exportDeck, formatDeckAltText, type ExportDeckResult, type SlideLike } from "./deck";
 import {
   ExportBlockedError,
@@ -56,6 +58,7 @@ export interface ExportWeekResult {
   blockedPosts: BlockedWeekPost[];
   exportedDecks: ExportDeckResult[];
   skippedDecks: SkippedWeekDeck[];
+  unreadable: UnreadableFile[];
   unverifiedDecks: number;
   changedDuringExport: string[];
   warnings: string[];
@@ -69,9 +72,10 @@ function buildWeekReadme(input: {
   exportedDecks: ExportDeckResult[];
   skippedDecks: SkippedWeekDeck[];
   deckWarnings: string[];
+  unreadable: UnreadableFile[];
 }): string {
-  const { week, exportedAt, exportedPosts, blockedPosts, exportedDecks, skippedDecks, deckWarnings } = input;
-  const totalPosts = exportedPosts.length + blockedPosts.length;
+  const { week, exportedAt, exportedPosts, blockedPosts, exportedDecks, skippedDecks, deckWarnings, unreadable } = input;
+  const totalPosts = exportedPosts.length + blockedPosts.length + unreadable.length;
 
   const lines: string[] = [
     `# Postline Week Export: ${week}`,
@@ -80,6 +84,7 @@ function buildWeekReadme(input: {
     `- Total posts found: ${totalPosts}`,
     `- Exported posts: ${exportedPosts.length}`,
     `- Blocked / skipped posts: ${blockedPosts.length}`,
+    `- Unreadable files left out: ${unreadable.length}`,
     `- Carousel decks: ${exportedDecks.length}`,
     `- Skipped outdated decks: ${skippedDecks.length}`,
     "",
@@ -109,6 +114,11 @@ function buildWeekReadme(input: {
       lines.push(`- **${blocked.date} (${blocked.platform})** (\`${blocked.contentPath}\`): ${blocked.reasons.join(" ")}`);
     }
     lines.push("");
+  }
+
+  if (unreadable.length > 0) {
+    lines.push("## Unreadable Files", "", "These files were left out and not changed. Fix them by hand, then export again.", "");
+    lines.push(...unreadable.map((f) => `- \`content/${f.path}\`: ${f.error}`), "");
   }
 
   lines.push("## Carousel Decks", "");
@@ -205,6 +215,7 @@ export async function exportWeekZip(
 
   const pendingExportable: PendingPost[] = [];
   const blockedPosts: BlockedWeekPost[] = [];
+  const unreadable: UnreadableFile[] = [];
   const blockedKeys = new Set<string>();
 
   for (const date of dates) {
@@ -213,9 +224,12 @@ export async function exportWeekZip(
       let doc: MarkdownDoc;
       try {
         doc = await readMarkdown(contentPath);
+        parsePostFrontmatter(doc.data, contentPath);
       } catch (err) {
         if (isEnoent(err)) continue;
-        throw err;
+        blockedKeys.add(`${date}:${platform}`);
+        unreadable.push(toUnreadable(contentPath, err).file);
+        continue;
       }
 
       const gate = evaluatePostExportGate(doc, platform);
@@ -243,12 +257,11 @@ export async function exportWeekZip(
     }
   }
 
-  if (options.strict && blockedPosts.length > 0) {
-    const summary = blockedPosts
-      .map((b) => `${b.date} ${b.platform}: ${b.reasons.join(" ")}`)
-      .join(" | ");
+  if (options.strict && blockedPosts.length + unreadable.length > 0) {
+    const unreadableReasons = unreadable.map((f) => `content/${f.path}: ${f.error}`);
+    const summary = [...blockedPosts.map((b) => `${b.date} ${b.platform}: ${b.reasons.join(" ")}`), ...unreadableReasons].join(" | ");
     throw new ExportBlockedError(`Strict week export blocked: ${summary}`, {
-      reasons: blockedPosts.flatMap((b) => b.reasons),
+      reasons: [...blockedPosts.flatMap((b) => b.reasons), ...unreadableReasons],
       hardFails: blockedPosts.flatMap((b) => b.hardFails),
       reviewBlocked: blockedPosts.some((b) => b.reviewBlocked),
     });
@@ -287,7 +300,7 @@ export async function exportWeekZip(
 
   const exportedDecks: ExportDeckResult[] = [];
   const skippedDecks: SkippedWeekDeck[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = unreadable.map((f) => `content/${f.path} was left out. ${f.error}`);
   const deckWarnings: string[] = [];
   let unverifiedDecks = 0;
   for (const date of dates) {
@@ -328,6 +341,7 @@ export async function exportWeekZip(
     exportedDecks,
     skippedDecks,
     deckWarnings,
+    unreadable,
   });
   warnings.push(...deckWarnings);
 
@@ -370,12 +384,12 @@ export async function exportWeekZip(
   const changedDuringExport: string[] = [];
   for (const { contentPath, doc: exported } of pendingExportable) {
     let marked = false;
-    await updateMarkdown(contentPath, (doc) => {
+    await updatePostFile(contentPath, (doc) => {
       if (doc.body !== exported.body) return null;
       marked = true;
       return { data: { ...doc.data, status: "exported" }, body: doc.body };
     }).catch((err) => {
-      if (!isEnoent(err)) throw err;
+      if (!isEnoent(err) && !(err instanceof UnreadableFileError)) throw err;
     });
     if (!marked) {
       changedDuringExport.push(contentPath);
@@ -391,6 +405,7 @@ export async function exportWeekZip(
     blockedPosts,
     exportedDecks,
     skippedDecks,
+    unreadable,
     unverifiedDecks,
     changedDuringExport,
     warnings,

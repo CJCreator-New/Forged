@@ -21,6 +21,7 @@ import type { PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
 import {
   assertDateInWeek,
+  assertPlanReadable,
   assertWeek,
   getWeekDates,
   readBrief,
@@ -116,6 +117,7 @@ export async function generateWeekPillar(
   throwIfAborted(opts?.signal);
   const w = assertWeek(week);
   const briefObj = normalizeBrief(brief);
+  await assertPlanReadable(w);
   if (!opts?.confirmReplace && (await pathExists(resolveContentPath(pillarPath(w))))) {
     throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
   }

@@ -47,13 +47,25 @@ export const PostFrontmatterSchema = z
 
 export type PostFrontmatter = z.infer<typeof PostFrontmatterSchema>;
 
+export const UnreadableFileSchema = z.object({ path: z.string(), error: z.string() });
+export type UnreadableFile = z.infer<typeof UnreadableFileSchema>;
+
+export class FrontmatterError extends Error {
+  constructor(
+    source: string,
+    readonly detail: string,
+  ) {
+    super(`Invalid frontmatter in content/${source}: ${detail}`);
+  }
+}
+
 export function parseFrontmatter<T extends z.ZodTypeAny>(schema: T, data: unknown, source: string): z.infer<T> {
   const res = schema.safeParse(data ?? {});
   if (!res.success) {
     const detail = res.error.issues
       .map((i) => `${i.path.join(".") || "frontmatter"}: ${i.message}`)
       .join("; ");
-    throw new Error(`Invalid frontmatter in content/${source}: ${detail}`);
+    throw new FrontmatterError(source, detail);
   }
   return res.data;
 }

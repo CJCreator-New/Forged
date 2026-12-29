@@ -9,6 +9,7 @@ import { useAction, useMountLoad } from "@/lib/client/use-action";
 import { plural } from "./helpers";
 import { ManualReach } from "./manual-reach";
 import { ReachTable } from "./reach-table";
+import { UnreadableNotice } from "./unreadable-notice";
 import type { PerfPostOption } from "./use-week";
 
 type PerfPanelProps = {
@@ -125,6 +126,7 @@ export default function PerfPanel({ week, posts, syncTrigger }: PerfPanelProps) 
         </div>
       ) : (
         <>
+          <UnreadableNotice files={perf.unreadable} />
           <Card pad="p-4 sm:p-6" className="grid grid-cols-1 gap-3">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
               <p className="text-sm text-muted">

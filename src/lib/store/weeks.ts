@@ -13,7 +13,7 @@ import {
   type PostLength,
   type PostStatus,
 } from "../schemas/enums";
-import { parseFrontmatter, parsePostFrontmatter } from "../schemas/post";
+import { parseFrontmatter, parsePostFrontmatter, type UnreadableFile } from "../schemas/post";
 import {
   BriefFrontmatterSchema,
   PillarFrontmatterSchema,
@@ -31,6 +31,7 @@ import { isEnoent, pathExists } from "./fs-utils";
 import { ConflictError, NotFoundError } from "../http/errors";
 import { formatMarkdown, readMarkdown, updateMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
 import { resolveContentPath } from "./paths";
+import { isYamlError, throwUnreadable, toUnreadable } from "./unreadable";
 import type { PostDoc } from "./posts";
 import {
   briefFrontmatter,
@@ -97,10 +98,25 @@ export async function listWeeks(): Promise<string[]> {
   return weeks.sort((a, b) => b.localeCompare(a));
 }
 
+async function ignoreMissing<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read;
+  } catch (err) {
+    if (isEnoent(err) || err instanceof NotFoundError) return null;
+    throw err;
+  }
+}
+
+export async function assertPlanReadable(week: string): Promise<void> {
+  await ignoreMissing(readBrief(week));
+  await ignoreMissing(readPillar(week));
+}
+
 export async function readBrief(week: string): Promise<WeekBriefDoc> {
   const rel = briefPath(week);
-  const doc = await readMarkdown(rel);
-  return { path: rel, data: parseFrontmatter(BriefFrontmatterSchema, doc.data, rel), body: doc.body };
+  return readMarkdown(rel)
+    .then((doc) => ({ path: rel, data: parseFrontmatter(BriefFrontmatterSchema, doc.data, rel), body: doc.body }))
+    .catch(throwUnreadable(rel));
 }
 
 export async function saveBrief(week: string, brief: WeekBriefInput | string): Promise<string> {
@@ -115,6 +131,7 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
   if (format !== "text" && format !== "carousel") {
     throw new Error("format must be text or carousel.");
   }
+  await ignoreMissing(readBrief(w));
   const data = briefFrontmatter(w, obj, format, new Date().toISOString());
   await writeMarkdown(rel, { data, body: formatBriefBody(obj) });
   return rel;
@@ -122,13 +139,14 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
 
 export async function readPillar(week: string): Promise<WeekPillarDoc> {
   const rel = pillarPath(week);
-  const doc = await readMarkdown(rel).catch((err) => {
-    if (isEnoent(err)) {
-      throw new NotFoundError("Pillar draft not found for this week. Generate the pillar first.");
-    }
-    throw err;
-  });
-  return { path: rel, data: parseFrontmatter(PillarFrontmatterSchema, doc.data, rel), body: doc.body };
+  return readMarkdown(rel)
+    .then((doc) => ({ path: rel, data: parseFrontmatter(PillarFrontmatterSchema, doc.data, rel), body: doc.body }))
+    .catch((err) => {
+      if (isEnoent(err)) {
+        throw new NotFoundError("Pillar draft not found for this week. Generate the pillar first.");
+      }
+      throw toUnreadable(rel, err);
+    });
 }
 
 export async function updatePillarBody(week: string, body: string): Promise<string> {
@@ -145,7 +163,7 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
       const parsed = matter(raw, {});
       data = parseFrontmatter(PillarFrontmatterSchema, parsed.data, rel);
     } catch (err) {
-      if (!isEnoent(err)) throw err;
+      if (!isEnoent(err)) throw toUnreadable(rel, err);
     }
     const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : undefined);
     const nextData = pillarFrontmatter(
@@ -201,6 +219,7 @@ export async function savePillar(
       if (!opts?.confirmReplace) {
         throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
       }
+      await readPillar(w);
       await writePillarBackup(w, existingRaw, now);
     }
     await writeFileAtomic(abs, formatMarkdown({ data, body: formatPillarBody(input.body) }));
@@ -214,8 +233,9 @@ export async function readWeekPost(
   platform: string,
 ): Promise<PostDoc> {
   const rel = weekPostPath(week, date, platform);
-  const doc = await readMarkdown(rel);
-  return { path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body };
+  return readMarkdown(rel)
+    .then((doc) => ({ path: rel, data: parsePostFrontmatter(doc.data, rel), body: doc.body }))
+    .catch(throwUnreadable(rel));
 }
 
 function buildWeekPostDoc(input: WeekPostInput): {
@@ -297,8 +317,9 @@ export async function saveWeekPostUnless(
       if (status && protectedStatuses.has(status)) {
         return { path: rel, skippedStatus: status, existingData: parsed.data };
       }
+      parsePostFrontmatter(parsed.data, rel);
     } catch (err) {
-      if (!isEnoent(err)) throw err;
+      if (!isEnoent(err)) throw toUnreadable(rel, err);
     }
     await writeFileAtomic(abs, formatMarkdown(doc));
     return { path: rel, skippedStatus: null, existingData: doc.data };
@@ -309,6 +330,22 @@ export async function saveWeekPostUnless(
   return result;
 }
 
+export function updatePostFile(
+  rel: string,
+  updater: (doc: MarkdownDoc) => MarkdownDoc | null,
+): Promise<MarkdownDoc> {
+  return updateMarkdown(rel, (doc) => {
+    try {
+      parsePostFrontmatter(doc.data, rel);
+    } catch (err) {
+      throw toUnreadable(rel, err);
+    }
+    return updater(doc);
+  }).catch((err) => {
+    throw isYamlError(err) ? toUnreadable(rel, err) : err;
+  });
+}
+
 export async function updateWeekPost(
   week: string,
   date: string,
@@ -316,7 +353,7 @@ export async function updateWeekPost(
   patch: WeekPostPatch,
 ): Promise<{ path: string } & MarkdownDoc> {
   const rel = weekPostPath(week, date, platform);
-  const updated = await updateMarkdown(rel, (doc) => {
+  const updated = await updatePostFile(rel, (doc) => {
     if (patch.status !== undefined) {
       if (!(POST_STATUSES as readonly string[]).includes(patch.status)) {
         throw new Error(`Status must be one of: ${POST_STATUSES.join(", ")}.`);
@@ -438,41 +475,34 @@ export async function listWeekDays(week: string): Promise<string[]> {
 
 export async function readWeekState(week: string): Promise<WeekState> {
   const w = assertWeek(week);
-  let brief: WeekState["brief"] = null;
-  try {
-    brief = await readBrief(w);
-  } catch (err) {
-    if (!isEnoent(err)) throw err;
-  }
+  const unreadable: UnreadableFile[] = [];
+  const load = async <T>(rel: string, read: Promise<T>): Promise<T | null> => {
+    try {
+      return await ignoreMissing(read);
+    } catch (err) {
+      unreadable.push(toUnreadable(rel, err).file);
+      return null;
+    }
+  };
 
-  let pillar: WeekState["pillar"] = null;
-  try {
-    pillar = await readPillar(w);
-  } catch (err) {
-    if (!(err instanceof NotFoundError)) throw err;
-  }
+  const brief = await load(briefPath(w), readBrief(w));
+  const pillar = await load(pillarPath(w), readPillar(w));
 
-  const dayDates = await listWeekDays(w);
   const days: WeekDayState[] = [];
-  for (const date of dayDates) {
+  for (const date of await listWeekDays(w)) {
     const posts: WeekDayPostEntry[] = [];
     for (const platform of PLATFORMS) {
-      try {
-        const doc = await readWeekPost(w, date, platform);
-        posts.push({ platform, path: doc.path, data: doc.data, body: doc.body });
-      } catch (err) {
-        if (!isEnoent(err)) throw err;
-      }
+      const doc = await load(weekPostPath(w, date, platform), readWeekPost(w, date, platform));
+      if (doc) posts.push({ platform, path: doc.path, data: doc.data, body: doc.body });
     }
     const decks: WeekDayDeckEntry[] = [];
     for (const channel of PLATFORMS) {
-      const deck = await readWeekDeck(w, date, channel);
-      if (deck !== null) {
-        decks.push({ channel, path: weekDeckPath(w, date, channel), deck });
-      }
+      const rel = weekDeckPath(w, date, channel);
+      const deck = await load(rel, readWeekDeck(w, date, channel));
+      if (deck !== null) decks.push({ channel, path: rel, deck });
     }
     days.push({ date, posts, decks });
   }
 
-  return { week: w, brief, pillar, days };
+  return { week: w, brief, pillar, days, unreadable };
 }

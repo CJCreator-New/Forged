@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { FreeTextSchema, PlatformSchema, PostFormatSchema, PostFrontmatterSchema, TimestampSchema } from "./post";
+import { FreeTextSchema, PlatformSchema, PostFormatSchema, PostFrontmatterSchema, TimestampSchema, UnreadableFileSchema } from "./post";
 
 export const BriefFrontmatterSchema = z
   .object({
@@ -57,6 +57,7 @@ export const WeekStateSchema = z.object({
   brief: WeekBriefDocSchema.nullable(),
   pillar: WeekPillarDocSchema.nullable(),
   days: z.array(WeekDayStateSchema),
+  unreadable: z.array(UnreadableFileSchema).optional(),
 });
 
 export type WeekBriefDoc = z.infer<typeof WeekBriefDocSchema>;

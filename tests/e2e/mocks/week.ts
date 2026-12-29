@@ -51,6 +51,7 @@ export type WeekStateFixture = {
   brief: { path: string; data: Record<string, unknown>; body: string } | null;
   pillar: { path: string; data: Record<string, unknown>; body: string } | null;
   days: { date: string; posts: ReturnType<typeof post>[]; decks: unknown[] }[];
+  unreadable?: { path: string; error: string }[];
 };
 
 export function emptyWeek(week = WEEK): WeekStateFixture {
@@ -77,7 +78,7 @@ export function fullWeek(overrides: Record<string, Record<string, unknown>> = {}
   };
 }
 
-export function perfState(over: Partial<{ active: boolean; loggedCount: number; threshold: number; enabled: boolean; ranked: unknown[] }> = {}) {
+export function perfState(over: Partial<{ active: boolean; loggedCount: number; threshold: number; enabled: boolean; ranked: unknown[]; unreadable: unknown[] }> = {}) {
   return { active: false, loggedCount: 0, threshold: 20, needed: 20, entries: [], ranked: [], enabled: true, ...over };
 }
 
