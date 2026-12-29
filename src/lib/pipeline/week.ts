@@ -265,6 +265,7 @@ function buildWeekAdaptUser(ctx: DraftPostContext, retryNote?: string): string {
 
 async function generateCarouselDeckForWeekPost(
   ctx: DraftPostContext,
+  postBody: string,
 ): Promise<{ path?: string; note?: string }> {
   if (!carouselRender()) {
     return {};
@@ -294,7 +295,7 @@ async function generateCarouselDeckForWeekPost(
     return { note: "deck_failed" };
   }
   if (!("deck" in out)) return { note: "deck_invalid" };
-  const saved = await saveWeekDeck(ctx.week, ctx.date, ctx.platform, out.deck, { overwrite: true });
+  const saved = await saveWeekDeck(ctx.week, ctx.date, ctx.platform, out.deck, { overwrite: true, postBody });
   return { path: saved };
 }
 
@@ -341,7 +342,7 @@ async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResul
 
   let deckPathRel: string | undefined;
   if (ctx.format === "carousel" && carouselRender()) {
-    const deckRes = await generateCarouselDeckForWeekPost(ctx);
+    const deckRes = await generateCarouselDeckForWeekPost(ctx, body);
     if (deckRes.path) deckPathRel = deckRes.path;
     if (deckRes.note) notes.push(deckRes.note);
   }

@@ -26,6 +26,7 @@ import {
 } from "../schemas/week";
 import { PLATFORMS, assertDate, assertPlatform } from "./daily";
 import { withFileLock, writeFileAtomic } from "./atomic";
+import { postTextHash } from "./decks";
 import { isEnoent, pathExists } from "./fs-utils";
 import { ConflictError, NotFoundError } from "../http/errors";
 import { formatMarkdown, readMarkdown, updateMarkdown, writeMarkdown, type MarkdownDoc } from "./markdown";
@@ -377,15 +378,16 @@ export async function saveWeekDeck(
   date: string,
   channel: string,
   deck: Deck,
-  opts?: { overwrite?: boolean },
+  opts?: { overwrite?: boolean; postBody?: string },
 ): Promise<string> {
   const rel = weekDeckPath(week, date, channel);
   const abs = resolveContentPath(rel);
+  const stored = opts?.postBody === undefined ? deck : { ...deck, post_hash: postTextHash(opts.postBody) };
   await withFileLock(abs, async () => {
     if (!opts?.overwrite && (await pathExists(abs))) {
       throw new Error(`Target already exists, stopping without writing: content/${rel}`);
     }
-    await writeFileAtomic(abs, `${JSON.stringify(deck, null, 2)}\n`);
+    await writeFileAtomic(abs, `${JSON.stringify(stored, null, 2)}\n`);
   });
   return rel;
 }
