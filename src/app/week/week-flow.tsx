@@ -8,6 +8,7 @@ import { revealInline, useFocusLater } from "./focus";
 import { getCurrentIsoWeek } from "./helpers";
 import PerfPanel from "./perf-panel";
 import { PillarPanel } from "./pillar-panel";
+import { ReplacePillarDialog } from "./replace-pillar-dialog";
 import { SchedulePanel } from "./schedule-panel";
 import { usePostActions } from "./use-post-actions";
 import { useWeek, type GenerateAction } from "./use-week";
@@ -92,6 +93,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
         actions={<WeekActions model={model} exportPrimary={tab === "schedule" && counts.total > 0 && !loadingWeek} />}
       />
       <WeekProblem model={model} />
+      <ReplacePillarDialog model={model} />
       {!unreadable && (
         <>
           <div className="mt-8">

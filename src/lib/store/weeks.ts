@@ -39,7 +39,7 @@ import {
   type WeekBriefInput,
   type WeekPillarInput,
 } from "./week-format";
-import { briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
+import { briefBackupPath, briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
 
 export { assertDateInWeek, assertWeek, getWeekDates } from "../schemas/calendar";
 export { EDIT_RATINGS, type EditRating } from "../schemas/enums";
@@ -114,8 +114,20 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
   if (format !== "text" && format !== "carousel") {
     throw new Error("format must be text or carousel.");
   }
-  const data = briefFrontmatter(w, obj, format, new Date().toISOString());
-  await writeMarkdown(rel, { data, body: formatBriefBody(obj) });
+  const now = new Date().toISOString();
+  const next = formatMarkdown({ data: briefFrontmatter(w, obj, format, now), body: formatBriefBody(obj) });
+  const abs = resolveContentPath(rel);
+  const withoutUpdated = (raw: string) => raw.replace(/^updated: .*$/m, "");
+  await withFileLock(abs, async () => {
+    const existingRaw = await fs.readFile(abs, "utf8").catch((err) => {
+      if (isEnoent(err)) return null;
+      throw err;
+    });
+    if (existingRaw !== null && withoutUpdated(existingRaw) !== withoutUpdated(next)) {
+      await writeBackup((stamp) => briefBackupPath(w, stamp), existingRaw, now);
+    }
+    await writeFileAtomic(abs, next);
+  });
   return rel;
 }
 
@@ -163,10 +175,10 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
   return rel;
 }
 
-async function writePillarBackup(week: string, raw: string, now: string): Promise<string> {
+async function writeBackup(pathFor: (stamp: string) => string, raw: string, now: string): Promise<string> {
   for (let i = 1; ; i++) {
     const stamp = i === 1 ? now : `${now}-${i}`;
-    const rel = pillarBackupPath(week, stamp);
+    const rel = pathFor(stamp);
     const abs = resolveContentPath(rel);
     if (!(await pathExists(abs))) {
       await writeFileAtomic(abs, raw);
@@ -200,7 +212,7 @@ export async function savePillar(
       if (!opts?.confirmReplace) {
         throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
       }
-      await writePillarBackup(w, existingRaw, now);
+      await writeBackup((stamp) => pillarBackupPath(w, stamp), existingRaw, now);
     }
     await writeFileAtomic(abs, formatMarkdown({ data, body: formatPillarBody(input.body) }));
   });

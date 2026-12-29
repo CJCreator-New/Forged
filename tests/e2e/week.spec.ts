@@ -280,6 +280,99 @@ test.describe("week planner: brief and generation", () => {
     await expect(panelAlert(page)).toHaveText("All models failed. Try again later.");
   });
 
+  const replaceDialog = (page: Page) => page.getByRole("dialog", { name: `Replace the pillar for ${WEEK}?` });
+  const savedPillar = (updated: string) => ({ ...withPillar(), pillar: { ...withPillar().pillar!, data: { model: "openrouter:test/model:free", updated } } });
+  const pillarResult = { week: WEEK, briefPath: `weeks/${WEEK}/brief.md`, pillarPath: `weeks/${WEEK}/pillar.md`, pillar: PILLAR_BODY, model: "test", attempts: [], notes: [] };
+  const conflict = { error: `Pillar already exists for ${WEEK}. Confirm replace to overwrite it.` };
+  const actionsSent = (calls: Calls) =>
+    bodiesOf(calls, "POST /api/week").map((b) => {
+      const { action, confirmReplace } = b as { action: string; confirmReplace?: boolean };
+      return [action, confirmReplace];
+    });
+
+  for (const [button, sent] of [
+    ["Generate pillar only", "pillar"],
+    [GENERATE_ALL, "all"],
+  ]) {
+    test(`${button}: asks before replacing a saved pillar; cancel sends nothing`, async ({ page }) => {
+      const table: ApiTable = {
+        ...baseTable(withPillar()),
+        "POST /api/week": (route: Route, body: unknown) =>
+          (body as { confirmReplace?: boolean }).confirmReplace
+            ? { ok: true, action: sent, week: WEEK, pillar: pillarResult, posts: { week: WEEK, total: 21, succeeded: 21, failed: 0, skipped: 0, failures: [], results: [] } }
+            : route.fulfill({ status: 409, json: conflict }),
+      };
+      const calls = await setup(page, table);
+      await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+      await page.getByRole("button", { name: button }).click();
+      await expect(replaceDialog(page)).toContainText("kept as a backup");
+      await replaceDialog(page).getByRole("button", { name: "Keep current pillar" }).click();
+      await expect(replaceDialog(page)).toBeHidden();
+      expect(actionsSent(calls)).toEqual([]);
+
+      await page.getByRole("button", { name: button }).click();
+      await replaceDialog(page).getByRole("button", { name: "Replace pillar" }).click();
+      await expect(toast(page, "Pillar draft")).toBeVisible();
+      await expect(replaceDialog(page)).toBeHidden();
+      expect(actionsSent(calls)).toEqual([[sent, true]]);
+    });
+  }
+
+  test("a pillar the screen did not know about: the 409 opens the same dialog, not an error", async ({ page }) => {
+    let state: WeekStateFixture = emptyWeek();
+    const table: ApiTable = {
+      ...baseTable(() => state),
+      "POST /api/week": (route: Route, body: unknown) => {
+        state = withPillar();
+        return (body as { confirmReplace?: boolean }).confirmReplace
+          ? { ok: true, action: "pillar", week: WEEK, pillar: pillarResult }
+          : route.fulfill({ status: 409, json: conflict });
+      },
+    };
+    const calls = await setup(page, table);
+    await goal(page).fill("New goal");
+    await page.getByRole("button", { name: "Generate pillar only" }).click();
+    await expect(replaceDialog(page)).toBeVisible();
+    await expect(panelAlert(page)).toHaveCount(0);
+    await replaceDialog(page).getByRole("button", { name: "Replace pillar" }).click();
+    await expect(toast(page, "Pillar draft generated and saved to pillar.md.")).toBeVisible();
+    expect(actionsSent(calls)).toEqual([["pillar", undefined], ["pillar", true]]);
+    expect(bodiesOf(calls, "POST /api/week")[1]).toMatchObject({ brief: { goal: "New goal" } });
+  });
+
+  const noPosts = { week: WEEK, total: 21, succeeded: 0, failed: 21, skipped: 0, failures: [], results: [] };
+  const failures: [string, number, Record<string, unknown>, string][] = [
+    ["every post failed", 502, { ok: false, action: "all", error: "Failed to generate 21 of 21 posts.", week: WEEK, pillar: pillarResult, posts: noPosts }, "Failed to generate 21 of 21 posts."],
+    ["some posts failed", 200, { ok: true, action: "all", week: WEEK, pillar: pillarResult, posts: { ...noPosts, succeeded: 20, failed: 1 } }, "Generated 20 of 21 posts. 1 failed."],
+    ["the request broke after the pillar was saved", 500, { error: "Could not generate the week plan." }, "Could not generate the week plan."],
+  ];
+  for (const [name, status, reply, message] of failures) {
+    test(`generate all, ${name}: shows the saved pillar and Try again runs posts only`, async ({ page }) => {
+      let state: WeekStateFixture = savedPillar("2026-11-01T00:00:00.000Z");
+      const table: ApiTable = {
+        ...baseTable(() => state),
+        "POST /api/week": (route: Route, body: unknown) => {
+          if ((body as { action: string }).action === "posts") return route.fulfill({ status: 502, json: { ...noPosts, ok: false, action: "posts", error: "Posts failed again." } });
+          state = savedPillar("2026-11-25T10:00:00.000Z");
+          state.pillar!.body = "Fresh pillar text.";
+          return route.fulfill({ status, json: reply });
+        },
+      };
+      const calls = await setup(page, table);
+      await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+      await page.getByRole("button", { name: GENERATE_ALL }).click();
+      await replaceDialog(page).getByRole("button", { name: "Replace pillar" }).click();
+      await expect(panelAlert(page)).toHaveText(message);
+
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(panelAlert(page)).toHaveText("Posts failed again.");
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect.poll(() => actionsSent(calls)).toEqual([["all", true], ["posts", undefined], ["posts", undefined]]);
+      await tab(page, "Pillar").click();
+      await expect(page.getByText("Fresh pillar text.")).toBeVisible();
+    });
+  }
+
   test("generation failure without an error field falls back to a generic message", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(emptyWeek()),

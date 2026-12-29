@@ -296,4 +296,24 @@ describe("weeks store", () => {
     const backupsAfter = (await fs.readdir(weekFolder)).filter((name) => name.startsWith("pillar.backup-") && name.endsWith(".md"));
     expect(backupsAfter).toHaveLength(2);
   });
+
+  it("backs up brief.md only when its content changes, and reading and listing weeks ignore the backups", async () => {
+    const folder = resolveContentPath(`weeks/${WEEK}`);
+    const briefBackups = async () => (await fs.readdir(folder)).filter((name) => name.startsWith("brief.backup-"));
+
+    await saveBrief(WEEK, { goal: "First goal", topic: "Ops" });
+    await saveBrief(WEEK, { goal: "First goal", topic: "Ops" });
+    expect(await briefBackups()).toEqual([]);
+
+    const original = await fs.readFile(path.join(folder, "brief.md"), "utf8");
+    await saveBrief(WEEK, { goal: "Second goal", topic: "Ops" });
+    const backups = await briefBackups();
+    expect(backups).toHaveLength(1);
+    expect(await fs.readFile(path.join(folder, backups[0]), "utf8")).toBe(original);
+
+    const state = await readWeekState(WEEK);
+    expect(state.brief?.data.goal).toBe("Second goal");
+    expect(state.days).toEqual([]);
+    expect((await listWeeks()).filter((w) => w === WEEK)).toEqual([WEEK]);
+  });
 });
