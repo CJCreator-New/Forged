@@ -313,14 +313,14 @@ describe("/api/perf", () => {
     const logPath = resolveContentPath(LOG_FILE);
     await fs.rm(logPath, { force: true });
 
-    await GET(localReq("GET", undefined, "?sync=true"));
-    await GET(localReq("GET"));
+    expect((await GET(localReq("GET", undefined, "?sync=true"))).status).toBe(200);
+    expect((await GET(localReq("GET"))).status).toBe(200);
     expect(existsSync(logPath)).toBe(false);
 
     await upsertLogEntry({ post_id: `${DAILY_DATE}-linkedin`, reach: 10 });
     const before = await fs.readFile(logPath, "utf8");
     const { mtimeMs } = await fs.stat(logPath);
-    await GET(localReq("GET", undefined, "?sync=true"));
+    expect((await GET(localReq("GET", undefined, "?sync=true"))).status).toBe(200);
     expect(await fs.readFile(logPath, "utf8")).toBe(before);
     expect((await fs.stat(logPath)).mtimeMs).toBe(mtimeMs);
   });

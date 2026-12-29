@@ -22,11 +22,19 @@ export const PNG_LOGO = { present: true, kind: "png", enabled: true };
 
 export const DECK_OK = {
   deck: {
+    deck_id: `${DATE}-linkedin`,
+    channel: "linkedin",
+    size: { w: 1080, h: 1350 },
+    theme: "clean-light",
+    colors: { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#6b7280" },
+    styling: { corner: "rounded", card: "flat", padding: "medium" },
+    icons_on: false,
+    logo_on: false,
     slides: [
-      { type: "cover", title: "Ops teams automate the wrong step", body: "Here is the fix" },
-      { type: "point", title: "Map the handoffs first", body: "Line one\nLine two" },
-      { type: "stat", title: "42%", body: "of ops time is rework" },
-      { type: "cta", title: "Which step would you automate first?", body: "" },
+      { type: "cover", title: "Ops teams automate the wrong step", body: "Here is the fix", icon: null },
+      { type: "point", title: "Map the handoffs first", body: "Line one\nLine two", icon: null },
+      { type: "stat", title: "42%", body: "of ops time is rework", icon: null },
+      { type: "cta", title: "Which step would you automate first?", body: "", icon: null },
     ],
   },
   path: `daily/${DATE}/decks/linkedin-deck.json`,

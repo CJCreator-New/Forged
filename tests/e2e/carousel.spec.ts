@@ -452,7 +452,7 @@ test.describe("make the slides", () => {
     ).toBeVisible();
   });
 
-  test("server error status shows its message and clears earlier slides", async ({ page }) => {
+  test("server error status shows its message and keeps the earlier slides", async ({ page }) => {
     let n = 0;
     await open(page, baseTable({
       "POST /api/deck": (route: Route) =>
@@ -463,8 +463,8 @@ test.describe("make the slides", () => {
     await expect(page.getByText("4 slides ready")).toBeVisible();
     await makeButton(page).click();
     await expect(page.getByRole("alert").filter({ hasText: "Pick a date first." })).toBeVisible();
-    await expect(page.getByText("4 slides ready")).toHaveCount(0);
-    await expect(preview(page).getByText("Sample preview")).toBeVisible();
+    await expect(page.getByText("4 slides ready")).toBeVisible();
+    await expect(preview(page).getByText("Generated deck")).toBeVisible();
   });
 
   test("a failed deck can be retried from the error", async ({ page }) => {
