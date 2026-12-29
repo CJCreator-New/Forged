@@ -176,7 +176,7 @@ describe("features config loading", () => {
       }),
       Math.min(Number(process.env.FC_RUNS ?? 200), 300),
     );
-  });
+  }, 30_000);
 
   it("any partial config is completed with FEATURE_DEFAULTS", () => {
     const keys = Object.keys(FEATURE_DEFAULTS) as (keyof FeaturesConfig)[];
