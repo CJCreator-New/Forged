@@ -395,6 +395,67 @@ test.describe("daily: drafts", () => {
     expect(bodies(calls, "POST /api/pick")).toHaveLength(1);
   });
 
+  test("retrying a failed channel shows its saved text and keeps unsaved edits in the other channels", async ({ page }) => {
+    const text = "Week two is where new hires go quiet.";
+    const calls = await open(page, {
+      "POST /api/ideas": IDEAS_OK,
+      "POST /api/pick": PICK_OK,
+      "POST /api/draft": {
+        results: [{ ...DRAFT_RESULTS[0], platform: "facebook", path: `daily/${DATE}/facebook.md`, body: text, soft: [] }],
+      },
+    });
+    await toDrafts(page);
+    const li = await card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Edit LinkedIn draft", exact: true }).click();
+    await li.getByRole("textbox", { name: "LinkedIn draft body" }).fill("My unsaved LinkedIn text.");
+
+    const fb = await card(page, "Facebook");
+    await fb.getByRole("button", { name: "Try Facebook again" }).click();
+    await expect(fb.getByText(text, { exact: true })).toBeVisible();
+    await expect(fb.getByText("This draft is empty.", { exact: false })).toHaveCount(0);
+    await expect(tab(page, "Facebook")).toHaveAccessibleName(`Facebook, passed, ${text.length} characters`);
+    expect(bodies(calls, "POST /api/draft")).toEqual([{ date: DATE, topic: TOPIC, angle: "The week-two cliff", platforms: ["facebook"] }]);
+
+    await tab(page, "LinkedIn").click();
+    await expect(li.getByRole("textbox", { name: "LinkedIn draft body" })).toHaveValue("My unsaved LinkedIn text.");
+  });
+
+  test("a second angle that cannot be drafted leaves saved and unsaved edits on the cards", async ({ page }) => {
+    const second = { ...ANGLES[0], title: "The buddy system" };
+    const conflict = gate({ error: "Drafts for this date already exist. Nothing was overwritten." }, 409);
+    let picks = 0;
+    await open(page, {
+      "POST /api/ideas": { ...IDEAS_OK, angles: [...ANGLES, second] },
+      "POST /api/pick": (route: Route) => (picks++ === 0 ? PICK_OK : conflict.handler(route)),
+      "PATCH /api/pick": (_route: Route, body: unknown) => ({
+        ok: true,
+        path: `daily/${DATE}/linkedin.md`,
+        data: { status: "draft", lint: { hard: [], soft: [] } },
+        ...(body as { body: string }),
+      }),
+    });
+    await toDrafts(page);
+    const li = await card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Edit LinkedIn draft", exact: true }).click();
+    await li.getByRole("textbox", { name: "LinkedIn draft body" }).fill("Saved LinkedIn edit.");
+    await li.getByRole("button", { name: "Done editing LinkedIn draft" }).click();
+    await expect(li.getByText("Saved LinkedIn edit.", { exact: true })).toBeVisible();
+    const ig = await card(page, "Instagram");
+    await ig.getByRole("button", { name: "Edit Instagram draft", exact: true }).click();
+    await ig.getByRole("textbox", { name: "Instagram draft body" }).fill("Unsaved Instagram edit.");
+
+    await steps(page).getByRole("button", { name: /Angle/ }).click();
+    await pick(anglesGroup(page).getByRole("radio", { name: "The buddy system" }));
+    await main(page).getByRole("button", { name: "Draft this angle" }).click();
+    await expect(channels(page)).toHaveCount(0);
+    await expect(main(page).getByRole("tabpanel")).toHaveCount(0);
+    conflict.release();
+    await expect(alertWith(main(page), "Drafts for this date already exist. Nothing was overwritten.")).toBeVisible();
+    await expect(ig.getByRole("textbox", { name: "Instagram draft body" })).toHaveValue("Unsaved Instagram edit.");
+    await tab(page, "LinkedIn").click();
+    await expect(li.getByText("Saved LinkedIn edit.", { exact: true })).toBeVisible();
+  });
+
   test("keyboard: arrow keys move between channel tabs", async ({ page }) => {
     await open(page, { "POST /api/ideas": IDEAS_OK, "POST /api/pick": PICK_OK });
     await toDrafts(page);
