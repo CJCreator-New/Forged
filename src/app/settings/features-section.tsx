@@ -112,7 +112,7 @@ export function FeaturesSection({ f }: { f: FeatureForm }) {
       />
       {f.loadError && (
         <Alert mode="bare">
-          <span className="block">{f.loadError} The defaults are shown below, so saving now replaces your saved values.</span>
+          <span className="block">{f.loadError} The defaults are shown below until your settings load.</span>
           <Button type="button" variant="secondary" size="sm" icon="refresh-cw" className="mt-3" loading={f.busy === "reload"} disabled={off} onClick={f.reload}>
             Try again
           </Button>

@@ -103,7 +103,7 @@ export const STATES: State[] = [
     act: after(async (page) => {
       await toggle(page, "Icons").click();
       await save(page);
-      await expect(main(page).getByText("Saved settings to config/features.json.")).toBeVisible();
+      await expect(main(page).getByText("Saved settings to config/features.local.json.")).toBeVisible();
     }),
   },
   {

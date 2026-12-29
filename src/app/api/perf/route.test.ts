@@ -35,6 +35,7 @@ import { CONTENT_ROOT, resolveContentPath } from "../../../lib/store/paths";
 import { LOG_FILE, upsertLogEntry } from "../../../lib/store/log";
 import { savePost } from "../../../lib/store/posts";
 import { saveWeekPost } from "../../../lib/store/weeks";
+import { FEATURE_DEFAULTS } from "../../../lib/features/defaults";
 import * as flags from "../../../lib/features/flags";
 import { DELETE, GET, POST } from "./route";
 
@@ -61,6 +62,7 @@ function remoteReq(method: string): Request {
 beforeEach(async () => {
   mkdirSync(tmpState.dir, { recursive: true });
   await fs.rm(LOG_ABS, { force: true });
+  vi.spyOn(flags, "performanceLoop").mockReturnValue(FEATURE_DEFAULTS.performance_loop);
 });
 
 afterEach(async () => {

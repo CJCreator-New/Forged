@@ -7,7 +7,7 @@ import { apiJson, errorText, NETWORK_ERROR } from "@/lib/client/api";
 import { useAction } from "@/lib/client/use-action";
 import { DEFAULT_STATE, changedFeatures, checkFeatures, extractFeatureState, type FeatureState, type FieldErrors, type FieldName } from "./features";
 
-export const FEATURES_FILE = "config/features.json";
+export const FEATURES_FILE = "config/features.local.json";
 export const FEATURES_LOAD_ERROR = "Could not load feature switches.";
 
 const FIELD_IDS: Record<FieldName, string> = { min_posts: "perf-min-posts", min_group: "perf-min-group", opacity: "logo-opacity" };

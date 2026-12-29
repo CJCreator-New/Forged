@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { dailyFeatures } from "./daily/features";
 import { loadSwitches } from "./load-switches";
@@ -28,8 +31,17 @@ describe("loadSwitches (ADR 0010)", () => {
   });
 
   it("reads the real config by default", async () => {
-    const real = await loadSwitches();
-    expect(real?.map((r) => r.key)).toContain("trend_mode");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "postline-switches-"));
+    fs.mkdirSync(path.join(dir, "config"));
+    fs.copyFileSync(path.resolve("config/features.json"), path.join(dir, "config", "features.json"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(dir);
+    try {
+      const real = await loadSwitches();
+      expect(real?.map((r) => r.key)).toContain("trend_mode");
+    } finally {
+      cwd.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
