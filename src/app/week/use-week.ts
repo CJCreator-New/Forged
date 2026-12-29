@@ -193,12 +193,22 @@ export function useWeek(initialWeek: string, onGenerated: (action: GenerateActio
     if (r === null) return fail("week", SHORT_NET, "zip");
     if (!r) return;
     if (!r.ok) return fail("week", reasonsOrError(r.data, "Could not export week ZIP."), "zip");
-    const skippedDecks = Number(r.res?.headers.get("X-Postline-Skipped-Decks") ?? "0");
+    const count = (name: string) => Number(r.res?.headers.get(name) ?? "0");
+    const skippedDecks = count("X-Postline-Skipped-Decks");
+    const leftOut = count("X-Postline-Unreadable-Files");
+    const unverified = count("X-Postline-Unverified-Decks");
+    const changed = count("X-Postline-Changed-Posts");
+    const notes = [
+      leftOut > 0 ? `Left out ${leftOut} file(s) that could not be read. README.md in the ZIP names them.` : "",
+      skippedDecks > 0 ? `Skipped ${skippedDecks} outdated deck(s) (not deleted).` : "",
+      unverified > 0 ? `Could not check ${unverified} deck(s). See README.md in the ZIP.` : "",
+      changed > 0 ? `${changed} post(s) changed during the export and were not marked as exported.` : "",
+    ].filter(Boolean);
     await loadWeek(targetWeek);
     if (currentWeekRef.current !== targetWeek) return;
     toast(
-      skippedDecks > 0
-        ? { message: `Downloaded ${targetWeek}.zip. Skipped ${skippedDecks} outdated deck(s) (not deleted).`, duration: 8000 }
+      notes.length > 0
+        ? { message: [`Downloaded ${targetWeek}.zip.`, ...notes].join(" "), duration: 8000 }
         : { message: `Downloaded ${targetWeek}.zip.` },
     );
   }

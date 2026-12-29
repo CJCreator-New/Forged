@@ -909,6 +909,31 @@ test.describe("week planner: schedule and post cards", () => {
   });
 });
 
+test.describe("week planner: unreadable files", () => {
+  test("names each broken file on the week and in performance, and the export toast counts it", async ({ page }) => {
+    const path = `weeks/${WEEK}/days/${DATES[0]}/linkedin.md`;
+    const unreadable = [{ path, error: "status: Invalid enum value. Expected 'draft' | 'reviewed' | 'exported', received 'banana'" }];
+    const state = fullWeek();
+    state.days[0].posts = state.days[0].posts.filter((p) => p.platform !== "linkedin");
+    const table: ApiTable = {
+      ...baseTable({ ...state, unreadable }, perfState({ unreadable })),
+      [`POST /api/export/${WEEK}`]: (route: Route) =>
+        route.fulfill({ status: 200, contentType: "application/zip", headers: { "X-Postline-Unreadable-Files": "1" }, body: Buffer.from("PK\u0003\u0004zip") }),
+    };
+    await setup(page, table);
+    const notice = page.getByRole("note").filter({ hasText: `content/${path}` });
+    await expect(notice).toHaveCount(1);
+    await expect(notice).toContainText("1 file has an error. Fix it by hand");
+    await expect(notice).toContainText("received 'banana'");
+    await openDay(page, DATES[0]);
+    await expect(card(page, DATES[0], "instagram")).toBeVisible();
+    await tab(page, "Performance").click();
+    await expect(notice).toHaveCount(2);
+    await page.getByRole("button", { name: "Export week" }).click();
+    await expect(toast(page, "Left out 1 file(s) that could not be read.")).toBeVisible();
+  });
+});
+
 test.describe("week planner: ZIP export", () => {
   test("downloads <week>.zip and reports success", async ({ page }) => {
     const table: ApiTable = {

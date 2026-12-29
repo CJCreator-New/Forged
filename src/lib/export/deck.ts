@@ -31,12 +31,12 @@ export interface ExportDeckResult {
   altText: string;
 }
 
-interface SlideLike {
+export interface SlideLike {
   title?: unknown;
   body?: unknown;
 }
 
-function formatDeckAltText(slides: SlideLike[]): string {
+export function formatDeckAltText(slides: SlideLike[]): string {
   return slides
     .map((s, i) => {
       const title = typeof s.title === "string" ? s.title.trim() : "";

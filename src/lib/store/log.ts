@@ -4,8 +4,9 @@ import { withFileLock, writeFileAtomic } from "./atomic";
 import { assertDate, assertPlatform, assertVariantIndex } from "./daily";
 import { ValidationError } from "../http/errors";
 import { parseLogMarkdown, updateLogMarkdown, type LogEntry } from "./log-codec";
-import { collectPostMetadata, findPostMetadata } from "./log-scan";
+import { findPostMetadata, scanPostMetadata } from "./log-scan";
 import { resolveContentPath } from "./paths";
+import type { UnreadableFile } from "../schemas/post";
 import type { PostLength } from "./posts";
 import { convertLegacyEditRating, type EditRating, type EditRatingNumber } from "../schemas/enums";
 
@@ -15,7 +16,6 @@ export {
   findPostMetadata,
   scanPostMetadata,
   type PostMetadataScanResult,
-  type UnreadablePostFile,
 } from "./log-scan";
 
 export const LOG_FILE = "log.md";
@@ -59,7 +59,11 @@ function withLogLock<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 export async function mergedLog(): Promise<LogEntry[]> {
-  const [existing, posts] = await Promise.all([readLog(), collectPostMetadata()]);
+  return (await syncedLog()).entries;
+}
+
+export async function syncedLog(): Promise<{ entries: LogEntry[]; unreadable: UnreadableFile[] }> {
+  const [existing, { posts, unreadable }] = await Promise.all([readLog(), scanPostMetadata()]);
   const byId = new Map<string, LogEntry>();
   for (const entry of existing) {
     byId.set(entry.post_id, entry);
@@ -111,9 +115,10 @@ export async function mergedLog(): Promise<LogEntry[]> {
     }
   }
 
-  return Array.from(byId.values()).sort((a, b) =>
+  const entries = Array.from(byId.values()).sort((a, b) =>
     a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
   );
+  return { entries, unreadable };
 }
 
 export class LogInputError extends ValidationError {}

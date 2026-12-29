@@ -19,6 +19,7 @@ vi.mock("../features/flags", () => ({
 
 import { carouselRender, humanise } from "../features/flags";
 import { callJson, callModel } from "../gateway";
+import { postTextHash } from "../store/decks";
 import { resolveContentPath } from "../store/paths";
 import { getWeekDates, readBrief, readPillar, readWeekDeck, readWeekPost, updateWeekPost } from "../store/weeks";
 import { generateWeekPillar, generateWeekPosts, regenerateWeekPost } from "./week";
@@ -163,6 +164,8 @@ describe("week pipeline", () => {
     const deck = await readWeekDeck(WEEK, DATES[0], "instagram");
     expect(deck).not.toBeNull();
     expect(deck).toMatchObject({ channel: "instagram", theme: "clean-light", icons_on: false, logo_on: false });
+    const post = await readWeekPost(WEEK, DATES[0], "instagram");
+    expect(deck).toMatchObject({ post_hash: postTextHash(post.body) });
   });
 
   it("notes deck_invalid and saves no deck when both slide answers are invalid", async () => {

@@ -2,10 +2,13 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { ZipArchive } from "archiver";
 import { PLATFORMS, type Platform } from "../store/daily";
-import { formatMarkdown, readMarkdown, writeMarkdown, type MarkdownDoc } from "../store/markdown";
+import { parsePostFrontmatter, type UnreadableFile } from "../schemas/post";
+import { DECK_HASH_FILE, deckHash, postTextHash } from "../store/decks";
+import { formatMarkdown, readMarkdown, type MarkdownDoc } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
-import { listWeekDays, weekExists, weekPostPath } from "../store/weeks";
-import { exportDeck, type ExportDeckResult } from "./deck";
+import { UnreadableFileError, toUnreadable } from "../store/unreadable";
+import { listWeekDays, updatePostFile, weekExists, weekPostPath } from "../store/weeks";
+import { exportDeck, formatDeckAltText, type ExportDeckResult, type SlideLike } from "./deck";
 import {
   ExportBlockedError,
   ExportNotFoundError,
@@ -55,6 +58,9 @@ export interface ExportWeekResult {
   blockedPosts: BlockedWeekPost[];
   exportedDecks: ExportDeckResult[];
   skippedDecks: SkippedWeekDeck[];
+  unreadable: UnreadableFile[];
+  unverifiedDecks: number;
+  changedDuringExport: string[];
   warnings: string[];
 }
 
@@ -65,9 +71,11 @@ function buildWeekReadme(input: {
   blockedPosts: BlockedWeekPost[];
   exportedDecks: ExportDeckResult[];
   skippedDecks: SkippedWeekDeck[];
+  deckWarnings: string[];
+  unreadable: UnreadableFile[];
 }): string {
-  const { week, exportedAt, exportedPosts, blockedPosts, exportedDecks, skippedDecks } = input;
-  const totalPosts = exportedPosts.length + blockedPosts.length;
+  const { week, exportedAt, exportedPosts, blockedPosts, exportedDecks, skippedDecks, deckWarnings, unreadable } = input;
+  const totalPosts = exportedPosts.length + blockedPosts.length + unreadable.length;
 
   const lines: string[] = [
     `# Postline Week Export: ${week}`,
@@ -76,6 +84,7 @@ function buildWeekReadme(input: {
     `- Total posts found: ${totalPosts}`,
     `- Exported posts: ${exportedPosts.length}`,
     `- Blocked / skipped posts: ${blockedPosts.length}`,
+    `- Unreadable files left out: ${unreadable.length}`,
     `- Carousel decks: ${exportedDecks.length}`,
     `- Skipped outdated decks: ${skippedDecks.length}`,
     "",
@@ -107,6 +116,11 @@ function buildWeekReadme(input: {
     lines.push("");
   }
 
+  if (unreadable.length > 0) {
+    lines.push("## Unreadable Files", "", "These files were left out and not changed. Fix them by hand, then export again.", "");
+    lines.push(...unreadable.map((f) => `- \`content/${f.path}\`: ${f.error}`), "");
+  }
+
   lines.push("## Carousel Decks", "");
   if (exportedDecks.length === 0) {
     lines.push("None.", "");
@@ -130,21 +144,53 @@ function buildWeekReadme(input: {
     lines.push("");
   }
 
+  if (deckWarnings.length > 0) {
+    lines.push("## Decks to Check", "", ...deckWarnings.map((w) => `- ${w}`), "");
+  }
+
   return lines.join("\n");
 }
 
-async function deckMtimeMs(deck: ExportDeckResult): Promise<number | undefined> {
-  if (deck.deckPath) {
-    return (await fs.stat(resolveContentPath(deck.deckPath))).mtimeMs;
+async function readTextOrNull(rel: string): Promise<string | null> {
+  try {
+    return await fs.readFile(resolveContentPath(rel), "utf8");
+  } catch (err) {
+    if (isEnoent(err)) return null;
+    throw err;
   }
-  const files = [...deck.pngs, ...(deck.pdf ? [deck.pdf] : []), ...(deck.altPath ? [deck.altPath] : [])];
-  if (files.length === 0) return undefined;
-  let newest = 0;
-  for (const rel of files) {
-    const stat = await fs.stat(resolveContentPath(rel));
-    if (stat.mtimeMs > newest) newest = stat.mtimeMs;
+}
+
+const TEXT_CHANGED = "The post text changed after this deck was made; skipped without deleting. To get a new deck, set the post back to draft and regenerate it.";
+const TEXT_UNKNOWN = "The app could not check whether this deck matches the post text. Look at it before you publish.";
+const RENDERS_UNKNOWN = "The app could not check whether the images match the saved slides. Look at them before you publish.";
+
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+
+async function checkDeck(deck: ExportDeckResult, postBody: string | undefined): Promise<{ skip?: string; warnings: string[] }> {
+  const raw = deck.deckPath ? await readTextOrNull(deck.deckPath) : null;
+  if (raw === null) return { warnings: postBody === undefined ? [] : [TEXT_UNKNOWN] };
+  const json = JSON.parse(raw) as { post_hash?: unknown; slides?: SlideLike[] } | null;
+  const warnings: string[] = [];
+
+  if (postBody !== undefined) {
+    if (typeof json?.post_hash !== "string") warnings.push(TEXT_UNKNOWN);
+    else if (json.post_hash !== postTextHash(postBody)) return { skip: TEXT_CHANGED, warnings };
   }
-  return newest;
+
+  if (deck.pngs.length > 0 || deck.pdf || deck.altPath) {
+    const stale = `The images in content/${deck.rendersDir} were made from an older version of the slides; skipped without deleting. Move that folder away, then make the images again.`;
+    const renderedFrom = await readTextOrNull(`${deck.rendersDir}/${DECK_HASH_FILE}`);
+    if (renderedFrom !== null) {
+      if (renderedFrom.trim() !== deckHash(json)) return { skip: stale, warnings };
+    } else {
+      const slides = Array.isArray(json?.slides) ? json.slides : [];
+      const alt = deck.altPath ? flat(deck.altText) : null;
+      const missing = (s: SlideLike) => typeof s?.title === "string" && !alt?.includes(flat(s.title));
+      if (alt !== null && slides.some(missing)) return { skip: stale, warnings };
+      if (alt !== flat(formatDeckAltText(slides))) warnings.push(RENDERS_UNKNOWN);
+    }
+  }
+  return { warnings };
 }
 
 interface PendingPost {
@@ -169,6 +215,7 @@ export async function exportWeekZip(
 
   const pendingExportable: PendingPost[] = [];
   const blockedPosts: BlockedWeekPost[] = [];
+  const unreadable: UnreadableFile[] = [];
   const blockedKeys = new Set<string>();
 
   for (const date of dates) {
@@ -177,9 +224,12 @@ export async function exportWeekZip(
       let doc: MarkdownDoc;
       try {
         doc = await readMarkdown(contentPath);
+        parsePostFrontmatter(doc.data, contentPath);
       } catch (err) {
         if (isEnoent(err)) continue;
-        throw err;
+        blockedKeys.add(`${date}:${platform}`);
+        unreadable.push(toUnreadable(contentPath, err).file);
+        continue;
       }
 
       const gate = evaluatePostExportGate(doc, platform);
@@ -207,27 +257,25 @@ export async function exportWeekZip(
     }
   }
 
-  if (options.strict && blockedPosts.length > 0) {
-    const summary = blockedPosts
-      .map((b) => `${b.date} ${b.platform}: ${b.reasons.join(" ")}`)
-      .join(" | ");
+  if (options.strict && blockedPosts.length + unreadable.length > 0) {
+    const unreadableReasons = unreadable.map((f) => `content/${f.path}: ${f.error}`);
+    const summary = [...blockedPosts.map((b) => `${b.date} ${b.platform}: ${b.reasons.join(" ")}`), ...unreadableReasons].join(" | ");
     throw new ExportBlockedError(`Strict week export blocked: ${summary}`, {
-      reasons: blockedPosts.flatMap((b) => b.reasons),
+      reasons: [...blockedPosts.flatMap((b) => b.reasons), ...unreadableReasons],
       hardFails: blockedPosts.flatMap((b) => b.hardFails),
       reviewBlocked: blockedPosts.some((b) => b.reviewBlocked),
     });
   }
 
-  const postMtimes = new Map<string, number>();
+  const postBodies = new Map<string, string>();
   const postFormats = new Map<string, unknown>();
   for (const item of pendingExportable) {
     const key = `${item.date}:${item.platform}`;
-    postMtimes.set(key, (await fs.stat(resolveContentPath(item.contentPath))).mtimeMs);
+    postBodies.set(key, item.doc.body);
     postFormats.set(key, item.doc.data.format);
   }
 
   const exportedPosts: ExportedWeekPost[] = [];
-  const pendingWrites: Array<{ contentPath: string; updatedDoc: MarkdownDoc }> = [];
   for (const item of pendingExportable) {
     const updatedData: Record<string, unknown> = {
       ...item.doc.data,
@@ -237,7 +285,6 @@ export async function exportWeekZip(
       data: updatedData,
       body: item.doc.body,
     };
-    pendingWrites.push({ contentPath: item.contentPath, updatedDoc });
     const markdown = formatMarkdown(updatedDoc);
     exportedPosts.push({
       date: item.date,
@@ -253,7 +300,9 @@ export async function exportWeekZip(
 
   const exportedDecks: ExportDeckResult[] = [];
   const skippedDecks: SkippedWeekDeck[] = [];
-  const warnings: string[] = [];
+  const warnings: string[] = unreadable.map((f) => `content/${f.path} was left out. ${f.error}`);
+  const deckWarnings: string[] = [];
+  let unverifiedDecks = 0;
   for (const date of dates) {
     for (const platform of PLATFORMS) {
       const key = `${date}:${platform}`;
@@ -262,22 +311,20 @@ export async function exportWeekZip(
         const deck = await exportDeck({ date, channel: platform, week });
         if (deck.pngs.length === 0 && deck.pdf === null && deck.altText === "") continue;
         const postFormat = postFormats.get(key);
-        const postMtime = postMtimes.get(key);
         if (postFormat === "text") {
           const reason = "Post format is text; existing deck is outdated and was skipped without deleting.";
           skippedDecks.push({ date, channel: platform, deckPath: deck.deckPath, rendersDir: deck.rendersDir, reason });
           warnings.push(`${date} (${platform}): ${reason}`);
           continue;
         }
-        if (postMtime !== undefined) {
-          const mtime = await deckMtimeMs(deck);
-          if (mtime !== undefined && mtime < postMtime) {
-            const reason = "Deck is older than the post file; skipped without deleting.";
-            skippedDecks.push({ date, channel: platform, deckPath: deck.deckPath, rendersDir: deck.rendersDir, reason });
-            warnings.push(`${date} (${platform}): ${reason}`);
-            continue;
-          }
+        const check = await checkDeck(deck, postBodies.get(key));
+        if (check.skip) {
+          skippedDecks.push({ date, channel: platform, deckPath: deck.deckPath, rendersDir: deck.rendersDir, reason: check.skip });
+          warnings.push(`${date} (${platform}): ${check.skip}`);
+          continue;
         }
+        if (check.warnings.length > 0) unverifiedDecks++;
+        deckWarnings.push(...check.warnings.map((w) => `${date} (${platform}): ${w}`));
         exportedDecks.push(deck);
       } catch (err) {
         if (err instanceof ExportNotFoundError) continue;
@@ -293,7 +340,10 @@ export async function exportWeekZip(
     blockedPosts,
     exportedDecks,
     skippedDecks,
+    deckWarnings,
+    unreadable,
   });
+  warnings.push(...deckWarnings);
 
   const archive = new ZipArchive({ zlib: { level: 9 } });
   const chunks: Buffer[] = [];
@@ -331,8 +381,20 @@ export async function exportWeekZip(
 
   const [buffer] = await Promise.all([zipPromise, archive.finalize()]);
 
-  for (const pending of pendingWrites) {
-    await writeMarkdown(pending.contentPath, pending.updatedDoc);
+  const changedDuringExport: string[] = [];
+  for (const { contentPath, doc: exported } of pendingExportable) {
+    let marked = false;
+    await updatePostFile(contentPath, (doc) => {
+      if (doc.body !== exported.body) return null;
+      marked = true;
+      return { data: { ...doc.data, status: "exported" }, body: doc.body };
+    }).catch((err) => {
+      if (!isEnoent(err) && !(err instanceof UnreadableFileError)) throw err;
+    });
+    if (!marked) {
+      changedDuringExport.push(contentPath);
+      warnings.push(`content/${contentPath} changed during the export. The ZIP has the earlier text, and the post was not marked as exported.`);
+    }
   }
 
   return {
@@ -343,6 +405,9 @@ export async function exportWeekZip(
     blockedPosts,
     exportedDecks,
     skippedDecks,
+    unreadable,
+    unverifiedDecks,
+    changedDuringExport,
     warnings,
   };
 }

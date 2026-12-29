@@ -1,9 +1,11 @@
 import { promises as fs } from "node:fs";
 import { isEnoent } from "./fs-utils";
 import { normalizeEditRating, POST_LENGTHS, type EditRatingNumber, type PostLength } from "../schemas/enums";
+import { parsePostFrontmatter, type UnreadableFile } from "../schemas/post";
 import { PLATFORMS, assertDate, dailyDir, type Platform } from "./daily";
 import { readMarkdown } from "./markdown";
 import { resolveContentPath } from "./paths";
+import { toUnreadable } from "./unreadable";
 import { assertWeek, listWeekDays, listWeeks, weekPostPath } from "./weeks";
 
 export interface PostMetadata {
@@ -57,35 +59,31 @@ function extractMetadataFromDoc(
   };
 }
 
-export interface UnreadablePostFile {
-  path: string;
-  error: string;
-}
-
 export interface PostMetadataScanResult {
   posts: PostMetadata[];
-  unreadable: UnreadablePostFile[];
+  unreadable: UnreadableFile[];
 }
 
-function formatError(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function reportUnreadable(rel: string, err: unknown, unreadable?: UnreadablePostFile[]): void {
-  const error = formatError(err);
-  unreadable?.push({ path: rel, error });
-  console.warn(`[log] Skipping unreadable post file ${rel}: ${error}`);
+function reportUnreadable(rel: string, err: unknown, unreadable?: UnreadableFile[]): void {
+  const { file } = toUnreadable(rel, err);
+  unreadable?.push(file);
+  console.warn(`[log] Problem in post file ${rel}: ${file.error}`);
 }
 
 async function readPostMetadata(
   rel: string,
   date: string,
   platform: Platform,
-  unreadable?: UnreadablePostFile[],
+  unreadable?: UnreadableFile[],
   week?: string,
 ): Promise<PostMetadata | null> {
   try {
     const doc = await readMarkdown(rel);
+    try {
+      parsePostFrontmatter(doc.data, rel);
+    } catch (err) {
+      reportUnreadable(rel, err, unreadable);
+    }
     return extractMetadataFromDoc(date, platform, doc.data, week);
   } catch (err) {
     if (!isEnoent(err)) reportUnreadable(rel, err, unreadable);
@@ -141,7 +139,7 @@ export async function findPostMetadata(
 
 export async function scanPostMetadata(): Promise<PostMetadataScanResult> {
   const byId = new Map<string, PostMetadata>();
-  const unreadable: UnreadablePostFile[] = [];
+  const unreadable: UnreadableFile[] = [];
 
   let dailyEntries: import("node:fs").Dirent[] = [];
   try {
