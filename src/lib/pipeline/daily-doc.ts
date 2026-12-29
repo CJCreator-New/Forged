@@ -119,6 +119,10 @@ export function rawDoc(date: string, platform: Platform, text: string): Markdown
   };
 }
 
+export function originalDoc(date: string, platform: Platform, text: string): MarkdownDoc {
+  return { data: { id: `${date}-${platform}-original`, platform }, body: formatBody(text) };
+}
+
 export function previousPath(dir: string, platform: Platform, length: PostLength, stamp?: string): string {
   return stamp ? `${dir}/raw/${platform}-prev-${length}-${stamp}.md` : `${dir}/raw/${platform}-prev-${length}.md`;
 }

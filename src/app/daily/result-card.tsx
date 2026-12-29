@@ -165,7 +165,7 @@ export default function ResultCard({ r, date, usedTopic, picked, defaultLength, 
                 onToggleEditing={() => attempt("draft", (a) => a.edit())}
                 onShowDiff={humanise.openDiff}
               />
-              <DraftBody name={name} body={body.currentBody} editing={body.editing} onChange={body.setCurrentBody} />
+              <DraftBody name={name} body={body.currentBody} editing={body.editing} busy={core.isBusy} onChange={body.setCurrentBody} />
             </div>
             <div className="border-t border-border p-4 sm:px-6">
               <ActionsBar

@@ -649,6 +649,127 @@ test.describe("daily: channel actions", () => {
     await expect(li.getByText(`Medium length · ${VARIANTS_OK.variants[1].body.length} characters · Variant 2`)).toBeVisible();
   });
 
+  function variantServer(original: string) {
+    const disk = { body: DRAFT_RESULTS[0].body, original, selected: null as number | null };
+    const reply = () => ({
+      ok: true,
+      path: `daily/${DATE}/linkedin.md`,
+      data: { status: "draft", lint: { hard: [], soft: [] } },
+      body: disk.body,
+    });
+    const originalNow = () => (disk.selected === null ? disk.body : disk.original);
+    const patch = (_route: Route, sent: unknown) => {
+      const { body, selected_variant_index: index } = sent as { body?: string; selected_variant_index?: number };
+      if (index !== undefined) {
+        if (disk.selected === null) disk.original = disk.body;
+        disk.selected = index;
+        disk.body = VARIANTS_OK.variants[index - 1].body;
+        return { ...reply(), original: originalNow() };
+      } else if (body !== undefined) {
+        disk.selected = null;
+        disk.body = body.trim();
+      }
+      return reply();
+    };
+    const saved = () =>
+      VARIANTS_OK.variants.map((v) => ({
+        path: `daily/${DATE}/variants/linkedin-v${v.variant_index}.md`,
+        variant_index: v.variant_index,
+        selected: disk.selected === v.variant_index,
+        data: { lint: { hard: [], soft: [] } },
+        body: v.body,
+      }));
+    return { disk, patch, get: () => ({ ...reply(), rawBody: null, variants: saved(), original: originalNow() }) };
+  }
+
+  test("Use original brings back the edits made before the first variant was chosen", async ({ page }) => {
+    const server = variantServer("");
+    await open(page, drafted({ "POST /api/variants": { skipped: false, ...VARIANTS_OK }, "PATCH /api/pick": server.patch }));
+    await toDrafts(page);
+    const li = await card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Make variants" }).click();
+    const variants = li.getByRole("region", { name: "Variants" });
+    const box = li.getByRole("textbox", { name: "LinkedIn draft body" });
+
+    await li.getByRole("button", { name: "Edit LinkedIn draft", exact: true }).click();
+    await box.fill("My own words.");
+    await variants.getByRole("button", { name: "Use variant 2 for LinkedIn" }).click();
+    await expect(box).toHaveValue(VARIANTS_OK.variants[1].body);
+    await variants.getByRole("button", { name: "Use variant 1 for LinkedIn" }).click();
+    await expect(box).toHaveValue(VARIANTS_OK.variants[0].body);
+    await variants.getByRole("button", { name: "Use original draft for LinkedIn" }).click();
+    await expect(box).toHaveValue("My own words.");
+    expect(server.disk.body).toBe("My own words.");
+
+    await variants.getByRole("button", { name: "Use variant 2 for LinkedIn" }).click();
+    await expect(box).toHaveValue(VARIANTS_OK.variants[1].body);
+    await box.fill("Variant two, reworked.");
+    await expect(variants.getByRole("button", { name: "Use original draft for LinkedIn" })).toHaveCount(0);
+    await variants.getByRole("button", { name: "Use variant 1 for LinkedIn" }).click();
+    await expect(box).toHaveValue(VARIANTS_OK.variants[0].body);
+    await variants.getByRole("button", { name: "Use original draft for LinkedIn" }).click();
+    await expect(box).toHaveValue("Variant two, reworked.");
+    expect(server.disk.body).toBe("Variant two, reworked.");
+  });
+
+  test("Use original offers the model's own draft when a variant was chosen for you", async ({ page }) => {
+    const server = variantServer("The draft before variants.");
+    server.disk.selected = 1;
+    server.disk.body = VARIANTS_OK.variants[0].body;
+    const withSaved = DRAFT_RESULTS.map((r) => (r.platform === "linkedin" ? { ...r, body: server.disk.body, variants: 2 } : r));
+    await open(page, {
+      "POST /api/ideas": IDEAS_OK,
+      "POST /api/pick": { ...PICK_OK, draftResults: withSaved },
+      "GET /api/pick": server.get,
+      "PATCH /api/pick": server.patch,
+    });
+    await toDrafts(page);
+    const li = await card(page, "LinkedIn");
+    await li.getByRole("button", { name: "Use original draft for LinkedIn" }).click();
+    await expect(toast(page, "LinkedIn draft reverted to the original text.")).toBeVisible();
+    await expect(li.getByRole("article").getByText("The draft before variants.", { exact: true })).toBeVisible();
+    expect(server.disk.body).toBe("The draft before variants.");
+  });
+
+  test("the text box is read-only while a rewrite or a variant switch runs", async ({ page }) => {
+    const lint = { hard: [], soft: [], passed: true };
+    const regen = gate({ ok: true, length: "medium", body: "Regenerated text.", previousPath: null, lint });
+    const human = gate({ skipped: false, keptNumbers: true, before: "Regenerated text.", rewrite: "Humanised text.", changes: [], lint });
+    const swap = gate({ ok: true, path: `daily/${DATE}/linkedin.md`, data: { lint }, body: VARIANTS_OK.variants[1].body, original: "Humanised text." });
+    await open(
+      page,
+      drafted({
+        "POST /api/length": regen.handler,
+        "POST /api/humanise": human.handler,
+        "POST /api/variants": { skipped: false, ...VARIANTS_OK },
+        "PATCH /api/pick": swap.handler,
+      }),
+    );
+    await toDrafts(page);
+    const li = await card(page, "LinkedIn");
+    const box = li.getByRole("textbox", { name: "LinkedIn draft body" });
+    await li.getByRole("button", { name: "Make variants" }).click();
+    await li.getByRole("button", { name: "Edit LinkedIn draft", exact: true }).click();
+    await expect(box).toBeEditable();
+    const steps: Array<[string, () => void, string]> = [
+      ["Regenerate", regen.release, "Regenerated text."],
+      ["Humanise", human.release, "Humanised text."],
+      ["Use variant 2 for LinkedIn", swap.release, VARIANTS_OK.variants[1].body],
+    ];
+    for (const [name, release, result] of steps) {
+      const before = await box.inputValue();
+      await li.getByRole("button", { name, exact: true }).click();
+      await expect(box).not.toBeEditable();
+      await box.focus();
+      await page.keyboard.type("lost words");
+      await expect(box).toBeFocused();
+      await expect(box).toHaveValue(before);
+      release();
+      await expect(box).toHaveValue(result);
+      await expect(box).toBeEditable();
+    }
+  });
+
   test("variants switched off shows the reason; empty list shows a note", async ({ page }) => {
     let n = 0;
     await open(
@@ -675,11 +796,12 @@ test.describe("daily: channel actions", () => {
   });
 
   test("saved variants are loaded with GET /api/pick", async ({ page }) => {
-    const withSaved = DRAFT_RESULTS.map((r) => (r.platform === "linkedin" ? { ...r, variants: 2 } : r));
+    const withSaved = DRAFT_RESULTS.map((r) => (r.platform === "linkedin" ? { ...r, body: "Second hook\nbody two", variants: 2 } : r));
     await open(page, {
       "POST /api/ideas": IDEAS_OK,
       "POST /api/pick": { draftResults: withSaved },
       "GET /api/pick": {
+        original: "First draft",
         variants: [
           { variant_index: 1, selected: false, body: "First hook\nbody one", data: { lint: { hard: [], soft: [] } } },
           { variant_index: 2, selected: true, body: "Second hook\nbody two", data: { lint: { hard: ["H1: Emoji."], soft: [] } } },

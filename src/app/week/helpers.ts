@@ -279,7 +279,10 @@ export type WeekPostSummary = {
   failed?: number;
   skipped?: number;
   failures?: ReadonlyArray<{ date: string; platform: string; error: string }>;
+  results?: ReadonlyArray<{ notes: readonly string[] }>;
 };
+
+export const CHANGED_NOTE = "skipped_changed";
 
 export function weekGenerateMessage(action: "all" | "pillar" | "posts", posts?: WeekPostSummary): { error: boolean; message: string } {
   if (action === "pillar") return { error: false, message: "Pillar draft generated and saved to pillar.md." };
@@ -287,7 +290,12 @@ export function weekGenerateMessage(action: "all" | "pillar" | "posts", posts?: 
   const succeeded = posts?.succeeded ?? 0;
   const failed = posts?.failed ?? 0;
   const skipped = posts?.skipped ?? 0;
-  const kept = skipped > 0 ? ` Kept ${skipped} reviewed or exported post(s) unchanged.` : "";
+  const changed = (posts?.results ?? []).filter((r) => r.notes.includes(CHANGED_NOTE)).length;
+  const locked = skipped - changed;
+  const kept = [
+    locked > 0 ? ` Kept ${locked} reviewed or exported post(s) unchanged.` : "",
+    changed > 0 ? ` Kept ${changed} post(s) that changed while the new posts were being written.` : "",
+  ].join("");
   if (failed > 0) {
     const list = (posts?.failures ?? []).slice(0, 5).map((f) => `${f.date} ${f.platform}`).join(", ");
     const extra = (posts?.failures?.length ?? 0) - 5;
