@@ -64,6 +64,6 @@ export const MUTANTS = [
   },
   {
     id: "perf-get-writes-log", bug: "GET /api/perf?sync=true rewrote content/log.md on every Performance tab open", test: "src/app/api/perf/route.test.ts", title: "GET never writes content/log.md",
-    edits: [{ file: "src/lib/store/log.ts", find: "  return Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n}\n\nexport class LogInputError", replace: "  const merged = Array.from(byId.values()).sort((a, b) =>\n    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),\n  );\n  await writeLog(merged);\n  return merged;\n}\n\nexport class LogInputError" }],
+    edits: [{ file: "src/lib/store/log.ts", find: "  return { entries, unreadable };\n", replace: "  await writeLog(entries, await readLogRaw());\n  return { entries, unreadable };\n" }],
   },
 ];
