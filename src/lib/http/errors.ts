@@ -31,6 +31,20 @@ export class UpstreamError extends HttpError {
 
 export const UPSTREAM_MESSAGE = "The model provider did not answer. Check Settings and try again.";
 
+export function isAbortError(err: unknown): boolean {
+  return (
+    (typeof DOMException !== "undefined" && err instanceof DOMException && err.name === "AbortError") ||
+    (err instanceof Error && err.name === "AbortError")
+  );
+}
+
+export function throwIfAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const reason: unknown = signal.reason;
+  if (isAbortError(reason)) throw reason;
+  throw new DOMException("Request cancelled.", "AbortError");
+}
+
 export function conflictAs(message: string): (err: unknown) => never {
   return (err) => {
     if (err instanceof ConflictError) throw new ConflictError(message);

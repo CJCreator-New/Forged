@@ -165,7 +165,7 @@ describe("/api/perf", () => {
         platform: "linkedin",
         topic: "AI",
         format: "carousel",
-        edit_rating: "as-is",
+        edit_rating: 4,
         reach: 1500,
         followers: 30,
       }),
@@ -179,7 +179,7 @@ describe("/api/perf", () => {
       platform: "linkedin",
       topic: "AI",
       format: "carousel",
-      edit_rating: "as-is",
+      edit_rating: 4,
       reach: 1500,
       followers: 30,
     });
@@ -294,7 +294,7 @@ describe("/api/perf", () => {
     const json = await res.json();
     const ids = (json.entries as Array<{ post_id: string }>).map((e) => e.post_id);
     expect(ids).toContain(`${DAILY_DATE}-linkedin`);
-    expect(ids).toContain(`${WEEK_DATE}-instagram`);
+    expect(ids).toContain(`${WEEK}-${WEEK_DATE}-instagram`);
     expect(json.loggedCount).toBe(0);
     expect(json.active).toBe(false);
   });
@@ -313,14 +313,14 @@ describe("/api/perf", () => {
     const logPath = resolveContentPath(LOG_FILE);
     await fs.rm(logPath, { force: true });
 
-    await GET(localReq("GET", undefined, "?sync=true"));
-    await GET(localReq("GET"));
+    expect((await GET(localReq("GET", undefined, "?sync=true"))).status).toBe(200);
+    expect((await GET(localReq("GET"))).status).toBe(200);
     expect(existsSync(logPath)).toBe(false);
 
     await upsertLogEntry({ post_id: `${DAILY_DATE}-linkedin`, reach: 10 });
     const before = await fs.readFile(logPath, "utf8");
     const { mtimeMs } = await fs.stat(logPath);
-    await GET(localReq("GET", undefined, "?sync=true"));
+    expect((await GET(localReq("GET", undefined, "?sync=true"))).status).toBe(200);
     expect(await fs.readFile(logPath, "utf8")).toBe(before);
     expect((await fs.stat(logPath)).mtimeMs).toBe(mtimeMs);
   });

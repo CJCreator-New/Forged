@@ -88,6 +88,7 @@ export const STATES: State[] = [
   {
     name: "settings-saving",
     path: "/settings",
+    settle: false,
     table: { "PATCH /api/features": hold },
     act: after(async (page) => {
       await changeThree(page);

@@ -1,4 +1,5 @@
 import type { Route } from "@playwright/test";
+import type { ApiTable } from "../helpers";
 
 export const WEEK = "2026-W48";
 export const PREV_WEEK = "2026-W47";
@@ -96,11 +97,11 @@ export function weekGet(states: Record<string, WeekStateFixture | (() => WeekSta
   };
 }
 
-export function baseTable(state: WeekStateFixture | (() => WeekStateFixture), perf = perfState()) {
+export function baseTable(state: WeekStateFixture | (() => WeekStateFixture), perf = perfState()): ApiTable {
   return {
     "GET /api/voice": { exists: true },
     "GET /api/features": [{ key: "humanise", defaultValue: true, currentValue: true }],
     "GET /api/week": weekGet({ [WEEK]: state }),
     "GET /api/perf": perf,
-  } as Record<string, unknown>;
+  };
 }

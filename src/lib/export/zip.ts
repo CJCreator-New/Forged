@@ -39,6 +39,14 @@ export interface BlockedWeekPost {
   reviewBlocked: boolean;
 }
 
+export interface SkippedWeekDeck {
+  date: string;
+  channel: Platform;
+  deckPath: string | null;
+  rendersDir: string;
+  reason: string;
+}
+
 export interface ExportWeekResult {
   week: string;
   buffer: Buffer;
@@ -46,6 +54,8 @@ export interface ExportWeekResult {
   exportedPosts: ExportedWeekPost[];
   blockedPosts: BlockedWeekPost[];
   exportedDecks: ExportDeckResult[];
+  skippedDecks: SkippedWeekDeck[];
+  warnings: string[];
 }
 
 function buildWeekReadme(input: {
@@ -54,8 +64,9 @@ function buildWeekReadme(input: {
   exportedPosts: ExportedWeekPost[];
   blockedPosts: BlockedWeekPost[];
   exportedDecks: ExportDeckResult[];
+  skippedDecks: SkippedWeekDeck[];
 }): string {
-  const { week, exportedAt, exportedPosts, blockedPosts, exportedDecks } = input;
+  const { week, exportedAt, exportedPosts, blockedPosts, exportedDecks, skippedDecks } = input;
   const totalPosts = exportedPosts.length + blockedPosts.length;
 
   const lines: string[] = [
@@ -66,6 +77,7 @@ function buildWeekReadme(input: {
     `- Exported posts: ${exportedPosts.length}`,
     `- Blocked / skipped posts: ${blockedPosts.length}`,
     `- Carousel decks: ${exportedDecks.length}`,
+    `- Skipped outdated decks: ${skippedDecks.length}`,
     "",
     "## Exported Posts",
     "",
@@ -108,7 +120,31 @@ function buildWeekReadme(input: {
     lines.push("");
   }
 
+  lines.push("## Skipped Outdated Decks", "");
+  if (skippedDecks.length === 0) {
+    lines.push("None.", "");
+  } else {
+    for (const skipped of skippedDecks) {
+      lines.push(`- **${skipped.date} (${skipped.channel})**: ${skipped.reason}`);
+    }
+    lines.push("");
+  }
+
   return lines.join("\n");
+}
+
+async function deckMtimeMs(deck: ExportDeckResult): Promise<number | undefined> {
+  if (deck.deckPath) {
+    return (await fs.stat(resolveContentPath(deck.deckPath))).mtimeMs;
+  }
+  const files = [...deck.pngs, ...(deck.pdf ? [deck.pdf] : []), ...(deck.altPath ? [deck.altPath] : [])];
+  if (files.length === 0) return undefined;
+  let newest = 0;
+  for (const rel of files) {
+    const stat = await fs.stat(resolveContentPath(rel));
+    if (stat.mtimeMs > newest) newest = stat.mtimeMs;
+  }
+  return newest;
 }
 
 interface PendingPost {
@@ -182,7 +218,16 @@ export async function exportWeekZip(
     });
   }
 
+  const postMtimes = new Map<string, number>();
+  const postFormats = new Map<string, unknown>();
+  for (const item of pendingExportable) {
+    const key = `${item.date}:${item.platform}`;
+    postMtimes.set(key, (await fs.stat(resolveContentPath(item.contentPath))).mtimeMs);
+    postFormats.set(key, item.doc.data.format);
+  }
+
   const exportedPosts: ExportedWeekPost[] = [];
+  const pendingWrites: Array<{ contentPath: string; updatedDoc: MarkdownDoc }> = [];
   for (const item of pendingExportable) {
     const updatedData: Record<string, unknown> = {
       ...item.doc.data,
@@ -192,7 +237,7 @@ export async function exportWeekZip(
       data: updatedData,
       body: item.doc.body,
     };
-    await writeMarkdown(item.contentPath, updatedDoc);
+    pendingWrites.push({ contentPath: item.contentPath, updatedDoc });
     const markdown = formatMarkdown(updatedDoc);
     exportedPosts.push({
       date: item.date,
@@ -207,14 +252,33 @@ export async function exportWeekZip(
   }
 
   const exportedDecks: ExportDeckResult[] = [];
+  const skippedDecks: SkippedWeekDeck[] = [];
+  const warnings: string[] = [];
   for (const date of dates) {
     for (const platform of PLATFORMS) {
-      if (blockedKeys.has(`${date}:${platform}`)) continue;
+      const key = `${date}:${platform}`;
+      if (blockedKeys.has(key)) continue;
       try {
         const deck = await exportDeck({ date, channel: platform, week });
-        if (deck.pngs.length > 0 || deck.pdf !== null || deck.altText !== "") {
-          exportedDecks.push(deck);
+        if (deck.pngs.length === 0 && deck.pdf === null && deck.altText === "") continue;
+        const postFormat = postFormats.get(key);
+        const postMtime = postMtimes.get(key);
+        if (postFormat === "text") {
+          const reason = "Post format is text; existing deck is outdated and was skipped without deleting.";
+          skippedDecks.push({ date, channel: platform, deckPath: deck.deckPath, rendersDir: deck.rendersDir, reason });
+          warnings.push(`${date} (${platform}): ${reason}`);
+          continue;
         }
+        if (postMtime !== undefined) {
+          const mtime = await deckMtimeMs(deck);
+          if (mtime !== undefined && mtime < postMtime) {
+            const reason = "Deck is older than the post file; skipped without deleting.";
+            skippedDecks.push({ date, channel: platform, deckPath: deck.deckPath, rendersDir: deck.rendersDir, reason });
+            warnings.push(`${date} (${platform}): ${reason}`);
+            continue;
+          }
+        }
+        exportedDecks.push(deck);
       } catch (err) {
         if (err instanceof ExportNotFoundError) continue;
         throw err;
@@ -228,6 +292,7 @@ export async function exportWeekZip(
     exportedPosts,
     blockedPosts,
     exportedDecks,
+    skippedDecks,
   });
 
   const archive = new ZipArchive({ zlib: { level: 9 } });
@@ -266,6 +331,10 @@ export async function exportWeekZip(
 
   const [buffer] = await Promise.all([zipPromise, archive.finalize()]);
 
+  for (const pending of pendingWrites) {
+    await writeMarkdown(pending.contentPath, pending.updatedDoc);
+  }
+
   return {
     week,
     buffer,
@@ -273,5 +342,7 @@ export async function exportWeekZip(
     exportedPosts,
     blockedPosts,
     exportedDecks,
+    skippedDecks,
+    warnings,
   };
 }

@@ -138,4 +138,32 @@ describe("voice profile generator", () => {
     expect(cleaned).not.toContain("https://example.org/x");
     expect(cleaned).not.toContain("555-0199");
   });
+
+  it("reading the voice guide during 300 concurrent saves never finds it missing or empty", async () => {
+    await fs.writeFile(path.join(state.tmpRoot, "content", "voice.md"), `${VALID_VOICE}\n`, "utf8");
+    mCallModel.mockResolvedValue({
+      text: VALID_VOICE,
+      model: "test/adapt",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt"],
+    });
+
+    const samples = ["Sample one.", "Sample two.", "Sample three."];
+    const tasks: Array<Promise<unknown>> = [];
+    let reads = 0;
+    for (let i = 0; i < 300; i++) {
+      tasks.push(generateVoiceProfile(samples));
+      tasks.push(
+        readVoiceProfile().then((result) => {
+          expect(result.exists).toBe(true);
+          expect(result.content.trim().length).toBeGreaterThan(0);
+          expect(result.content).toContain("# Voice");
+          reads++;
+        }),
+      );
+    }
+
+    await Promise.all(tasks);
+    expect(reads).toBe(300);
+  }, 30_000);
 });

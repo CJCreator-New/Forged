@@ -16,8 +16,13 @@ export type DialogProps = {
 
 const WIDTH = { sm: "sm:max-w-md", md: "sm:max-w-xl", lg: "sm:max-w-3xl" } as const;
 
+export function shouldCloseOnBackdropClick(pressedOnBackdrop: boolean, target: EventTarget | null, dialog: EventTarget | null): boolean {
+  return pressedOnBackdrop && dialog !== null && target === dialog;
+}
+
 export function Dialog({ open, onClose, title, description, footer, size = "md", children }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const pressedOnBackdrop = useRef(false);
   const titleId = useId();
   const descId = useId();
   useEffect(() => {
@@ -32,8 +37,13 @@ export function Dialog({ open, onClose, title, description, footer, size = "md",
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClose={onClose}
+      onPointerDown={(e) => {
+        pressedOnBackdrop.current = e.target === ref.current;
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        const shouldClose = shouldCloseOnBackdropClick(pressedOnBackdrop.current, e.target, ref.current);
+        pressedOnBackdrop.current = false;
+        if (shouldClose) onClose();
       }}
       className={cx(
         "pop z-(--z-dialog) m-auto max-h-[min(44rem,calc(100dvh-2rem))] w-full max-w-none overflow-hidden rounded-2xl border border-border bg-raised p-0 text-foreground shadow-3 max-sm:mb-0 max-sm:rounded-b-none",

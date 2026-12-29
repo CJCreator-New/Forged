@@ -34,10 +34,10 @@ const STEADY_SAMPLES = 3;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-function watched(table: ApiTable, traffic: Traffic, delay: (phase: Traffic["phase"]) => number): ApiTable {
+function watched(table: ApiTable, heldKeys: Set<string>, traffic: Traffic, delay: (phase: Traffic["phase"]) => number): ApiTable {
   const out: ApiTable = {};
   for (const [key, entry] of Object.entries(table)) {
-    if (entry === hold) {
+    if (entry === hold || heldKeys.has(key)) {
       out[key] = entry;
       continue;
     }
@@ -133,7 +133,7 @@ async function settle(page: Page, state: State, traffic: Traffic, loaded?: (page
 export async function openState(page: Page, state: State, opts: OpenOptions): Promise<Opened> {
   const theme = opts.theme ?? "light";
   const table: ApiTable = { ...baseTable(), ...(state.table ?? {}) };
-  const held = Object.keys(table).filter((key) => table[key] === hold);
+  const held = Array.from(new Set([...Object.keys(table).filter((key) => table[key] === hold), ...(state.held ?? [])]));
   const traffic: Traffic = { pending: 0, phase: "load", unsettled: [] };
   const delay = (phase: Traffic["phase"]) => (phase === "act" ? (opts.actDelay ?? opts.apiDelay ?? 0) : (opts.apiDelay ?? 0));
   await page.clock.setFixedTime(FIXED_NOW);
@@ -142,7 +142,7 @@ export async function openState(page: Page, state: State, opts: OpenOptions): Pr
   await addKit(page, held);
   for (const script of opts.init ?? []) await page.addInitScript(script);
   await page.setViewportSize({ width: opts.width, height: opts.height ?? 900 });
-  const calls = await mockApi(page, watched(table, traffic, delay));
+  const calls = await mockApi(page, watched(table, new Set(held), traffic, delay));
   await page.goto(state.path);
   await settle(page, state, traffic, opts.loaded);
   return {

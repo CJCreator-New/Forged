@@ -1,6 +1,6 @@
 import { promises as fs } from "node:fs";
 import { isEnoent } from "./fs-utils";
-import { EDIT_RATINGS, POST_LENGTHS, type EditRating, type PostLength } from "../schemas/enums";
+import { normalizeEditRating, POST_LENGTHS, type EditRatingNumber, type PostLength } from "../schemas/enums";
 import { PLATFORMS, assertDate, dailyDir, type Platform } from "./daily";
 import { readMarkdown } from "./markdown";
 import { resolveContentPath } from "./paths";
@@ -9,12 +9,14 @@ import { assertWeek, listWeekDays, listWeeks, weekPostPath } from "./weeks";
 export interface PostMetadata {
   date: string;
   post_id: string;
+  legacy_post_id?: string;
+  week?: string;
   platform: Platform;
   topic: string;
   format: "text" | "carousel";
   length: PostLength;
   variant: number;
-  edit_rating: EditRating | null;
+  edit_rating: EditRatingNumber | null;
 }
 
 const LENGTHS: readonly string[] = POST_LENGTHS;
@@ -23,8 +25,12 @@ function extractMetadataFromDoc(
   date: string,
   platform: Platform,
   data: Record<string, unknown>,
+  week?: string,
 ): PostMetadata {
-  const post_id = typeof data.id === "string" && data.id.trim() ? data.id.trim() : `${date}-${platform}`;
+  const rawId = typeof data.id === "string" && data.id.trim() ? data.id.trim() : `${date}-${platform}`;
+  const hasWeekPrefix = week ? rawId.startsWith(`${week}-`) : false;
+  const post_id = week ? (hasWeekPrefix ? rawId : `${week}-${rawId}`) : rawId;
+  const legacy_post_id = week ? (hasWeekPrefix ? rawId.slice(week.length + 1) : rawId) : undefined;
   const topic = typeof data.topic === "string" ? data.topic : "";
   const format = data.format === "carousel" ? "carousel" : "text";
   const length =
@@ -35,14 +41,13 @@ function extractMetadataFromDoc(
     typeof data.variant_index === "number" && Number.isInteger(data.variant_index) && data.variant_index >= 1
       ? data.variant_index
       : 1;
-  const edit_rating =
-    typeof data.edit_rating === "string" && (EDIT_RATINGS as readonly string[]).includes(data.edit_rating)
-      ? (data.edit_rating as EditRating)
-      : null;
+  const edit_rating = normalizeEditRating(data.edit_rating);
 
   return {
     date,
     post_id,
+    ...(legacy_post_id && legacy_post_id !== post_id ? { legacy_post_id } : {}),
+    ...(week ? { week } : {}),
     platform,
     topic,
     format,
@@ -52,8 +57,91 @@ function extractMetadataFromDoc(
   };
 }
 
-export async function collectPostMetadata(): Promise<PostMetadata[]> {
+export interface UnreadablePostFile {
+  path: string;
+  error: string;
+}
+
+export interface PostMetadataScanResult {
+  posts: PostMetadata[];
+  unreadable: UnreadablePostFile[];
+}
+
+function formatError(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function reportUnreadable(rel: string, err: unknown, unreadable?: UnreadablePostFile[]): void {
+  const error = formatError(err);
+  unreadable?.push({ path: rel, error });
+  console.warn(`[log] Skipping unreadable post file ${rel}: ${error}`);
+}
+
+async function readPostMetadata(
+  rel: string,
+  date: string,
+  platform: Platform,
+  unreadable?: UnreadablePostFile[],
+  week?: string,
+): Promise<PostMetadata | null> {
+  try {
+    const doc = await readMarkdown(rel);
+    return extractMetadataFromDoc(date, platform, doc.data, week);
+  } catch (err) {
+    if (!isEnoent(err)) reportUnreadable(rel, err, unreadable);
+    return null;
+  }
+}
+
+export async function findPostMetadata(
+  postId: string,
+  hint?: { date?: string; platform?: string },
+): Promise<PostMetadata | undefined> {
+  const dateHint = hint?.date;
+  if (!dateHint) {
+    const { posts } = await scanPostMetadata();
+    return posts.find((p) => p.post_id === postId) ?? posts.find((p) => p.legacy_post_id === postId);
+  }
+
+  let date: string;
+  try {
+    date = assertDate(dateHint);
+  } catch {
+    return undefined;
+  }
+
+  const orderedPlatforms: Platform[] =
+    hint?.platform && (PLATFORMS as readonly string[]).includes(hint.platform)
+      ? [
+          hint.platform as Platform,
+          ...PLATFORMS.filter((p) => p !== hint.platform),
+        ]
+      : [...PLATFORMS];
+
+  const dir = dailyDir(date);
+  for (const platform of orderedPlatforms) {
+    const meta = await readPostMetadata(`${dir}/${platform}.md`, date, platform);
+    if (meta && meta.post_id === postId) return meta;
+  }
+
+  const weeks = await listWeeks();
+  let legacyMatch: PostMetadata | undefined;
+  for (const week of weeks) {
+    const w = assertWeek(week);
+    for (const platform of orderedPlatforms) {
+      const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform, undefined, w);
+      if (!meta) continue;
+      if (meta.post_id === postId) return meta;
+      if (!legacyMatch && meta.legacy_post_id === postId) legacyMatch = meta;
+    }
+  }
+
+  return legacyMatch;
+}
+
+export async function scanPostMetadata(): Promise<PostMetadataScanResult> {
   const byId = new Map<string, PostMetadata>();
+  const unreadable: UnreadablePostFile[] = [];
 
   let dailyEntries: import("node:fs").Dirent[] = [];
   try {
@@ -72,14 +160,8 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
     }
     const dir = dailyDir(date);
     for (const platform of PLATFORMS) {
-      const rel = `${dir}/${platform}.md`;
-      try {
-        const doc = await readMarkdown(rel);
-        const meta = extractMetadataFromDoc(date, platform, doc.data);
-        byId.set(meta.post_id, meta);
-      } catch (err) {
-        if (!isEnoent(err)) throw err;
-      }
+      const meta = await readPostMetadata(`${dir}/${platform}.md`, date, platform, unreadable);
+      if (meta) byId.set(meta.post_id, meta);
     }
   }
 
@@ -89,19 +171,20 @@ export async function collectPostMetadata(): Promise<PostMetadata[]> {
     const days = await listWeekDays(w);
     for (const date of days) {
       for (const platform of PLATFORMS) {
-        const rel = weekPostPath(w, date, platform);
-        try {
-          const doc = await readMarkdown(rel);
-          const meta = extractMetadataFromDoc(date, platform, doc.data);
-          byId.set(meta.post_id, meta);
-        } catch (err) {
-          if (!isEnoent(err)) throw err;
-        }
+        const meta = await readPostMetadata(weekPostPath(w, date, platform), date, platform, unreadable, w);
+        if (meta) byId.set(meta.post_id, meta);
       }
     }
   }
 
-  return Array.from(byId.values()).sort((a, b) =>
-    a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
-  );
+  return {
+    posts: Array.from(byId.values()).sort((a, b) =>
+      a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id),
+    ),
+    unreadable,
+  };
+}
+
+export async function collectPostMetadata(): Promise<PostMetadata[]> {
+  return (await scanPostMetadata()).posts;
 }

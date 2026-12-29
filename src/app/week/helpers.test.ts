@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { WeekDayPostEntry } from "../../lib/schemas/week";
 import {
+  blockingIssues,
   buildPerfPostPayload,
   cellState,
   countPosts,
@@ -14,6 +15,7 @@ import {
   groupByDate,
   hardIssues,
   isReachDirty,
+  isStaleWeekReply,
   isValidIsoWeek,
   loggedValue,
   plural,
@@ -22,6 +24,7 @@ import {
   readStatus,
   shiftIsoWeek,
   softIssues,
+  weekGenerateMessage,
 } from "./helpers";
 
 function entry(data: Record<string, unknown> = {}, body = "Hook line.\n\nSecond paragraph."): WeekDayPostEntry {
@@ -58,12 +61,12 @@ describe("week/helpers", () => {
     expect(getWeekDates("invalid")).toEqual([]);
   });
 
-  it("maps 1-5 ratings to EDIT_RATINGS and back", () => {
-    expect(ratingToEditRating(5)).toBe("as-is");
-    expect(ratingToEditRating(4)).toBe("as-is");
-    expect(ratingToEditRating(3)).toBe("light");
-    expect(ratingToEditRating(2)).toBe("rewrite");
-    expect(ratingToEditRating(1)).toBe("rewrite");
+  it("preserves numeric 1-5 ratings and converts legacy EDIT_RATINGS when reading", () => {
+    expect(ratingToEditRating(5)).toBe(5);
+    expect(ratingToEditRating(4)).toBe(4);
+    expect(ratingToEditRating(3)).toBe(3);
+    expect(ratingToEditRating(2)).toBe(2);
+    expect(ratingToEditRating(1)).toBe(1);
 
     expect(editRatingToNumber("as-is")).toBe(5);
     expect(editRatingToNumber("light")).toBe(3);
@@ -108,6 +111,59 @@ describe("week/helpers", () => {
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }
+  });
+
+  it("serializes cleared reach and followers as null instead of omitting, 0, or NaN", () => {
+    const cleared = buildPerfPostPayload({
+      postId: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      reach: "",
+      followers: "   ",
+    });
+    expect(cleared).toEqual({
+      post_id: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      reach: null,
+      followers: null,
+    });
+  });
+
+  it("omits unprovided, negative, and non-numeric reach and followers", () => {
+    const omitted = buildPerfPostPayload({
+      postId: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      reach: undefined,
+      followers: "not-a-number",
+    });
+    expect(omitted).toEqual({
+      post_id: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+    });
+    expect(
+      buildPerfPostPayload({
+        postId: "2026-11-28-linkedin",
+        date: "2026-11-28",
+        platform: "linkedin",
+        reach: "-5",
+        followers: "0",
+      }),
+    ).toEqual({
+      post_id: "2026-11-28-linkedin",
+      date: "2026-11-28",
+      platform: "linkedin",
+      followers: 0,
+    });
+  });
+
+  it("treats replies with a mismatched week or superseded token as stale", () => {
+    expect(isStaleWeekReply("2026-W48", "2026-W48", 3, 3)).toBe(false);
+    expect(isStaleWeekReply("2026-W48", "2026-W49", 3, 3)).toBe(true);
+    expect(isStaleWeekReply("2026-W48", "2026-W48", 2, 3)).toBe(true);
+    expect(isStaleWeekReply("2026-W48", "2026-W49", 2, 3)).toBe(true);
   });
 });
 
@@ -166,6 +222,10 @@ describe("week/helpers: schedule overview", () => {
     expect(cellState(entry({ status: "rendered" }))).toBe("rendered");
     expect(cellState(entry({ status: "exported" }))).toBe("exported");
     expect(cellState(entry({ status: "exported", lint: { hard: ["H1: Emoji found."], soft: [] } }))).toBe("blocked");
+    expect(cellState(entry({ lint: { hard: ["H4: Medical claim."], soft: [] } }))).toBe("blocked");
+    expect(cellState(entry({ health_claim_override: true, lint: { hard: ["H4: Medical claim."], soft: [] } }))).toBe("draft");
+    expect(cellState(entry({ health_claim_override: true, lint: { hard: ["H4: Medical claim.", "H2: Em dash."], soft: [] } }))).toBe("blocked");
+    expect(blockingIssues(entry({ health_claim_override: true, lint: { hard: ["H4: Medical claim."], soft: [] } }))).toEqual([]);
     expect(cellState(entry({ lint: { hard: [], soft: ["S1: AI-tell word"] } }))).toBe("draft");
   });
 
@@ -234,5 +294,53 @@ describe("week/helpers: reach table", () => {
       { date: "2026-11-23", rows: [rows[1]] },
     ]);
     expect(groupByDate([])).toEqual([]);
+  });
+});
+
+describe("week/helpers: weekGenerateMessage", () => {
+  it("reports total failure instead of claiming 21 posts generated", () => {
+    const out = weekGenerateMessage("posts", {
+      total: 21,
+      succeeded: 0,
+      failed: 21,
+      skipped: 0,
+      failures: [{ date: "2026-11-23", platform: "linkedin", error: "provider down" }],
+    });
+    expect(out.error).toBe(true);
+    expect(out.message).toContain("No posts were generated. Failed 21 of 21");
+    expect(out.message).toContain("2026-11-23 linkedin");
+    expect(out.message).not.toContain("21 posts generated");
+  });
+
+  it("reports partial failure with succeeded and failed counts", () => {
+    const out = weekGenerateMessage("all", {
+      total: 21,
+      succeeded: 19,
+      failed: 2,
+      skipped: 0,
+      failures: [
+        { date: "2026-11-23", platform: "instagram", error: "timeout" },
+        { date: "2026-11-24", platform: "facebook", error: "rate limit" },
+      ],
+    });
+    expect(out.error).toBe(true);
+    expect(out.message).toContain("Generated 19 of 21 posts. 2 failed");
+    expect(out.message).toContain("2026-11-23 instagram");
+    expect(out.message).toContain("2026-11-24 facebook");
+  });
+
+  it("reports accurate counts on success and skipped posts", () => {
+    expect(weekGenerateMessage("all", { total: 21, succeeded: 21, failed: 0, skipped: 0 })).toEqual({
+      error: false,
+      message: "Pillar draft and 21 posts generated.",
+    });
+    expect(weekGenerateMessage("posts", { total: 21, succeeded: 19, failed: 0, skipped: 2 })).toEqual({
+      error: false,
+      message: "19 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.",
+    });
+    expect(weekGenerateMessage("pillar")).toEqual({
+      error: false,
+      message: "Pillar draft generated and saved to pillar.md.",
+    });
   });
 });

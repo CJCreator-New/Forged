@@ -170,14 +170,21 @@ describe("generateAngles", () => {
     expect(r.draftable).toHaveLength(4);
     expect(r.draftable.every((a) => a.format === "text")).toBe(true);
     expect(existsSync(resolveContentPath(r.path))).toBe(true);
+    const saved = await readMarkdown(r.path);
+    expect(saved.data.model).toBe("test/json");
   });
 
-  it("stops if the ideas file already exists", async () => {
+  it("saves a new numbered file and keeps the old one when ideas already exist", async () => {
     setup();
-    await generateAngles({ date: DATE, topic: TOPIC });
-    mCallJson.mockClear();
-    await expect(generateAngles({ date: DATE, topic: TOPIC })).rejects.toThrow(/already exists/);
-    expect(mCallJson).not.toHaveBeenCalled();
+    const first = await generateAngles({ date: DATE, topic: TOPIC });
+    const firstBefore = await fs.readFile(resolveContentPath(first.path), "utf8");
+    const second = await generateAngles({ date: DATE, topic: TOPIC });
+    expect(second.path).toBe(`ideas/${DATE}-pipeline-test-topic-2.md`);
+    expect(existsSync(resolveContentPath(first.path))).toBe(true);
+    expect(existsSync(resolveContentPath(second.path))).toBe(true);
+    expect(await fs.readFile(resolveContentPath(first.path), "utf8")).toBe(firstBefore);
+    const third = await generateAngles({ date: DATE, topic: TOPIC });
+    expect(third.path).toBe(`ideas/${DATE}-pipeline-test-topic-3.md`);
   });
 });
 
@@ -252,6 +259,10 @@ describe("draftDaily", () => {
     expect(v1.data.selected).toBe(false);
     expect((v1.data.lint as { hard: string[] }).hard.join(" ")).toContain("H2");
     expect(v2.data.selected).toBe(true);
+    expect(v1.data.model).toBe("test/json");
+    expect(v2.data.model).toBe("test/json");
+    expect(post.data.variant_index).toBe(2);
+    expect(post.data.model).toBe("test/json");
   });
 
   it("emoji or em dash in the draft records a hard failure and no export", async () => {

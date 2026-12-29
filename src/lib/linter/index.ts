@@ -37,18 +37,187 @@ export function hasEmDash(text: string): boolean {
   return text.includes("\u2014");
 }
 
-const BAIT_PHRASES = [
-  "comment yes",
-  "tag a friend",
-  "tag someone who",
-  "share if you agree",
-  "like if you agree",
-  "like if",
-  "comment below if",
-  "double tap if",
+const BAIT_PATTERNS: { label: string; re: RegExp }[] = [
+  { label: "comment yes", re: /\bcomment\s+["'\u201C\u2018]?yes["'\u201D\u2019]?(?=\s|[.,!?;:]|$)/i },
+  { label: "comment below if", re: /\bcomment\s+below\s+if\b/i },
+  { label: "tag a friend", re: /\btag\s+a\s+friend\b/i },
+  { label: "tag someone who", re: /\btag\s+someone\s+who\b/i },
+  { label: "share if you agree", re: /\bshare\s+if\s+you\s+agree\b/i },
+  { label: "like if you agree", re: /\blike\s+if\s+you\s+agree\b/i },
+  {
+    label: "like if",
+    re: /(?:^|[.!?\n,;:]\s*|\bplease\s+|\bhit\s+|\btap\s+|\bclick\s+|\bdon't\s+forget\s+to\s+)like\s+if\b/im,
+  },
+  { label: "double tap if", re: /\bdouble[\s-]tap\s+if\b/i },
 ];
 
-const MEDICAL_PHRASES = ["cures", "guaranteed results", "replaces your doctor"];
+const QUOTED_META_RE =
+  /(\b(?:say|says|saying|said|write|writes|writing|wrote|mention|mentions|mentioned|avoid|never|against|called|phrase|phrases|example|examples|like|such as|use|using|used)\s+)(["'\u201C][^"'\u201D\n]{1,60}["'\u201D](?:\s*(?:,|or|and)\s*["'\u201C][^"'\u201D\n]{1,60}["'\u201D])*)/gi;
+
+const UNCONDITIONAL_MEDICAL_PATTERNS: { label: string; re: RegExp }[] = [
+  { label: "guaranteed results", re: /\bguaranteed\s+results\b/i },
+  { label: "replaces your doctor", re: /\breplaces?\s+your\s+doctor\b/i },
+];
+
+const HEALTH_VERBS = [
+  "cure",
+  "cures",
+  "cured",
+  "curing",
+  "heal",
+  "heals",
+  "healed",
+  "healing",
+  "treat",
+  "treats",
+  "treated",
+  "treating",
+  "prevent",
+  "prevents",
+  "prevented",
+  "preventing",
+  "reverse",
+  "reverses",
+  "reversed",
+  "reversing",
+  "eliminate",
+  "eliminates",
+  "eliminated",
+  "eliminating",
+  "diagnose",
+  "diagnoses",
+  "diagnosed",
+  "diagnosing",
+  "remedy",
+  "remedies",
+  "remedied",
+  "remedying",
+  "eradicate",
+  "eradicates",
+  "eradicated",
+  "eradicating",
+  "banish",
+  "banishes",
+  "banished",
+  "banishing",
+  "relieve",
+  "relieves",
+  "relieved",
+  "relieving",
+];
+
+const HEALTH_CONDITIONS = [
+  "cancer",
+  "tumou?rs?",
+  "diabetes",
+  "diabetic",
+  "anxiety",
+  "depression",
+  "depressed",
+  "insomnia",
+  "arthritis",
+  "asthma",
+  "eczema",
+  "psoriasis",
+  "acne",
+  "migraines?",
+  "headaches?",
+  "hypertension",
+  "high blood pressure",
+  "heart disease",
+  "heartburn",
+  "stroke",
+  "alzheimer'?s",
+  "dementia",
+  "parkinson'?s",
+  "autism",
+  "adhd",
+  "ptsd",
+  "ocd",
+  "bipolar",
+  "schizophrenia",
+  "infections?",
+  "virus(?:es)?",
+  "viral",
+  "bacteria(?:l)?",
+  "flu",
+  "influenza",
+  "covid(?:-19)?",
+  "common cold",
+  "a cold",
+  "colds",
+  "fever",
+  "chronic pain",
+  "back pain",
+  "joint pain",
+  "pain",
+  "inflammation",
+  "inflammatory",
+  "allerg(?:y|ies|ic)",
+  "ulcers?",
+  "gout",
+  "lupus",
+  "thyroid",
+  "ana?emia",
+  "cholesterol",
+  "obesity",
+  "fatigue",
+  "burnout",
+  "diseases?",
+  "illness(?:es)?",
+  "disorders?",
+  "syndromes?",
+  "symptoms?",
+  "scars?",
+  "wounds?",
+  "bruises?",
+  "sunburn",
+  "rash(?:es)?",
+  "nausea",
+  "vertigo",
+  "tinnitus",
+  "seizures?",
+  "epilepsy",
+  "medical condition",
+  "skin condition",
+  "heart condition",
+  "chronic condition",
+  "mental health",
+  "gut health",
+  "autoimmune",
+];
+
+const HEALTH_VERB_RE = HEALTH_VERBS.join("|");
+const HEALTH_CONDITION_RE = HEALTH_CONDITIONS.join("|");
+
+const HEALTH_CLAIM_VERB_RE = new RegExp(
+  `\\b(${HEALTH_VERB_RE})\\b(?:\\s+[a-z0-9'-]+){0,4}\\s+(${HEALTH_CONDITION_RE})\\b`,
+  "i",
+);
+
+const HEALTH_CLAIM_NOUN_RE = new RegExp(
+  `\\b(cure|remedy|treatment)\\s+for\\s+(?:[a-z0-9'-]+\\s+){0,3}(${HEALTH_CONDITION_RE})\\b`,
+  "i",
+);
+
+function findEngagementBait(lower: string): string | null {
+  const withoutQuotedMeta = lower.replace(QUOTED_META_RE, "$1");
+  for (const p of BAIT_PATTERNS) {
+    if (p.re.test(withoutQuotedMeta)) return p.label;
+  }
+  return null;
+}
+
+function findHealthClaim(lower: string): string | null {
+  for (const p of UNCONDITIONAL_MEDICAL_PATTERNS) {
+    if (p.re.test(lower)) return p.label;
+  }
+  const verbMatch = HEALTH_CLAIM_VERB_RE.exec(lower);
+  if (verbMatch) return verbMatch[0];
+  const nounMatch = HEALTH_CLAIM_NOUN_RE.exec(lower);
+  if (nounMatch) return nounMatch[0];
+  return null;
+}
 
 const AI_TELLS = [
   "leverage",
@@ -91,14 +260,14 @@ export function lintPost(input: LintInput): LintResult {
   if (hasEmDash(body)) {
     hard.push({ id: "H2", message: "Post contains an em dash." });
   }
-  const bait = BAIT_PHRASES.find((p) => lower.includes(p));
+  const bait = findEngagementBait(lower);
   if (bait) {
     hard.push({ id: "H3", message: `Engagement bait phrase: "${bait}".` });
   }
-  const medical = MEDICAL_PHRASES.find((p) => containsWord(lower, p));
+  const medical = findHealthClaim(lower);
   if (medical) {
     hard.push({ id: "H4", message: `Medical claim: "${medical}".` });
-  } else if (lower.includes("clinically proven") && !hasSource(body)) {
+  } else if (/\bclinically\s+proven\b/i.test(lower) && !hasSource(body)) {
     hard.push({
       id: "H4",
       message: 'Medical claim "clinically proven" with no source cited.',

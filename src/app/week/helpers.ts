@@ -2,7 +2,7 @@ import { todayLocal } from "../../lib/client/api";
 import { parseIssues, type PerfEntry } from "../../lib/client/parsers";
 import type { BodyOf } from "../../lib/schemas/api";
 import { assertWeek, getWeekDates as calendarWeekDates, isoWeekMonday } from "../../lib/schemas/calendar";
-import { PLATFORMS, type Channel, type EditRating, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
+import { normalizeEditRating, PLATFORMS, type Channel, type EditRatingNumber, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
 import type { WeekDayPostEntry } from "../../lib/schemas/week";
 
 const WEEK_RE = /^(\d{4})-W(\d{2})$/;
@@ -98,6 +98,18 @@ export function hardIssues(post: WeekDayPostEntry) {
   return parseIssues(lint?.hard);
 }
 
+export function isHealthClaimLintIssue(issue: { id?: string }): boolean {
+  return issue.id === "H4";
+}
+
+export function blockingIssues(post: WeekDayPostEntry) {
+  const hard = hardIssues(post);
+  if (post.data.health_claim_override === true) {
+    return hard.filter((issue) => !isHealthClaimLintIssue(issue));
+  }
+  return hard;
+}
+
 export function softIssues(post: WeekDayPostEntry) {
   const lint = post.data.lint && typeof post.data.lint === "object" ? post.data.lint : undefined;
   return parseIssues(lint?.soft);
@@ -105,7 +117,7 @@ export function softIssues(post: WeekDayPostEntry) {
 
 export function cellState(post: WeekDayPostEntry | null): CellState {
   if (!post) return "empty";
-  if (hardIssues(post).length > 0) return "blocked";
+  if (blockingIssues(post).length > 0) return "blocked";
   const status = readStatus(post.data);
   return status === "draft" && post.data.review_required === true ? "needs-review" : status;
 }
@@ -125,7 +137,7 @@ export function countPosts(posts: readonly (WeekDayPostEntry | null)[]): PostCou
     counts.total += 1;
     if (status !== "draft") counts.reviewed += 1;
     if (status === "exported") counts.exported += 1;
-    if (hardIssues(post).length > 0) counts.blocked += 1;
+    if (blockingIssues(post).length > 0) counts.blocked += 1;
   }
   return counts;
 }
@@ -161,18 +173,13 @@ export function groupByDate<T extends { date: string }>(rows: readonly T[]): { d
   return [...groups].map(([date, list]) => ({ date, rows: list }));
 }
 
-export function ratingToEditRating(rating: number): EditRating {
-  if (rating >= 4) return "as-is";
-  if (rating === 3) return "light";
-  return "rewrite";
+export function ratingToEditRating(rating: number): EditRatingNumber {
+  if (Number.isInteger(rating) && rating >= 1 && rating <= 5) return rating as EditRatingNumber;
+  return Math.min(5, Math.max(1, Math.round(rating))) as EditRatingNumber;
 }
 
 export function editRatingToNumber(value: unknown): number | "" {
-  if (typeof value === "number" && value >= 1 && value <= 5) return Math.round(value);
-  if (value === "as-is") return 5;
-  if (value === "light") return 3;
-  if (value === "rewrite") return 1;
-  return "";
+  return normalizeEditRating(value) ?? "";
 }
 
 export interface BuildPerfPayloadInput {
@@ -183,6 +190,14 @@ export interface BuildPerfPayloadInput {
   format?: PostFormat;
   reach?: string;
   followers?: string;
+}
+
+function parseOptionalMetric(raw: string | undefined): number | null | undefined {
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const n = Number(trimmed);
+  return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 
 export function buildPerfPostPayload(input: BuildPerfPayloadInput): BodyOf<"POST /api/perf"> {
@@ -200,14 +215,10 @@ export function buildPerfPostPayload(input: BuildPerfPayloadInput): BodyOf<"POST
     ...(input.format === "text" || input.format === "carousel" ? { format: input.format } : {}),
   };
 
-  if (input.reach !== undefined && input.reach.trim() !== "") {
-    const n = Number(input.reach);
-    if (Number.isFinite(n) && n >= 0) payload.reach = n;
-  }
-  if (input.followers !== undefined && input.followers.trim() !== "") {
-    const n = Number(input.followers);
-    if (Number.isFinite(n) && n >= 0) payload.followers = n;
-  }
+  const reach = parseOptionalMetric(input.reach);
+  if (reach !== undefined) payload.reach = reach;
+  const followers = parseOptionalMetric(input.followers);
+  if (followers !== undefined) payload.followers = followers;
 
   return payload;
 }
@@ -242,6 +253,10 @@ export function briefFromData(data: Record<string, unknown> | undefined): BriefF
   };
 }
 
+export function isStaleWeekReply(targetWeek: string, currentWeek: string, token: number, latestToken: number): boolean {
+  return token !== latestToken || currentWeek !== targetWeek;
+}
+
 export function buildBriefPayload(b: BriefForm): Record<string, unknown> {
   const opt = (key: string, v: string) => (v.trim() ? { [key]: v.trim() } : {});
   const keyPoints = b.keyPoints.split("\n").map((l) => l.trim()).filter(Boolean);
@@ -256,4 +271,36 @@ export function buildBriefPayload(b: BriefForm): Record<string, unknown> {
     format: b.format,
     review_required: b.reviewRequired,
   };
+}
+
+export type WeekPostSummary = {
+  total?: number;
+  succeeded?: number;
+  failed?: number;
+  skipped?: number;
+  failures?: ReadonlyArray<{ date: string; platform: string; error: string }>;
+};
+
+export function weekGenerateMessage(action: "all" | "pillar" | "posts", posts?: WeekPostSummary): { error: boolean; message: string } {
+  if (action === "pillar") return { error: false, message: "Pillar draft generated and saved to pillar.md." };
+  const total = posts?.total ?? 21;
+  const succeeded = posts?.succeeded ?? 0;
+  const failed = posts?.failed ?? 0;
+  const skipped = posts?.skipped ?? 0;
+  const kept = skipped > 0 ? ` Kept ${skipped} reviewed or exported post(s) unchanged.` : "";
+  if (failed > 0) {
+    const list = (posts?.failures ?? []).slice(0, 5).map((f) => `${f.date} ${f.platform}`).join(", ");
+    const extra = (posts?.failures?.length ?? 0) - 5;
+    const more = extra > 0 ? ` and ${extra} more` : "";
+    const detail = list ? `: ${list}${more}.` : ".";
+    if (succeeded === 0 && skipped === 0) {
+      return { error: true, message: `No posts were generated. Failed ${failed} of ${total}${detail}` };
+    }
+    return { error: true, message: `Generated ${succeeded} of ${total} posts. ${failed} failed${detail}${kept}` };
+  }
+  const base =
+    action === "all"
+      ? `Pillar draft and ${succeeded} posts generated.`
+      : `${succeeded} posts generated from pillar.md.`;
+  return { error: false, message: `${base}${kept}` };
 }

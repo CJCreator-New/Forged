@@ -1,6 +1,7 @@
 import { promises as fs } from "node:fs";
 import zlib from "node:zlib";
-import { afterEach, describe, expect, it } from "vitest";
+import { ZipArchive } from "archiver";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readMarkdown, writeMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { saveWeekDeck, saveWeekPost } from "../store/weeks";
@@ -162,6 +163,83 @@ describe("exportPost", () => {
 
     const onDisk = await readMarkdown(`daily/${DATE_1}/linkedin.md`);
     expect(onDisk.data.status).toBe("draft");
+  });
+
+  it("blocks export for an un-overridden health claim and succeeds with a deliberate per-post override", async () => {
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nThis tea heals deep wounds and cured my insomnia.\n",
+    });
+
+    await expect(exportPost({ date: DATE_1, channel: "linkedin" })).rejects.toThrow(ExportBlockedError);
+
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        health_claim_override: true,
+        lint: { hard: ["H4: Medical claim: \"heals deep wounds\"."], soft: [] },
+      },
+      body: "\nThis tea heals deep wounds and cured my insomnia.\n",
+    });
+
+    const result = await exportPost({ date: DATE_1, channel: "linkedin" });
+    expect(result.status).toBe("exported");
+    expect(result.softWarnings.some((w) => w.startsWith("Health claim overridden:"))).toBe(true);
+  });
+
+  it("allows health claim override via exportPost option without bypassing other hard fails", async () => {
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nThis vitamin prevents heart disease.\n",
+    });
+
+    const ok = await exportPost({ date: DATE_1, channel: "linkedin", overrideHealthClaims: true });
+    expect(ok.status).toBe("exported");
+
+    await writeMarkdown(`daily/${DATE_2}/linkedin.md`, {
+      data: {
+        id: `${DATE_2}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        health_claim_override: true,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nThis vitamin prevents heart disease \u2014 really.\n",
+    });
+
+    await expect(exportPost({ date: DATE_2, channel: "linkedin" })).rejects.toThrow(ExportBlockedError);
+  });
+
+  it("passes non-medical sentences like 'Smoking cures ham slowly' through export", async () => {
+    await writeMarkdown(`daily/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nSmoking cures ham slowly.\n",
+    });
+
+    const result = await exportPost({ date: DATE_1, channel: "linkedin" });
+    expect(result.status).toBe("exported");
   });
 
   it("throws ExportNotFoundError for missing post and ExportValidationError for bad input", async () => {
@@ -336,6 +414,128 @@ describe("exportWeekZip", () => {
     const entries = readZipEntries(result.buffer);
     expect(entries[`days/${DATE_1}/linkedin.md`]).toBeDefined();
     expect(entries[`days/${DATE_1}/renders/instagram/alt.txt`]).toBeDefined();
+  });
+
+  it("skips outdated week decks without deleting them and reports them in warnings and README", async () => {
+    await saveWeekPost({
+      week: WEEK,
+      date: DATE_1,
+      platform: "linkedin",
+      topic: "Ops",
+      angle: "Format switched to text",
+      format: "text",
+      model: "openrouter/test",
+      body: "Valid text post whose deck is now outdated.",
+      length: "medium",
+      humanised: false,
+      reviewRequired: false,
+    });
+    const textDeckRel = await saveWeekDeck(WEEK, DATE_1, "linkedin", {
+      deck_id: `${DATE_1}-linkedin`,
+      channel: "linkedin",
+      size: { w: 1080, h: 1350 },
+      theme: "clean-light",
+      colors: { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#6b7280" },
+      styling: { corner: "rounded", card: "flat", padding: "medium" },
+      icons_on: false,
+      logo_on: false,
+      slides: [
+        { type: "cover", title: "Old Deck", body: "Old body", icon: null },
+        { type: "cta", title: "CTA", body: "Bye", icon: null },
+      ],
+    });
+
+    await saveWeekPost({
+      week: WEEK,
+      date: DATE_1,
+      platform: "instagram",
+      topic: "Ops",
+      angle: "Carousel post newer than deck",
+      format: "carousel",
+      model: "openrouter/test",
+      body: "Valid carousel post updated after deck.",
+      length: "medium",
+      humanised: false,
+      reviewRequired: false,
+    });
+    const staleDeckRel = await saveWeekDeck(WEEK, DATE_1, "instagram", {
+      deck_id: `${DATE_1}-instagram`,
+      channel: "instagram",
+      size: { w: 1080, h: 1350 },
+      theme: "clean-light",
+      colors: { bg: "#ffffff", text: "#111111", accent: "#2563eb", muted: "#6b7280" },
+      styling: { corner: "rounded", card: "flat", padding: "medium" },
+      icons_on: false,
+      logo_on: false,
+      slides: [
+        { type: "cover", title: "Stale Deck", body: "Stale body", icon: null },
+        { type: "cta", title: "CTA", body: "Bye", icon: null },
+      ],
+    });
+    const older = new Date(Date.now() - 60_000);
+    await fs.utimes(resolveContentPath(staleDeckRel), older, older);
+
+    const result = await exportWeekZip(WEEK);
+    expect(result.exportedPosts).toHaveLength(2);
+    expect(result.exportedDecks).toHaveLength(0);
+    expect(result.skippedDecks).toHaveLength(2);
+    expect(result.warnings).toHaveLength(2);
+
+    const entries = readZipEntries(result.buffer);
+    expect(entries[`days/${DATE_1}/renders/linkedin/alt.txt`]).toBeUndefined();
+    expect(entries[`days/${DATE_1}/renders/instagram/alt.txt`]).toBeUndefined();
+
+    const readme = entries["README.md"].toString("utf8");
+    expect(readme).toContain("## Skipped Outdated Decks");
+    expect(readme).toContain(`${DATE_1} (linkedin)`);
+    expect(readme).toContain(`${DATE_1} (instagram)`);
+
+    expect(await fs.stat(resolveContentPath(textDeckRel))).toBeDefined();
+    expect(await fs.stat(resolveContentPath(staleDeckRel))).toBeDefined();
+  });
+
+  it("leaves every post status unchanged when building the ZIP fails", async () => {
+    await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "draft",
+        review_required: false,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nValid LinkedIn post that must stay draft if ZIP fails.\n",
+    });
+
+    const finalizeSpy = vi.spyOn(ZipArchive.prototype, "finalize").mockRejectedValueOnce(new Error("zip build failed"));
+    try {
+      await expect(exportWeekZip(WEEK)).rejects.toThrow("zip build failed");
+    } finally {
+      finalizeSpy.mockRestore();
+    }
+
+    const onDisk = await readMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`);
+    expect(onDisk.data.status).toBe("draft");
+  });
+
+  it("leaves every post status unchanged when deck collection fails during export", async () => {
+    await writeMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`, {
+      data: {
+        id: `${DATE_1}-linkedin`,
+        platform: "linkedin",
+        status: "reviewed",
+        review_required: true,
+        reviewed: true,
+        lint: { hard: [], soft: [] },
+      },
+      body: "\nValid reviewed LinkedIn post.\n",
+    });
+    await fs.mkdir(resolveContentPath(`weeks/${WEEK}/days/${DATE_1}/decks`), { recursive: true });
+    await fs.writeFile(resolveContentPath(`weeks/${WEEK}/days/${DATE_1}/decks/linkedin-deck.json`), "{bad-json", "utf8");
+
+    await expect(exportWeekZip(WEEK)).rejects.toThrow(ExportValidationError);
+
+    const onDisk = await readMarkdown(`weeks/${WEEK}/days/${DATE_1}/linkedin.md`);
+    expect(onDisk.data.status).toBe("reviewed");
   });
 });
 

@@ -71,4 +71,12 @@ describe("buildSlideHtml", () => {
     expect(html.match(/<main /g)).toHaveLength(7);
     expect(html.match(/<html/g)).toHaveLength(1);
   });
+
+  it("wraps long unbroken words in slide titles and body paragraphs", () => {
+    const html = buildSlideHtml(sampleDeck(), 0);
+    expect(html).toMatch(/\.title\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+    expect(html).toMatch(/\.title\s*\{[^}]*word-break:\s*break-word;/);
+    expect(html).toMatch(/\.body p\s*\{[^}]*overflow-wrap:\s*anywhere;/);
+    expect(html).toMatch(/\.body p\s*\{[^}]*word-break:\s*break-word;/);
+  });
 });

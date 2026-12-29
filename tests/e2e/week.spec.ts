@@ -433,6 +433,24 @@ test.describe("week planner: pillar", () => {
     expect(bodiesOf(calls, "PATCH /api/week")[1]).toEqual({ week: WEEK, pillar: "Second edit." });
   });
 
+  test("typed brief survives saving the pillar and refills on explicit Load", async ({ page }) => {
+    const table: ApiTable = {
+      ...baseTable(withPillar()),
+      "PATCH /api/week": { ok: true },
+    };
+    await setup(page, table);
+    await goal(page).fill("Typed unsaved goal");
+    await tab(page, "Pillar").click();
+    await page.getByRole("button", { name: "Edit pillar" }).click();
+    await page.getByLabel("Pillar draft (markdown)").fill("Updated pillar.");
+    await page.getByRole("button", { name: "Save pillar" }).click();
+    await expect(toast(page, "Saved pillar.md.")).toBeVisible();
+    await tab(page, "Brief").click();
+    await expect(goal(page)).toHaveValue("Typed unsaved goal");
+    await page.getByRole("button", { name: "Load week" }).click();
+    await expect(goal(page)).toHaveValue(BRIEF_DATA.goal);
+  });
+
   test("pillar save failure shows the error", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(withPillar()),
@@ -904,6 +922,25 @@ test.describe("week planner: ZIP export", () => {
     expect(calls.filter((c) => c.key === `POST /api/export/${WEEK}`)).toHaveLength(1);
   });
 
+  test("exporting a week reloads its state so exported count updates", async ({ page }) => {
+    let exported = false;
+    const allExported = Object.fromEntries(DATES.flatMap((d) => CHANNELS.map((ch) => [`${d}|${ch}`, { status: "exported" }])));
+    const table: ApiTable = {
+      ...baseTable(() => (exported ? fullWeek(allExported) : fullWeek())),
+      [`POST /api/export/${WEEK}`]: (route: Route) => {
+        exported = true;
+        return route.fulfill({ status: 200, contentType: "application/zip", body: Buffer.from("PK\u0003\u0004zip") });
+      },
+    };
+    await setup(page, table);
+    await expect(page.getByText("21 posts · 0 reviewed · 0 exported")).toBeVisible();
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export week" }).click();
+    expect((await download).suggestedFilename()).toBe(`${WEEK}.zip`);
+    await expect(toast(page, `Downloaded ${WEEK}.zip.`)).toBeVisible();
+    await expect(page.getByText("21 posts · 21 reviewed · 21 exported")).toBeVisible();
+  });
+
   test("blocked ZIP export shows the reasons; error-only response shows the error", async ({ page }) => {
     let mode: "reasons" | "error" = "reasons";
     const table: ApiTable = {
@@ -1100,6 +1137,24 @@ test.describe("week planner: performance panel", () => {
     for (const dead of ["Likes", "Comments", "Shares"]) await expect(page.getByLabel(dead)).toHaveCount(0);
     expect(bodiesOf(calls, "POST /api/perf")).toEqual([
       { post_id: `${DATES[1]}-instagram`, date: DATES[1], platform: "instagram", topic: "AI Ops", format: "text", reach: 1200, followers: 540 },
+    ]);
+  });
+
+  test("clearing a logged reach sends null instead of omitting it", async ({ page }) => {
+    const entries = [{ date: DATES[0], post_id: `${DATES[0]}-linkedin`, platform: "linkedin", topic: "AI Ops", format: "text", reach: 900, followers: 500 }];
+    const table: ApiTable = {
+      ...baseTable(fullWeek()),
+      "GET /api/perf": () => ({ ...perfState({ loggedCount: 1 }), entries }),
+      "POST /api/perf": { ok: true },
+    };
+    const calls = await setup(page, table);
+    await perfTab(page).click();
+    await reach(page, DATES[0], "linkedin").fill("");
+    await expect(page.getByText("1 row changed, not saved yet.")).toBeVisible();
+    await page.getByRole("button", { name: "Save reach" }).click();
+    await expect(toast(page, "Saved reach for 1 post.")).toBeVisible();
+    expect(bodiesOf(calls, "POST /api/perf")).toEqual([
+      { post_id: `${DATES[0]}-linkedin`, date: DATES[0], platform: "linkedin", topic: "AI Ops", format: "text", reach: null, followers: 500 },
     ]);
   });
 

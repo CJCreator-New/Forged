@@ -161,7 +161,7 @@ describe("/api/week", () => {
     expect(updateWeekPost).toHaveBeenCalledWith("2026-W48", "2026-11-23", "linkedin", {
       status: "reviewed",
       review_required: true,
-      edit_rating: "as-is",
+      edit_rating: 5,
     });
 
     expect((await PATCH(patchReq({ week: "2026-W48", pillar: "   " }))).status).toBe(400);
@@ -192,5 +192,33 @@ describe("/api/week", () => {
     expect((await PATCH(patchReq({ week, date: "2026-11-23", channel: "linkedin", body: "b".repeat(10_001) }))).status).toBe(400);
     expect(updatePillarBody).not.toHaveBeenCalled();
     expect(updateWeekPost).not.toHaveBeenCalled();
+  });
+
+  it("passes request.signal through and returns 499 when already aborted", async () => {
+    const ac = new AbortController();
+    const res = await POST(
+      new Request("http://localhost:3000/api/week", {
+        method: "POST",
+        headers: localHeaders,
+        body: JSON.stringify({ week: "2026-W48", action: "posts" }),
+        signal: ac.signal,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(generateWeekPosts).mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
+
+    vi.clearAllMocks();
+    const aborted = new AbortController();
+    aborted.abort();
+    const cancelRes = await POST(
+      new Request("http://localhost:3000/api/week", {
+        method: "POST",
+        headers: localHeaders,
+        body: JSON.stringify({ week: "2026-W48", action: "posts" }),
+        signal: aborted.signal,
+      }),
+    );
+    expect(cancelRes.status).toBe(499);
+    expect(generateWeekPosts).not.toHaveBeenCalled();
   });
 });

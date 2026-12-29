@@ -1,12 +1,11 @@
 import { promises as fs } from "node:fs";
 import { z } from "zod";
-import { readModelsConfig } from "../config";
 import { callJson, callModel } from "../gateway";
 import { humanise, length as lengthFlag, linterSoftWarnings, trendMode, variants as variantsFlag } from "../features/flags";
 import { fetchTrends, formatTrendContext } from "../trends";
 import { lintPost, type Issue } from "../linter";
 import { PLATFORMS, ideaPath, postPath, rawPath, slugify, variantPath } from "../store/daily";
-import { readMarkdown, writeMarkdown } from "../store/markdown";
+import { updateMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
 import { saveIdeas } from "../store/ideas";
 import { savePost, saveVariant, type PostLength } from "../store/posts";
@@ -14,8 +13,12 @@ import { readVoice } from "../store/voice";
 import { draftPost } from "./draft";
 import { NO_VOICE, adaptUser, ideasUser, variantsUser, type Platform } from "./prompts";
 import { VariantsSchema, issueText, keepsNumbers, stripFences } from "./shared";
-import { ConflictError } from "../http/errors";
+import { ConflictError, isAbortError, throwIfAborted } from "../http/errors";
 
+
+function isEexist(err: unknown): boolean {
+  return (err as NodeJS.ErrnoException | null)?.code === "EEXIST";
+}
 
 async function exists(rel: string): Promise<boolean> {
   try {
@@ -38,10 +41,6 @@ function modelLog(task: string, model: string): void {
   console.log(`[pipeline] task=${task} model=${model} status=ok`);
 }
 
-function configuredModel(task: string): string {
-  return readModelsConfig()[task]?.primary ?? "unknown";
-}
-
 const AngleSchema = z.object({
   title: z.string().min(1),
   hooks: z.array(z.string()).length(3),
@@ -53,17 +52,27 @@ const AnglesSchema = z.array(AngleSchema).min(5).max(10);
 
 export type Angle = z.infer<typeof AngleSchema>;
 
+async function nextAvailableIdeaSlug(date: string, baseSlug: string): Promise<string> {
+  if (!(await exists(ideaPath(date, baseSlug)))) return baseSlug;
+  for (let n = 2; n < 1000; n++) {
+    const suffix = `-${n}`;
+    const candidate = `${baseSlug.slice(0, 60 - suffix.length).replace(/-+$/g, "")}${suffix}`;
+    if (!(await exists(ideaPath(date, candidate)))) return candidate;
+  }
+  throw new ConflictError(`Too many ideas files already exist for this topic on ${date}.`);
+}
+
 export interface GenerateAnglesResult {
   path: string;
   angles: Angle[];
   draftable: Angle[];
+  trendError?: string;
 }
 
 export async function generateAngles(input: { date: string; topic: string }): Promise<GenerateAnglesResult> {
   const topic = input.topic;
   if (typeof topic !== "string" || topic.trim() === "") throw new Error("Topic must be a non-empty string.");
-  const target = ideaPath(input.date, slugify(topic));
-  await assertNoneExist([target]);
+  const slug = await nextAvailableIdeaSlug(input.date, slugify(topic));
 
   const trendOn = trendMode();
   const trends = trendOn ? await fetchTrends(topic) : { query: "", items: [], sourceUrls: [] };
@@ -78,7 +87,7 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
     }
   }
 
-  const { data: parsed } = await callJson("ideas", { user: userPrompt }, AnglesSchema);
+  const { data: parsed, model: ideasModel } = await callJson("ideas", { user: userPrompt }, AnglesSchema);
   const allowedUrls = new Set(trends.sourceUrls);
   const angles = parsed.map((a) => ({
     ...a,
@@ -87,11 +96,17 @@ export async function generateAngles(input: { date: string; topic: string }): Pr
   const savedPath = await saveIdeas({
     date: input.date,
     topic,
-    model: configuredModel("ideas"),
+    slug,
+    model: ideasModel,
     angles,
     trendSources: trendOn ? trends.sourceUrls : [],
   });
-  return { path: savedPath, angles, draftable: angles.filter((a) => a.format !== "carousel") };
+  return {
+    path: savedPath,
+    angles,
+    draftable: angles.filter((a) => a.format !== "carousel"),
+    ...(trendOn && trends.error ? { trendError: trends.error } : {}),
+  };
 }
 
 export interface PlatformResult {
@@ -129,18 +144,20 @@ async function stampLint(
   attempts: string[],
   notes: string[],
 ): Promise<void> {
-  const doc = await readMarkdown(rel);
-  doc.data.status = "draft";
-  doc.data.lint = { hard: hard.map(issueText), soft: soft.map(issueText) };
-  if (attempts.length > 1) doc.data.model_attempts = attempts;
-  if (notes.length > 0) doc.data.notes = notes;
-  await writeMarkdown(rel, doc);
+  await updateMarkdown(rel, (doc) => {
+    doc.data.status = "draft";
+    doc.data.lint = { hard: hard.map(issueText), soft: soft.map(issueText) };
+    if (attempts.length > 1) doc.data.model_attempts = attempts;
+    if (notes.length > 0) doc.data.notes = notes;
+    return doc;
+  });
 }
 
 async function draftOne(
   platform: Platform,
-  p: { date: string; topic: string; angle: string; voice: string; voiceMissing: boolean },
+  p: { date: string; topic: string; angle: string; voice: string; voiceMissing: boolean; signal?: AbortSignal },
 ): Promise<PlatformResult> {
+  throwIfAborted(p.signal);
   const length = lengthFlag() as PostLength;
   const draft = await draftPost(
     {
@@ -151,6 +168,7 @@ async function draftOne(
       humanise: humanise(),
       reviewRequired: false,
       softWarnings: linterSoftWarnings(),
+      signal: p.signal,
     },
     { callModel, callJson, onModel: modelLog },
   );
@@ -160,9 +178,17 @@ async function draftOne(
 
   const n = variantsFlag();
   const candidates: { hook: string; body: string; lint: ReturnType<typeof lintBody> }[] = [];
+  let variantsModel: string | undefined;
   if (n === 2 || n === 3) {
+    throwIfAborted(p.signal);
     try {
-      const { data: list } = await callJson("variants", { user: variantsUser(body, n) }, VariantsSchema);
+      const { data: list, model: vModel } = await callJson(
+        "variants",
+        { user: variantsUser(body, n) },
+        VariantsSchema,
+        p.signal ? { signal: p.signal } : undefined,
+      );
+      variantsModel = vModel;
       const sorted = [...list].sort((a, b) => a.variant_index - b.variant_index).slice(0, n);
       for (const v of sorted) {
         const vb = stripFences(v.body);
@@ -172,7 +198,11 @@ async function draftOne(
         }
         candidates.push({ hook: v.hook, body: vb, lint: lintBody(platform, vb, length, v.hook) });
       }
-    } catch {
+    } catch (err) {
+      if (isAbortError(err) || p.signal?.aborted) {
+        if (isAbortError(err)) throw err;
+        throwIfAborted(p.signal);
+      }
       notes.push("variants_failed");
     }
   }
@@ -185,18 +215,37 @@ async function draftOne(
   const base = { date: p.date, platform, topic: p.topic, angle: p.angle, model, length, humanised };
   for (let i = 0; i < candidates.length; i++) {
     const c = candidates[i];
-    const rel = await saveVariant({
-      ...base,
-      body: c.body,
-      variantIndex: i + 1,
-      selected: i === chosen,
+    const rel = await saveVariant(
+      {
+        ...base,
+        model: variantsModel ?? model,
+        body: c.body,
+        variantIndex: i + 1,
+        selected: i === chosen,
+      },
+      { exclusive: true },
+    ).catch((err) => {
+      if (isEexist(err)) {
+        throw new ConflictError("Target already exists, stopping without writing.");
+      }
+      throw err;
     });
     await stampLint(rel, c.lint.hard, c.lint.soft, attempts, []);
   }
-  const postRel = await savePost({
-    ...base,
-    body,
-    ...(humanised ? { rawBody: raw } : {}),
+  const postRel = await savePost(
+    {
+      ...base,
+      model: chosen >= 0 && variantsModel ? variantsModel : model,
+      ...(chosen >= 0 ? { variantIndex: chosen + 1 } : {}),
+      body,
+      ...(humanised ? { rawBody: raw } : {}),
+    },
+    { exclusive: true },
+  ).catch((err) => {
+    if (isEexist(err)) {
+      throw new ConflictError("Target already exists, stopping without writing.");
+    }
+    throw err;
   });
   await stampLint(postRel, finalLint.hard, finalLint.soft, attempts, notes);
 
@@ -221,7 +270,9 @@ export async function draftDaily(input: {
   format?: "text" | "carousel";
   platforms?: Platform[];
   voiceFile?: string;
+  signal?: AbortSignal;
 }): Promise<DraftDailyResult> {
+  throwIfAborted(input.signal);
   if (input.format === "carousel") throw new Error("Carousel angles are not drafted in M1");
   if (typeof input.topic !== "string" || input.topic.trim() === "") throw new Error("Topic must be a non-empty string.");
   if (typeof input.angle !== "string" || input.angle.trim() === "") throw new Error("Angle must be a non-empty string.");
@@ -238,9 +289,24 @@ export async function draftDaily(input: {
 
   const voiceText = await readVoice(input.voiceFile ?? "voice.md");
   const voice = voiceText ?? NO_VOICE;
-  const shared = { date: input.date, topic: input.topic, angle: input.angle, voice, voiceMissing: voiceText === null };
+  const shared = {
+    date: input.date,
+    topic: input.topic,
+    angle: input.angle,
+    voice,
+    voiceMissing: voiceText === null,
+    signal: input.signal,
+  };
 
   const settled = await Promise.allSettled(platforms.map((p) => draftOne(p, shared)));
+  const aborted = settled.find((s) => s.status === "rejected" && isAbortError(s.reason));
+  if (aborted && aborted.status === "rejected") {
+    throw aborted.reason;
+  }
+  const conflict = settled.find((s) => s.status === "rejected" && s.reason instanceof ConflictError);
+  if (conflict && conflict.status === "rejected") {
+    throw conflict.reason;
+  }
   const results = settled.map((s, i): PlatformResult => {
     if (s.status === "fulfilled") return s.value;
     const msg = s.reason instanceof Error ? s.reason.message : "unknown error";

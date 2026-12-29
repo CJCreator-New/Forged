@@ -67,6 +67,29 @@ describe("validateLogoFile", () => {
   it("accepts an exactly 2 MB file", () => {
     expect(validateLogoFile({ name: "logo.png", sizeBytes: 2 * MB, head: png(800) }).ok).toBe(true);
   });
+  it("detects malicious content placed late in a large SVG", () => {
+    const padding = " ".repeat(4096);
+    const payloads = [
+      `<svg xmlns="http://www.w3.org/2000/svg">${padding}<script>alert(1)</script></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg">${padding}<rect onload="alert(1)" /></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg">${padding}<foreignObject><div>x</div></foreignObject></svg>`,
+      `<svg xmlns="http://www.w3.org/2000/svg">${padding}<a href="javascript:alert(1)">x</a></svg>`,
+    ];
+    for (const svg of payloads) {
+      const bytes = enc(svg);
+      expect(validateLogoFile({ name: "logo.svg", sizeBytes: bytes.length, head: bytes })).toEqual({
+        ok: false,
+        message: "SVG logos must not contain scripts, event handlers, or external references.",
+      });
+    }
+  });
+  it("accepts a clean large SVG", () => {
+    const clean = enc(`<svg xmlns="http://www.w3.org/2000/svg">${"<!-- ok -->".repeat(500)}<circle r="10"/></svg>`);
+    expect(validateLogoFile({ name: "logo.svg", sizeBytes: clean.length, head: clean })).toEqual({
+      ok: true,
+      kind: "svg",
+    });
+  });
 });
 
 describe("placeLogo", () => {

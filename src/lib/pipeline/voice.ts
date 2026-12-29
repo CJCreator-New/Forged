@@ -1,8 +1,6 @@
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import { callModel } from "../gateway";
 import { UpstreamError } from "../http/errors";
-import { resolveContentPath } from "../store/paths";
+import { writeMarkdown } from "../store/markdown";
 import { readVoice } from "../store/voice";
 import { ValidationError } from "./daily-actions";
 import { stripFences } from "./shared";
@@ -132,9 +130,7 @@ export async function generateVoiceProfile(samplesInput: unknown): Promise<{
     throw new UpstreamError("Generated voice profile was missing required sections.");
   }
 
-  const target = resolveContentPath("voice.md");
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, content, "utf8");
+  await writeMarkdown("voice.md", { data: {}, body: content });
 
   return { ok: true, path: "voice.md", content };
 }

@@ -9,6 +9,7 @@ vi.mock("../../../lib/store/paths", () => ({
 }));
 vi.mock("../../../lib/features/flags", () => ({ logo: () => ({ enabled: true }) }));
 
+import * as atomic from "../../../lib/store/atomic";
 import { GET, POST } from "./route";
 
 const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
@@ -93,6 +94,25 @@ describe("/api/logo", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).ok).toBe(true);
     expect(fs.readdirSync(path.join(tmp, "assets"))).toEqual(["logo.svg"]);
+  });
+  it("POST keeps the old logo when writing the new logo fails", async () => {
+    fs.mkdirSync(path.join(tmp, "assets"));
+    fs.writeFileSync(path.join(tmp, "assets", "logo.png"), "old-png-bytes");
+    const spy = vi.spyOn(atomic, "writeFileAtomic").mockRejectedValueOnce(new Error("disk full"));
+    try {
+      const res = await POST(upload("brand.svg", svg));
+      expect(res.status).toBe(500);
+      expect(fs.readFileSync(path.join(tmp, "assets", "logo.png"), "utf8")).toBe("old-png-bytes");
+      expect(fs.existsSync(path.join(tmp, "assets", "logo.svg"))).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it("POST rejects an SVG with disallowed content past byte 1024", async () => {
+    const evilSvg = `<svg xmlns="http://www.w3.org/2000/svg">${" ".repeat(2000)}<script>alert(1)</script></svg>`;
+    const res = await POST(upload("brand.svg", evilSvg));
+    expect(res.status).toBe(400);
+    expect(fs.existsSync(path.join(tmp, "assets", "logo.svg"))).toBe(false);
   });
   it("GET reports presence", async () => {
     const get = () => GET(new Request("http://127.0.0.1:3000/api/logo", { headers: { host: "127.0.0.1:3000" } }));

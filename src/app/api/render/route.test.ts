@@ -2,12 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../lib/render/render", () => ({ renderDeck: vi.fn() }));
 vi.mock("../../../lib/store/decks", () => ({ readDeckJson: vi.fn() }));
+vi.mock("../../../lib/store/weeks", () => ({ readWeekDeck: vi.fn() }));
 vi.mock("../../../lib/deck", () => ({ validateDeck: vi.fn() }));
 vi.mock("../../../lib/store/paths", () => ({ resolveContentPath: (p: string) => `/nonexistent-temp/${p}` }));
 
 import { renderDeck } from "../../../lib/render/render";
 import { UnprocessableError } from "../../../lib/http/errors";
 import { readDeckJson } from "../../../lib/store/decks";
+import { readWeekDeck } from "../../../lib/store/weeks";
 import { validateDeck } from "../../../lib/deck";
 import { POST } from "./route";
 
@@ -18,6 +20,7 @@ const req = (b: unknown, headers: Record<string, string> = { host: "127.0.0.1:30
 beforeEach(() => {
   vi.mocked(renderDeck).mockReset();
   vi.mocked(readDeckJson).mockReset().mockResolvedValue({ any: "deck" });
+  vi.mocked(readWeekDeck).mockReset().mockResolvedValue({ any: "week-deck" });
   vi.mocked(validateDeck).mockReset().mockReturnValue({ ok: true, deck: { any: "deck" } } as never);
 });
 
@@ -60,5 +63,21 @@ describe("POST /api/render", () => {
     const res = await POST(req(body));
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("secret");
+  });
+  it("reads and renders a week deck when week is provided", async () => {
+    vi.mocked(renderDeck).mockResolvedValue({
+      skipped: false,
+      files: ["weeks/2026-W48/days/2026-11-25/renders/linkedin/slide-01.png"],
+    });
+    const res = await POST(req({ ...body, week: "2026-W48" }));
+    expect(res.status).toBe(200);
+    expect(readWeekDeck).toHaveBeenCalledWith("2026-W48", "2026-11-25", "linkedin");
+    expect(readDeckJson).not.toHaveBeenCalled();
+    expect(renderDeck).toHaveBeenCalledWith({ date: "2026-11-25", week: "2026-W48", deck: { any: "deck" } });
+  });
+  it("rejects an invalid week", async () => {
+    const res = await POST(req({ ...body, week: "../bad" }));
+    expect(res.status).toBe(400);
+    expect(renderDeck).not.toHaveBeenCalled();
   });
 });

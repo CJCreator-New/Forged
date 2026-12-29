@@ -34,7 +34,9 @@ export function escapeHtml(text: string): string {
 let cachedTemplate: string | null = null;
 function loadTemplate(): string {
   if (cachedTemplate === null) {
-    cachedTemplate = fs.readFileSync(path.resolve(process.cwd(), "templates/slide.html"), "utf8");
+    cachedTemplate = fs
+      .readFileSync(path.resolve(process.cwd(), "templates/slide.html"), "utf8")
+      .replace(/\r\n/g, "\n");
   }
   return cachedTemplate;
 }

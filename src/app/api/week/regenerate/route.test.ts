@@ -64,6 +64,7 @@ describe("POST /api/week/regenerate", () => {
     expect(regenerateWeekPost).toHaveBeenCalledWith("2026-W48", "2026-11-23", "linkedin", {
       length: "short",
       feedback: "Tighten the opening hook",
+      signal: expect.any(AbortSignal),
     });
   });
 

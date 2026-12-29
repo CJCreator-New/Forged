@@ -15,6 +15,21 @@ export interface TrendItem {
   enriched: boolean;
 }
 
+export interface TrendSearchResult {
+  items: TrendItem[];
+  error?: string;
+}
+
+function tavilyHttpError(status: number): string {
+  if (status === 401 || status === 403) {
+    return `Trend search failed (Tavily HTTP ${status}): API key was rejected. Check Settings.`;
+  }
+  if (status === 429) {
+    return "Trend search failed (Tavily HTTP 429): rate limit reached. Try again later.";
+  }
+  return `Trend search failed (Tavily HTTP ${status}).`;
+}
+
 interface TavilyResultRaw {
   title?: unknown;
   url?: unknown;
@@ -53,15 +68,17 @@ function cleanSnippet(text: unknown, maxLen = MAX_SNIPPET_LENGTH): string {
   return collapsed.slice(0, maxLen).trimEnd();
 }
 
-export async function searchTavily(
+export async function searchTavilyWithStatus(
   query: string,
   opts: { maxResults?: number; timeoutMs?: number } = {},
-): Promise<TrendItem[]> {
-  if (!trendMode()) return [];
+): Promise<TrendSearchResult> {
+  if (!trendMode()) return { items: [] };
   const q = query.trim();
-  if (!q) return [];
+  if (!q) return { items: [] };
   const apiKey = process.env.TAVILY_API_KEY?.trim();
-  if (!apiKey) return [];
+  if (!apiKey) {
+    return { items: [], error: "Trend search failed: Tavily API key is missing in Settings." };
+  }
 
   const rawMax =
     typeof opts.maxResults === "number" && Number.isFinite(opts.maxResults)
@@ -74,41 +91,55 @@ export async function searchTavily(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   recordTavilyCall();
 
-  let res: Response;
+  let data: TavilyResponseRaw;
   try {
-    res = await fetch(TAVILY_SEARCH_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        api_key: apiKey,
-        query: q,
-        max_results: maxResults,
-        search_depth: "basic",
-        include_answer: false,
-      }),
-      signal: controller.signal,
-    });
-  } catch {
-    console.warn("[trends] provider=tavily status=network_error");
-    return [];
+    let res: Response;
+    try {
+      res = await fetch(TAVILY_SEARCH_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          api_key: apiKey,
+          query: q,
+          max_results: maxResults,
+          search_depth: "basic",
+          include_answer: false,
+        }),
+        signal: controller.signal,
+      });
+    } catch {
+      const timedOut = controller.signal.aborted;
+      console.warn(`[trends] provider=tavily status=${timedOut ? "timeout" : "network_error"}`);
+      return {
+        items: [],
+        error: timedOut ? "Trend search timed out." : "Trend search failed: network error.",
+      };
+    }
+
+    if (!res.ok) {
+      console.warn(`[trends] provider=tavily status=http_${res.status}`);
+      return { items: [], error: tavilyHttpError(res.status) };
+    }
+
+    try {
+      data = (await res.json()) as TavilyResponseRaw;
+    } catch {
+      const timedOut = controller.signal.aborted;
+      console.warn(`[trends] provider=tavily status=${timedOut ? "timeout" : "invalid_json"}`);
+      return {
+        items: [],
+        error: timedOut
+          ? "Trend search timed out."
+          : "Trend search failed: invalid response from Tavily.",
+      };
+    }
   } finally {
     clearTimeout(timer);
   }
 
-  if (!res.ok) {
-    console.warn(`[trends] provider=tavily status=http_${res.status}`);
-    return [];
+  if (!Array.isArray(data.results)) {
+    return { items: [], error: "Trend search failed: unexpected response format from Tavily." };
   }
-
-  let data: TavilyResponseRaw;
-  try {
-    data = (await res.json()) as TavilyResponseRaw;
-  } catch {
-    console.warn("[trends] provider=tavily status=invalid_json");
-    return [];
-  }
-
-  if (!Array.isArray(data.results)) return [];
 
   const items: TrendItem[] = [];
   const seenUrls = new Set<string>();
@@ -126,7 +157,14 @@ export async function searchTavily(
   }
 
   console.log(`[trends] provider=tavily status=ok results=${items.length}`);
-  return items;
+  return { items };
+}
+
+export async function searchTavily(
+  query: string,
+  opts: { maxResults?: number; timeoutMs?: number } = {},
+): Promise<TrendItem[]> {
+  return (await searchTavilyWithStatus(query, opts)).items;
 }
 
 export async function scrapeWithFirecrawl(
@@ -143,38 +181,40 @@ export async function scrapeWithFirecrawl(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   recordFirecrawlCall();
 
-  let res: Response;
-  try {
-    res = await fetch(FIRECRAWL_SCRAPE_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        url: url.trim(),
-        formats: ["markdown"],
-      }),
-      signal: controller.signal,
-    });
-  } catch {
-    console.warn("[trends] provider=firecrawl status=network_error");
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-
-  if (!res.ok) {
-    console.warn(`[trends] provider=firecrawl status=http_${res.status}`);
-    return null;
-  }
-
   let data: FirecrawlResponseRaw;
   try {
-    data = (await res.json()) as FirecrawlResponseRaw;
-  } catch {
-    console.warn("[trends] provider=firecrawl status=invalid_json");
-    return null;
+    let res: Response;
+    try {
+      res = await fetch(FIRECRAWL_SCRAPE_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          url: url.trim(),
+          formats: ["markdown"],
+        }),
+        signal: controller.signal,
+      });
+    } catch {
+      console.warn("[trends] provider=firecrawl status=network_error");
+      return null;
+    }
+
+    if (!res.ok) {
+      console.warn(`[trends] provider=firecrawl status=http_${res.status}`);
+      return null;
+    }
+
+    try {
+      data = (await res.json()) as FirecrawlResponseRaw;
+    } catch {
+      console.warn("[trends] provider=firecrawl status=invalid_json");
+      return null;
+    }
+  } finally {
+    clearTimeout(timer);
   }
 
   if (data?.success === false) return null;

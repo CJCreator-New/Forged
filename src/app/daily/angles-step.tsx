@@ -13,6 +13,7 @@ type AnglesStepProps = {
   topic: string;
   loading: boolean;
   error: string;
+  trendWarning?: string;
   angles: Angle[];
   selected: string;
   onSelect: (title: string) => void;
@@ -106,9 +107,9 @@ function AnglesSkeleton() {
 }
 
 export function AnglesStep(props: AnglesStepProps) {
-  const { headingRef, topic, loading, error, angles, selected } = props;
+  const { headingRef, topic, loading, error, trendWarning = "", angles, selected } = props;
   const name = useId();
-  const ready = !loading && error === "" && angles.length > 0;
+  const ready = !loading && angles.length > 0;
   const about = clip(topic, TOPIC_SHOWN);
   const description = loading
     ? `Getting angles for “${about}”. This can take a minute.`
@@ -137,6 +138,11 @@ export function AnglesStep(props: AnglesStepProps) {
       <Alert mode="live" className="not-empty:mt-6">
         {error}
       </Alert>
+      {trendWarning !== "" && (
+        <Alert mode="bare" role="note" tone="warning" className="mt-4">
+          {trendWarning} Angles were generated from your topic only.
+        </Alert>
+      )}
       {error !== "" && (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button type="button" variant="primary" icon="rotate-ccw" onClick={props.onRetry}>

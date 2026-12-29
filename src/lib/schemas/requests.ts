@@ -4,7 +4,7 @@ import { CARDS, CORNERS, PADDINGS } from "../deck/styling";
 import { HEX_RE, THEME_NAMES, type Colors } from "../deck/themes";
 import type { WeekBriefInput, WeekPostPatch } from "../store/weeks";
 import { assertDate, assertDateInWeek, assertWeek } from "./calendar";
-import { EDIT_RATINGS, PLATFORMS, POST_STATUSES, assertPlatform } from "./enums";
+import { convertLegacyEditRating, PLATFORMS, POST_STATUSES, assertPlatform, type EditRatingNumber } from "./enums";
 
 const typed = (message: string) => ({ invalid_type_error: message, required_error: message });
 const choice = (message: string) => ({ errorMap: () => ({ message }) });
@@ -145,7 +145,7 @@ export const DeckBody = z.object(
 );
 
 export const RenderBody = z.object(
-  { date: DateField, channel: PlatformField },
+  { date: DateField, channel: PlatformField, week: WeekField.optional() },
   typed("Send the date and channel as JSON."),
 );
 
@@ -192,11 +192,33 @@ export const WeekRegenerateBody = z
 
 const BRIEF_REQUIRED = "A campaign brief (string or object with goal) is required.";
 const BriefText = z.string().trim().min(1, BRIEF_REQUIRED).max(GOAL_MAX, tooLong("The brief", GOAL_MAX));
-const BRIEF_CAPS = { goal: GOAL_MAX, audience: SHORT_MAX, cta: SHORT_MAX, topic: TOPIC_MAX, angle: ANGLE_MAX, link: LINK_MAX };
+const briefString = (field: string, max: number) =>
+  z.string(typed(`brief.${field} must be a string.`)).max(max, tooLong(field, max)).optional();
 const BriefObject = z
   .object(
     {
-      goal: z.string(typed(BRIEF_REQUIRED)).refine((g) => g.trim() !== "", BRIEF_REQUIRED),
+      goal: z
+        .string(typed(BRIEF_REQUIRED))
+        .refine((g) => g.trim() !== "", BRIEF_REQUIRED)
+        .refine((g) => g.length <= GOAL_MAX, tooLong("goal", GOAL_MAX)),
+      audience: briefString("audience", SHORT_MAX),
+      cta: briefString("cta", SHORT_MAX),
+      topic: briefString("topic", TOPIC_MAX),
+      angle: briefString("angle", ANGLE_MAX),
+      link: z
+        .string(typed("brief.link must be a string."))
+        .max(LINK_MAX, tooLong("link", LINK_MAX))
+        .refine((v) => {
+          const t = v.trim();
+          if (!t) return true;
+          try {
+            const url = new URL(t);
+            return url.protocol === "http:" || url.protocol === "https:";
+          } catch {
+            return false;
+          }
+        }, "brief.link must be a valid http or https URL.")
+        .optional(),
       format: z.enum(["text", "carousel"], choice("brief.format must be text or carousel.")).optional(),
       review_required: z.boolean(typed("brief.review_required must be a boolean.")).optional(),
       key_points: z
@@ -205,9 +227,8 @@ const BriefObject = z
     },
     typed(BRIEF_REQUIRED),
   )
-  .passthrough()
+  .strict()
   .superRefine((b, ctx) => {
-    checkCaps(b, BRIEF_CAPS, ctx);
     const points = Array.isArray(b.key_points) ? b.key_points.join("") : (b.key_points ?? "");
     if (points.length > KEY_POINTS_MAX) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: tooLong("key_points", KEY_POINTS_MAX), path: ["key_points"] });
@@ -226,6 +247,7 @@ export const WeekPostBody = z
       week: WeekField,
       action: z.enum(["all", "pillar", "posts"], choice('action must be "all", "pillar", or "posts".')).default("all"),
       brief: z.unknown(),
+      confirmReplace: z.boolean(typed("confirmReplace must be a boolean.")).optional(),
       length: Length.optional(),
       format: Format.optional(),
       concurrency: z
@@ -254,7 +276,13 @@ export const WeekPostBody = z
     if (b.action === "posts") return { week: b.week, action: b.action, postOpts };
     const brief = Brief.safeParse(b.brief);
     if (!brief.success) return fail(ctx, brief.error.issues[0]?.message ?? BRIEF_REQUIRED);
-    return { week: b.week, action: b.action, brief: brief.data, postOpts };
+    return {
+      week: b.week,
+      action: b.action,
+      brief: brief.data,
+      postOpts,
+      ...(b.confirmReplace !== undefined ? { confirmReplace: b.confirmReplace } : {}),
+    };
   });
 
 const PATCH_MISSING = "Provide either pillar or date + channel with fields to update.";
@@ -273,8 +301,17 @@ export const WeekPatchBody = z
       platform: z.unknown(),
       status: z.enum(POST_STATUSES, choice(`status must be one of: ${POST_STATUSES.join(", ")}.`)).optional(),
       review_required: z.boolean(typed("review_required must be a boolean.")).optional(),
+      health_claim_override: z.boolean(typed("health_claim_override must be a boolean.")).optional(),
       edit_rating: z
-        .enum(EDIT_RATINGS, choice(`edit_rating must be one of: ${EDIT_RATINGS.join(", ")}, or null.`))
+        .preprocess(
+          convertLegacyEditRating,
+          z
+            .number(typed("edit_rating must be an integer from 1 to 5, or null."))
+            .int("edit_rating must be an integer from 1 to 5, or null.")
+            .min(1, "edit_rating must be an integer from 1 to 5, or null.")
+            .max(5, "edit_rating must be an integer from 1 to 5, or null.")
+            .transform((n) => n as EditRatingNumber),
+        )
         .nullable()
         .optional(),
       rendered: z.boolean(typed("rendered must be a boolean.")).optional(),
@@ -295,8 +332,8 @@ export const WeekPatchBody = z
     } catch (err) {
       return fail(ctx, messageOf(err, "Invalid channel."));
     }
-    const { status, review_required, edit_rating, rendered, format, body } = b;
-    const patch: WeekPostPatch = defined({ status, review_required, edit_rating, rendered, format, body });
+    const { status, review_required, health_claim_override, edit_rating, rendered, format, body } = b;
+    const patch: WeekPostPatch = defined({ status, review_required, health_claim_override, edit_rating, rendered, format, body });
     return { kind: "post" as const, week: b.week, date, platform, patch };
   });
 
@@ -312,7 +349,18 @@ export const PerfUpsertBody = z
     length: Length.optional(),
     variant: z.number().int().min(1).max(9).optional(),
     minutes: z.number().finite().min(0).nullable().optional(),
-    edit_rating: z.enum(EDIT_RATINGS).nullable().optional(),
+    edit_rating: z
+      .preprocess(
+        convertLegacyEditRating,
+        z
+          .number(typed("edit_rating must be an integer from 1 to 5, or null."))
+          .int("edit_rating must be an integer from 1 to 5, or null.")
+          .min(1, "edit_rating must be an integer from 1 to 5, or null.")
+          .max(5, "edit_rating must be an integer from 1 to 5, or null.")
+          .transform((n) => n as EditRatingNumber),
+      )
+      .nullable()
+      .optional(),
     reach: z.number().finite().min(0).nullable().optional(),
     followers: z.number().finite().min(0).nullable().optional(),
   })

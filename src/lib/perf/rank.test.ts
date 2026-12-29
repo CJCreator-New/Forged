@@ -13,7 +13,7 @@ function makeEntry(i: number, over: Partial<LogEntry> = {}): LogEntry {
     length: "medium",
     variant: 1,
     minutes: 10,
-    edit_rating: "as-is",
+    edit_rating: 5,
     reach: 1000,
     followers: 10,
     ...over,
@@ -44,7 +44,7 @@ describe("rankAngles", () => {
       format: "text",
       count: 20,
       avgReach: 1000,
-      avgEditRating: 3,
+      avgEditRating: 5,
     });
     expect(res20.ranked[0].reason).toContain("20");
     expect(res20.ranked[0].reason).toContain("AI");
@@ -86,16 +86,16 @@ describe("rankAngles", () => {
   it("breaks equal avgReach ties with avgEditRating descending, then alphabetically", () => {
     const entries = [
       ...Array.from({ length: 3 }, (_, i) =>
-        makeEntry(i, { topic: "TopicB", format: "text", reach: 1000, edit_rating: "light" }),
+        makeEntry(i, { topic: "TopicB", format: "text", reach: 1000, edit_rating: 3 }),
       ),
       ...Array.from({ length: 3 }, (_, i) =>
-        makeEntry(i + 3, { topic: "TopicA", format: "text", reach: 1000, edit_rating: "as-is" }),
+        makeEntry(i + 3, { topic: "TopicA", format: "text", reach: 1000, edit_rating: 5 }),
       ),
       ...Array.from({ length: 3 }, (_, i) =>
-        makeEntry(i + 6, { topic: "TopicC", format: "text", reach: 1000, edit_rating: "light" }),
+        makeEntry(i + 6, { topic: "TopicC", format: "text", reach: 1000, edit_rating: 3 }),
       ),
       ...Array.from({ length: 11 }, (_, i) =>
-        makeEntry(i + 9, { topic: "Filler", format: "text", reach: 500, edit_rating: "rewrite" }),
+        makeEntry(i + 9, { topic: "Filler", format: "text", reach: 500, edit_rating: 1 }),
       ),
     ];
 
@@ -124,13 +124,13 @@ describe("rankAngles", () => {
 
   it("averages edit ratings over rated posts only, so unrated posts do not drag the score down", () => {
     const entries = [
-      makeEntry(0, { edit_rating: "as-is" }),
+      makeEntry(0, { edit_rating: 5 }),
       makeEntry(1, { edit_rating: null }),
       makeEntry(2, { edit_rating: null }),
     ];
     const [group] = rankAngles(entries, { min_posts: 3, min_group: 3 }).ranked;
-    expect(group.avgEditRating).toBe(3);
-    expect(group.reason).toContain("avg edit rating 3.0/3");
+    expect(group.avgEditRating).toBe(5);
+    expect(group.reason).toContain("avg edit rating 5.0/5");
     const unrated = rankAngles(entries.map((e) => ({ ...e, edit_rating: null })), { min_posts: 3, min_group: 3 });
     expect(unrated.ranked[0].avgEditRating).toBe(0);
   });

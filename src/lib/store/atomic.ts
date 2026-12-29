@@ -41,13 +41,17 @@ async function renameWithRetry(from: string, to: string): Promise<void> {
   }
 }
 
-export async function writeFileAtomic(filePath: string, content: string): Promise<void> {
+export async function writeFileAtomic(filePath: string, content: string | Uint8Array): Promise<void> {
   const resolved = path.resolve(filePath);
   await fs.mkdir(path.dirname(resolved), { recursive: true });
   tmpSeq = (tmpSeq + 1) % Number.MAX_SAFE_INTEGER;
   const tmpPath = `${resolved}.${process.pid}.${tmpSeq}.tmp`;
   try {
-    await fs.writeFile(tmpPath, content, "utf8");
+    if (typeof content === "string") {
+      await fs.writeFile(tmpPath, content, "utf8");
+    } else {
+      await fs.writeFile(tmpPath, content);
+    }
     await renameWithRetry(tmpPath, resolved);
   } catch (err) {
     await fs.unlink(tmpPath).catch(() => {});

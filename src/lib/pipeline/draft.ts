@@ -1,13 +1,19 @@
 import type { ZodType } from "zod";
 import type { JsonResult, ModelResult, Prompt } from "../gateway";
+import { isAbortError, throwIfAborted } from "../http/errors";
 import { lintPost, type LintResult } from "../linter";
 import type { PostLength } from "../store/posts";
 import { BODY_RANGES, UNIT, adaptSystem, humaniseUser, inRange, measure, type Platform } from "./prompts";
 import { HumaniseSchema, keepsNumbers, stripFences } from "./shared";
 
 export interface DraftDeps {
-  callModel: (task: string, prompt: Prompt) => Promise<ModelResult>;
-  callJson: <T>(task: string, prompt: Prompt, schema: ZodType<T>) => Promise<JsonResult<T>>;
+  callModel: (task: string, prompt: Prompt, opts?: { signal?: AbortSignal }) => Promise<ModelResult>;
+  callJson: <T>(
+    task: string,
+    prompt: Prompt,
+    schema: ZodType<T>,
+    opts?: { signal?: AbortSignal },
+  ) => Promise<JsonResult<T>>;
   onModel?: (task: string, model: string) => void;
 }
 
@@ -19,6 +25,7 @@ export interface DraftInput {
   humanise: boolean;
   reviewRequired: boolean;
   softWarnings: boolean;
+  signal?: AbortSignal;
 }
 
 export interface DraftOutput {
@@ -41,12 +48,15 @@ export async function draftPost(input: DraftInput, deps: DraftDeps): Promise<Dra
   const notes: string[] = [];
   const system = adaptSystem(platform, length, input.voice);
 
-  let gen = await deps.callModel("adapt", { system, user: input.user() });
+  const callOpts = input.signal ? { signal: input.signal } : undefined;
+  throwIfAborted(input.signal);
+  let gen = await deps.callModel("adapt", { system, user: input.user() }, callOpts);
   deps.onModel?.("adapt", gen.model);
   let raw = stripFences(gen.text);
   const attempts = [...gen.attempts];
   if (!inRange(platform, length, raw)) {
-    gen = await deps.callModel("adapt", { system, user: input.user(lengthRetryNote(platform, length, raw)) });
+    throwIfAborted(input.signal);
+    gen = await deps.callModel("adapt", { system, user: input.user(lengthRetryNote(platform, length, raw)) }, callOpts);
     deps.onModel?.("adapt", gen.model);
     raw = stripFences(gen.text);
     attempts.push(...gen.attempts);
@@ -56,8 +66,9 @@ export async function draftPost(input: DraftInput, deps: DraftDeps): Promise<Dra
   let body = raw;
   let humanised = false;
   if (input.humanise) {
+    throwIfAborted(input.signal);
     try {
-      const { data: h } = await deps.callJson("humanise", { user: humaniseUser(raw) }, HumaniseSchema);
+      const { data: h } = await deps.callJson("humanise", { user: humaniseUser(raw) }, HumaniseSchema, callOpts);
       const rewrite = stripFences(h.rewrite);
       if (keepsNumbers(raw, rewrite)) {
         body = rewrite;
@@ -65,7 +76,11 @@ export async function draftPost(input: DraftInput, deps: DraftDeps): Promise<Dra
       } else {
         notes.push("humanise_failed");
       }
-    } catch {
+    } catch (err) {
+      if (isAbortError(err) || input.signal?.aborted) {
+        if (isAbortError(err)) throw err;
+        throwIfAborted(input.signal);
+      }
       notes.push("humanise_failed");
     }
   }

@@ -3,6 +3,10 @@ import { callModel } from "../gateway";
 
 const QUERY_TIMEOUT_MS = 20_000;
 
+export function escapePromptXml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 export function buildTrendQueryPrompt(topic: string): { system: string; user: string } {
   return {
     system: [
@@ -11,7 +15,7 @@ export function buildTrendQueryPrompt(topic: string): { system: string; user: st
     ].join("\n"),
     user: [
       "<topic>",
-      topic,
+      escapePromptXml(topic),
       "</topic>",
       "Return one search query of 3 to 6 words that finds recent, credible news on this topic. Return the query only.",
     ].join("\n"),

@@ -56,4 +56,17 @@ describe("POST /api/draft", () => {
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("secret");
   });
+  it("passes request.signal through to draftDaily", async () => {
+    const ac = new AbortController();
+    const res = await POST(
+      new Request("http://localhost:3000/api/draft", {
+        method: "POST",
+        headers: { host: "localhost:3000" },
+        body: JSON.stringify(good),
+        signal: ac.signal,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(draftDaily).mock.calls[0][0].signal).toBeInstanceOf(AbortSignal);
+  });
 });
