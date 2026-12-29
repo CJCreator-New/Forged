@@ -111,6 +111,16 @@ describe("weeks store", () => {
     expect(pillar.body.trim()).toBe("Long form pillar content here.");
   });
 
+  it("drops the health claim override when the text changes, and keeps it for other edits", async () => {
+    const date = DATES[0];
+    await saveWeekPost({ week: WEEK, date, platform: "linkedin", topic: "t", angle: "a", length: "short", humanised: false, format: "text", model: "m", body: "Old text." });
+    await updateWeekPost(WEEK, date, "linkedin", { health_claim_override: true });
+    await updateWeekPost(WEEK, date, "linkedin", { edit_rating: 4, body: "Old text." });
+    expect((await readWeekPost(WEEK, date, "linkedin"))?.data.health_claim_override).toBe(true);
+    await updateWeekPost(WEEK, date, "linkedin", { body: "New text: this cures cancer." });
+    expect((await readWeekPost(WEEK, date, "linkedin"))?.data.health_claim_override).toBeUndefined();
+  });
+
   it("saves, reads, lists, and updates week posts and decks", async () => {
     const day0 = DATES[0];
     const rel = await saveWeekPost({

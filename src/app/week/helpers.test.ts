@@ -214,6 +214,13 @@ describe("week/helpers: schedule overview", () => {
     expect(softIssues(entry({ lint: "broken" }))).toEqual([]);
   });
 
+  it("shows a health claim the saved checks missed, so the override can be offered before export", () => {
+    const saved = { ...entry({ lint: { hard: [], soft: [] } }), body: "This tea cures PCOS." };
+    expect(hardIssues(saved).map((issue) => issue.id)).toEqual(["H4"]);
+    expect(cellState(saved)).toBe("blocked");
+    expect(cellState({ ...saved, data: { ...saved.data, health_claim_override: true } })).toBe("draft");
+  });
+
   it("derives one overview state per slot, with blocking issues winning over status", () => {
     expect(cellState(null)).toBe("empty");
     expect(cellState(entry())).toBe("draft");

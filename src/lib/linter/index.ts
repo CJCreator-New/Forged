@@ -40,13 +40,13 @@ export function hasEmDash(text: string): boolean {
 const BAIT_PATTERNS: { label: string; re: RegExp }[] = [
   { label: "comment yes", re: /\bcomment\s+["'\u201C\u2018]?yes["'\u201D\u2019]?(?=\s|[.,!?;:]|$)/i },
   { label: "comment below if", re: /\bcomment\s+below\s+if\b/i },
-  { label: "tag a friend", re: /\btag\s+a\s+friend\b/i },
+  { label: "tag a friend", re: /\btag\s+(?:an?|your|some|\d+)\s+friends?\b/i },
   { label: "tag someone who", re: /\btag\s+someone\s+who\b/i },
   { label: "share if you agree", re: /\bshare\s+if\s+you\s+agree\b/i },
   { label: "like if you agree", re: /\blike\s+if\s+you\s+agree\b/i },
   {
     label: "like if",
-    re: /(?:^|[.!?\n,;:]\s*|\bplease\s+|\bhit\s+|\btap\s+|\bclick\s+|\bdon't\s+forget\s+to\s+)like\s+if\b/im,
+    re: /(?:^|[.!?\n,;:]\s*|(?:^|\n)\s*[-*\u2022]\s*|\bplease\s+|\bsmash\s+|\bhit\s+|\btap\s+|\bclick\s+|\bdon't\s+forget\s+to\s+)like\s+if\b/im,
   },
   { label: "double tap if", re: /\bdouble[\s-]tap\s+if\b/i },
 ];
@@ -59,74 +59,25 @@ const UNCONDITIONAL_MEDICAL_PATTERNS: { label: string; re: RegExp }[] = [
   { label: "replaces your doctor", re: /\breplaces?\s+your\s+doctor\b/i },
 ];
 
-const HEALTH_VERBS = [
-  "cure",
-  "cures",
-  "cured",
-  "curing",
-  "heal",
-  "heals",
-  "healed",
-  "healing",
-  "treat",
-  "treats",
-  "treated",
-  "treating",
-  "prevent",
-  "prevents",
-  "prevented",
-  "preventing",
-  "reverse",
-  "reverses",
-  "reversed",
-  "reversing",
-  "eliminate",
-  "eliminates",
-  "eliminated",
-  "eliminating",
-  "diagnose",
-  "diagnoses",
-  "diagnosed",
-  "diagnosing",
-  "remedy",
-  "remedies",
-  "remedied",
-  "remedying",
-  "eradicate",
-  "eradicates",
-  "eradicated",
-  "eradicating",
-  "banish",
-  "banishes",
-  "banished",
-  "banishing",
-  "relieve",
-  "relieves",
-  "relieved",
-  "relieving",
-];
-
-const HEALTH_CONDITIONS = [
+const CLEAR_CONDITIONS = [
   "cancer",
   "tumou?rs?",
-  "diabetes",
-  "diabetic",
-  "anxiety",
-  "depression",
-  "depressed",
+  "diabet(?:es|ic|ics)",
   "insomnia",
   "arthritis",
   "asthma",
   "eczema",
   "psoriasis",
+  "vitiligo",
   "acne",
   "migraines?",
-  "headaches?",
   "hypertension",
-  "high blood pressure",
-  "heart disease",
+  "(?:high |low )?blood (?:pressure|sugar)",
+  "high bp",
+  "sugar (?:disease|patients?)",
+  "heart (?:disease|condition|attacks?)",
   "heartburn",
-  "stroke",
+  "strokes?",
   "alzheimer'?s",
   "dementia",
   "parkinson'?s",
@@ -137,23 +88,25 @@ const HEALTH_CONDITIONS = [
   "bipolar",
   "schizophrenia",
   "infections?",
-  "virus(?:es)?",
-  "viral",
-  "bacteria(?:l)?",
-  "flu",
   "influenza",
-  "covid(?:-19)?",
+  "flu",
+  "covid",
+  "dengue",
+  "malaria",
+  "typhoid",
+  "tuberculosis",
+  "jaundice",
+  "hepatitis",
+  "pneumonia",
+  "bronchitis",
+  "hiv",
   "common cold",
-  "a cold",
   "colds",
-  "fever",
-  "chronic pain",
-  "back pain",
-  "joint pain",
-  "pain",
+  "cough",
+  "fevers?",
+  "(?:chronic|back|joint|knee|neck|nerve|muscle|period|menstrual) pain",
   "inflammation",
-  "inflammatory",
-  "allerg(?:y|ies|ic)",
+  "allerg(?:y|ies)",
   "ulcers?",
   "gout",
   "lupus",
@@ -161,9 +114,48 @@ const HEALTH_CONDITIONS = [
   "ana?emia",
   "cholesterol",
   "obesity",
+  "pcos",
+  "pcod",
+  "endometriosis",
+  "infertility",
+  "erectile dysfunction",
+  "piles",
+  "ha?emorrhoids",
+  "fistula",
+  "constipation",
+  "bloating",
+  "gastritis",
+  "kidney (?:stones?|disease|failure)",
+  "gallstones?",
+  "fatty liver",
+  "liver (?:disease|cirrhosis)",
+  "sciatica",
+  "hernia",
+  "osteoporosis",
+  "paralysis",
+  "cataracts?",
+  "glaucoma",
+  "hair (?:fall|loss)",
+  "baldness",
+  "nausea",
+  "vertigo",
+  "tinnitus",
+  "seizures?",
+  "epilepsy",
+  "autoimmune",
+  "(?:medical|skin|chronic) conditions?",
+];
+
+const EVERYDAY_CONDITIONS = [
+  "anxiety",
+  "depression",
+  "pain",
+  "headaches?",
   "fatigue",
   "burnout",
-  "diseases?",
+  "stress",
+  "disease",
+  "diseases",
   "illness(?:es)?",
   "disorders?",
   "syndromes?",
@@ -173,32 +165,63 @@ const HEALTH_CONDITIONS = [
   "bruises?",
   "sunburn",
   "rash(?:es)?",
-  "nausea",
-  "vertigo",
-  "tinnitus",
-  "seizures?",
-  "epilepsy",
-  "medical condition",
-  "skin condition",
-  "heart condition",
-  "chronic condition",
+  "virus(?:es)?",
+  "bacteria",
+  "a cold",
   "mental health",
   "gut health",
-  "autoimmune",
 ];
 
-const HEALTH_VERB_RE = HEALTH_VERBS.join("|");
-const HEALTH_CONDITION_RE = HEALTH_CONDITIONS.join("|");
+const CLEAR = `(?:${CLEAR_CONDITIONS.join("|")})`;
+const EVERYDAY = `(?:${EVERYDAY_CONDITIONS.join("|")})`;
+const ANY_CONDITION = `(?:${[...CLEAR_CONDITIONS, ...EVERYDAY_CONDITIONS].join("|")})`;
+const CURE_VERB = "(?:cur(?:e|es|ed|ing))";
+const HEALTH_VERB =
+  "(?:cur(?:e|es|ed|ing)|heal(?:s|ed|ing)?|treat(?:s|ed|ing)?|prevent(?:s|ed|ing)?|revers(?:e|es|ed|ing)|eliminat(?:e|es|ed|ing)|diagnos(?:e|es|ed|ing)|remed(?:y|ies|ied|ying)|eradicat(?:e|es|ed|ing)|banish(?:es|ed|ing)?|reliev(?:e|es|ed|ing))";
+const MEDICINE = "(?:insulin|medicines?|medications?|tablets|pills|inhalers?|dialysis)";
+const gap = (max: number) => `(?:\\s+[^\\s]+){0,${max}}?\\s+`;
 
-const HEALTH_CLAIM_VERB_RE = new RegExp(
-  `\\b(${HEALTH_VERB_RE})\\b(?:\\s+[a-z0-9'-]+){0,4}\\s+(${HEALTH_CONDITION_RE})\\b`,
-  "i",
-);
+const HEALTH_CONTEXT_RE =
+  /\b(?:teas?|herbs?|herbal|powders?|oils?|supplements?|vitamins?|capsules?|tablets?|juices?|drinks?|diets?|balms?|extracts?|ayurved\w*|homeopath\w*|panchakarma|turmeric|ashwagandha|giloy|neem|tulsi|triphala|amla|yoga|pranayama|meditation|massages?|naturally|medicines?|remedy|remedies|(?:daily|morning) walks?)\b/;
 
-const HEALTH_CLAIM_NOUN_RE = new RegExp(
-  `\\b(cure|remedy|treatment)\\s+for\\s+(?:[a-z0-9'-]+\\s+){0,3}(${HEALTH_CONDITION_RE})\\b`,
-  "i",
-);
+const CLINICIAN_RE = /\b(?:hospitals?|clinics?|doctors?|physicians?|nurses?|surgeons?|therapists?|psychiatrists?|specialists?)\b/;
+
+const SAFE_CURE_RE =
+  /\b(?:ham|meats?|bacon|sausages?|fish|salmon|leather|tobacco|concrete|cement|resins?|epoxy|glue|adhesives?|paint|coatings?|rubber|ink|boredom|boring|procrastination|in|at|under|within|overnight|slowly|quickly|faster|for)\b/;
+
+const NEGATED_RE = /\b(?:no|never|cannot|can't|doesn't|don't|didn't|won't|isn't|not(?!\s+(?:just|only)\b))\s+(?:[a-z0-9']+\s+)?$/;
+
+type HealthRule = { re: RegExp; accept?: (match: string, sentence: string) => boolean };
+
+const rule = (source: string, accept?: HealthRule["accept"]): HealthRule => ({ re: new RegExp(`\\b${source}`, "g"), accept });
+const isClinicalCare = (match: string, sentence: string) => /^(?:treat|diagnos)/.test(match) && CLINICIAN_RE.test(sentence);
+const isPastCare = (match: string) => /^treated for\b/.test(match);
+
+const HEALTH_RULES: HealthRule[] = [
+  rule(`${CURE_VERB}${gap(6)}${ANY_CONDITION}\\b`),
+  rule(`${HEALTH_VERB}${gap(6)}${CLEAR}\\b`, (m, s) => !isPastCare(m) && !isClinicalCare(m, s)),
+  rule(`${HEALTH_VERB}${gap(4)}${EVERYDAY}\\b`, (m, s) => HEALTH_CONTEXT_RE.test(s) && !isPastCare(m) && !isClinicalCare(m, s)),
+  rule("cures(?:\\s+[^\\s]+){1,3}", (m) => !SAFE_CURE_RE.test(m)),
+  rule(`(?:cure|remedy|treatment|solution)\\s+(?:for|of)\\s+(?:[^\\s]+\\s+){0,3}?${CLEAR}\\b`, (_, s) => !CLINICIAN_RE.test(s)),
+  rule(`(?:cure|remedy|treatment)\\s+(?:for|of)\\s+(?:[^\\s]+\\s+){0,3}?${EVERYDAY}\\b`, (_, s) => HEALTH_CONTEXT_RE.test(s)),
+  rule(`${ANY_CONDITION}${gap(3)}(?:cured|healed|reversed|reversal|eradicated)\\b`),
+  rule(`(?:get\\s+rid\\s+of|goodbye\\s+to|relief\\s+from|kills|stops|removes|melts|dissolves)\\s+(?:[^\\s]+\\s+){0,2}?${CLEAR}\\b`),
+  rule(`fights?\\s+(?:[^\\s]+\\s+){0,2}?${CLEAR}\\b`, (_, s) => HEALTH_CONTEXT_RE.test(s)),
+  rule(`${CLEAR}\\s+(?:is|was|are|were)\\s+(?:now\\s+|completely\\s+)?gone\\b`),
+  rule("(?:lowers?|controls?|reduces?)\\s+(?:[^\\s]+\\s+){0,2}?(?:blood (?:pressure|sugar)|bp|cholesterol)\\b"),
+  rule(`(?:no\\s+more|throw\\s+away\\s+your|(?:stop|quit)\\s+(?:taking\\s+)?(?:your\\s+)?)\\s*(?:[^\\s]+\\s+)?${MEDICINE}\\b`),
+  rule("(?:guaranteed\\s+weight\\s+loss|weight\\s+loss\\s+guaranteed)\\b"),
+];
+
+function healthSentences(lower: string): string[] {
+  return lower
+    .replace(/\n\s*\n/g, " . ")
+    .replace(/[*_~`"\u201C\u201D#()[\]:\u2013\u2014-]/g, " ")
+    .replace(/,/g, " , ")
+    .split(/[.!?;]+(?=\s|$)/)
+    .map((sentence) => sentence.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
 
 function findEngagementBait(lower: string): string | null {
   const withoutQuotedMeta = lower.replace(QUOTED_META_RE, "$1");
@@ -212,10 +235,14 @@ function findHealthClaim(lower: string): string | null {
   for (const p of UNCONDITIONAL_MEDICAL_PATTERNS) {
     if (p.re.test(lower)) return p.label;
   }
-  const verbMatch = HEALTH_CLAIM_VERB_RE.exec(lower);
-  if (verbMatch) return verbMatch[0];
-  const nounMatch = HEALTH_CLAIM_NOUN_RE.exec(lower);
-  if (nounMatch) return nounMatch[0];
+  for (const sentence of healthSentences(lower)) {
+    for (const { re, accept } of HEALTH_RULES) {
+      for (const match of sentence.matchAll(re)) {
+        if (NEGATED_RE.test(sentence.slice(0, match.index))) continue;
+        if (!accept || accept(match[0], sentence)) return match[0].trim();
+      }
+    }
+  }
   return null;
 }
 

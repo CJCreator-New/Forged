@@ -361,6 +361,7 @@ export async function updateWeekPost(
       doc.data.lint = patch.lint;
     }
     if (patch.body !== undefined) {
+      if (patch.health_claim_override === undefined && patch.body.trim() !== doc.body.trim()) delete doc.data.health_claim_override;
       doc.body = `\n${patch.body}\n`;
     }
     return doc;

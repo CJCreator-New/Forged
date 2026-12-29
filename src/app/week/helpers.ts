@@ -1,5 +1,6 @@
 import { todayLocal } from "../../lib/client/api";
 import { parseIssues, type PerfEntry } from "../../lib/client/parsers";
+import { lintPost } from "../../lib/linter";
 import type { BodyOf } from "../../lib/schemas/api";
 import { assertWeek, getWeekDates as calendarWeekDates, isoWeekMonday } from "../../lib/schemas/calendar";
 import { normalizeEditRating, PLATFORMS, type Channel, type EditRatingNumber, type PostFormat, type PostStatus } from "../../lib/schemas/enums";
@@ -95,7 +96,10 @@ export type CellState = "empty" | "blocked" | "needs-review" | PostStatus;
 
 export function hardIssues(post: WeekDayPostEntry) {
   const lint = post.data.lint && typeof post.data.lint === "object" ? post.data.lint : undefined;
-  return parseIssues(lint?.hard);
+  const stored = parseIssues(lint?.hard);
+  if (stored.some(isHealthClaimLintIssue)) return stored;
+  const live = lintPost({ platform: post.platform, body: post.body.trim(), softWarnings: false }).hard;
+  return [...stored, ...live.filter(isHealthClaimLintIssue)];
 }
 
 export function isHealthClaimLintIssue(issue: { id?: string }): boolean {
