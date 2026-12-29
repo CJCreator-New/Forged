@@ -31,6 +31,7 @@ export const PostFrontmatterSchema = z
     model: z.string().optional(),
     created: TimestampSchema.optional(),
     edit_rating: EditRatingSchema.nullable().optional(),
+    edit_rating_cleared: z.boolean().optional(),
     review_required: z.boolean().optional(),
     reviewed: z.boolean().optional(),
     health_claim_override: z.boolean().optional(),
@@ -57,6 +58,12 @@ export class FrontmatterError extends Error {
   ) {
     super(`Invalid frontmatter in content/${source}: ${detail}`);
   }
+}
+
+export function setEditRating(data: Record<string, unknown>, rating: number | null): void {
+  data.edit_rating = rating;
+  if (rating === null) data.edit_rating_cleared = true;
+  else delete data.edit_rating_cleared;
 }
 
 export function parseFrontmatter<T extends z.ZodTypeAny>(schema: T, data: unknown, source: string): z.infer<T> {

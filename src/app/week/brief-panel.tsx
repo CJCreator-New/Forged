@@ -118,7 +118,9 @@ export function BriefPanel({ model }: { model: WeekModel }) {
               ? "Writing the pillar draft and 21 posts. This can take a few minutes."
               : busy === "pillar"
                 ? "Writing the pillar draft. This can take a minute."
-                : "Saves the brief, then writes 7 days for LinkedIn, Instagram and Facebook."}
+                : busy === "posts"
+                  ? "Writing 21 posts from the pillar. This can take a few minutes."
+                  : "Saves the brief, then writes 7 days for LinkedIn, Instagram and Facebook."}
           </StatusText>
           <div className="flex flex-wrap items-start gap-2 has-[p]:mt-3">
             <Alert mode="live" className="min-w-0 grow basis-72">

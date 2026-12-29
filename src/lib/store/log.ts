@@ -4,7 +4,7 @@ import { withFileLock, writeFileAtomic } from "./atomic";
 import { assertDate, assertPlatform, assertVariantIndex } from "./daily";
 import { ValidationError } from "../http/errors";
 import { parseLogMarkdown, updateLogMarkdown, type LogEntry } from "./log-codec";
-import { findPostMetadata, scanPostMetadata } from "./log-scan";
+import { claimedPostIds, findPostMetadata, scanPostMetadata, type PostMetadata } from "./log-scan";
 import { resolveContentPath } from "./paths";
 import type { UnreadableFile } from "../schemas/post";
 import type { PostLength } from "./posts";
@@ -50,12 +50,20 @@ export async function readLog(): Promise<LogEntry[]> {
   return parseLogMarkdown(await readLogRaw());
 }
 
-async function writeLog(entries: readonly LogEntry[], existingRaw: string): Promise<void> {
-  await writeFileAtomic(resolveContentPath(LOG_FILE), updateLogMarkdown(existingRaw, entries));
+async function writeLog(
+  entries: readonly LogEntry[],
+  existingRaw: string,
+  previousIds?: ReadonlyMap<string, string>,
+): Promise<void> {
+  await writeFileAtomic(resolveContentPath(LOG_FILE), updateLogMarkdown(existingRaw, entries, previousIds));
 }
 
 function withLogLock<T>(fn: () => Promise<T>): Promise<T> {
   return withFileLock(resolveContentPath(LOG_FILE), fn);
+}
+
+function mergedRating(meta: PostMetadata | undefined, logged: EditRatingNumber | null | undefined): EditRatingNumber | null {
+  return meta?.edit_rating ?? (meta?.rating_cleared ? null : (logged ?? null));
 }
 
 export async function mergedLog(): Promise<LogEntry[]> {
@@ -63,12 +71,13 @@ export async function mergedLog(): Promise<LogEntry[]> {
 }
 
 export async function syncedLog(): Promise<{ entries: LogEntry[]; unreadable: UnreadableFile[] }> {
-  const [existing, { posts, unreadable }] = await Promise.all([readLog(), scanPostMetadata()]);
+  const [existing, scan] = await Promise.all([readLog(), scanPostMetadata()]);
+  const { posts, unreadable } = scan;
   const byId = new Map<string, LogEntry>();
   for (const entry of existing) {
     byId.set(entry.post_id, entry);
   }
-  const claimedIds = new Set(posts.map((p) => p.post_id));
+  const claimedIds = claimedPostIds(scan);
 
   for (const meta of posts) {
     let prev = byId.get(meta.post_id);
@@ -96,7 +105,7 @@ export async function syncedLog(): Promise<{ entries: LogEntry[]; unreadable: Un
         format: meta.format,
         length: meta.length,
         variant: meta.variant,
-        edit_rating: meta.edit_rating ?? prev.edit_rating,
+        edit_rating: mergedRating(meta, prev.edit_rating),
       });
     } else {
       byId.set(meta.post_id, {
@@ -190,11 +199,17 @@ async function upsertLocked(
 ): Promise<LogEntry> {
   const existingRaw = await readLogRaw();
   const entries = parseLogMarkdown(existingRaw);
-  const existingIdx = entries.findIndex((e) => e.post_id === postId);
-  const existing = existingIdx >= 0 ? entries[existingIdx] : undefined;
+  let existingIdx = entries.findIndex((e) => e.post_id === postId);
+  let existing = existingIdx >= 0 ? entries[existingIdx] : undefined;
   const dateHint = input.date ?? existing?.date ?? inferDateFromPostId(postId);
   const platformHint = input.platform ?? existing?.platform;
   const meta = await findPostMetadata(postId, { date: dateHint, platform: platformHint });
+
+  const legacyIdx = existing || meta?.post_id !== postId ? -1 : entries.findIndex((e) => e.post_id === meta.legacy_post_id);
+  if (legacyIdx >= 0 && !claimedPostIds(await scanPostMetadata()).has(entries[legacyIdx].post_id)) {
+    existingIdx = legacyIdx;
+    existing = entries[legacyIdx];
+  }
 
   const inferredDate = input.date ?? existing?.date ?? meta?.date ?? dateHint;
   if (!inferredDate) {
@@ -220,7 +235,7 @@ async function upsertLocked(
     edit_rating:
       normalizedEditRating !== undefined
         ? normalizedEditRating
-        : (meta?.edit_rating ?? existing?.edit_rating ?? null),
+        : mergedRating(meta, existing?.edit_rating),
     reach: input.reach !== undefined ? input.reach : (existing?.reach ?? null),
     followers: input.followers !== undefined ? input.followers : (existing?.followers ?? null),
   };
@@ -233,7 +248,7 @@ async function upsertLocked(
   }
 
   updated.sort((a, b) => a.date.localeCompare(b.date) || a.post_id.localeCompare(b.post_id));
-  await writeLog(updated, existingRaw);
+  await writeLog(updated, existingRaw, existing && new Map([[postId, existing.post_id]]));
   return next;
 }
 

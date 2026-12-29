@@ -13,7 +13,7 @@ import {
   type PostLength,
   type PostStatus,
 } from "../schemas/enums";
-import { parseFrontmatter, parsePostFrontmatter, type UnreadableFile } from "../schemas/post";
+import { parseFrontmatter, parsePostFrontmatter, setEditRating, type UnreadableFile } from "../schemas/post";
 import {
   BriefFrontmatterSchema,
   PillarFrontmatterSchema,
@@ -41,7 +41,7 @@ import {
   type WeekBriefInput,
   type WeekPillarInput,
 } from "./week-format";
-import { briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
+import { briefBackupPath, briefPath, pillarBackupPath, pillarPath, weekDeckPath, weekDir, weekPostPath, weekRawPath } from "./week-paths";
 
 export { assertDateInWeek, assertWeek, getWeekDates } from "../schemas/calendar";
 export { EDIT_RATINGS, type EditRating } from "../schemas/enums";
@@ -132,8 +132,20 @@ export async function saveBrief(week: string, brief: WeekBriefInput | string): P
     throw new Error("format must be text or carousel.");
   }
   await ignoreMissing(readBrief(w));
-  const data = briefFrontmatter(w, obj, format, new Date().toISOString());
-  await writeMarkdown(rel, { data, body: formatBriefBody(obj) });
+  const now = new Date().toISOString();
+  const next = formatMarkdown({ data: briefFrontmatter(w, obj, format, now), body: formatBriefBody(obj) });
+  const abs = resolveContentPath(rel);
+  const withoutUpdated = (raw: string) => raw.replace(/^updated: .*$/m, "");
+  await withFileLock(abs, async () => {
+    const existingRaw = await fs.readFile(abs, "utf8").catch((err) => {
+      if (isEnoent(err)) return null;
+      throw err;
+    });
+    if (existingRaw !== null && withoutUpdated(existingRaw) !== withoutUpdated(next)) {
+      await writeBackup((stamp) => briefBackupPath(w, stamp), existingRaw, now);
+    }
+    await writeFileAtomic(abs, next);
+  });
   return rel;
 }
 
@@ -182,10 +194,10 @@ export async function updatePillarBody(week: string, body: string): Promise<stri
   return rel;
 }
 
-async function writePillarBackup(week: string, raw: string, now: string): Promise<string> {
+async function writeBackup(pathFor: (stamp: string) => string, raw: string, now: string): Promise<string> {
   for (let i = 1; ; i++) {
     const stamp = i === 1 ? now : `${now}-${i}`;
-    const rel = pillarBackupPath(week, stamp);
+    const rel = pathFor(stamp);
     const abs = resolveContentPath(rel);
     if (!(await pathExists(abs))) {
       await writeFileAtomic(abs, raw);
@@ -220,7 +232,7 @@ export async function savePillar(
         throw new ConflictError(`Pillar already exists for ${w}. Confirm replace to overwrite it.`);
       }
       await readPillar(w);
-      await writePillarBackup(w, existingRaw, now);
+      await writeBackup((stamp) => pillarBackupPath(w, stamp), existingRaw, now);
     }
     await writeFileAtomic(abs, formatMarkdown({ data, body: formatPillarBody(input.body) }));
   });
@@ -318,6 +330,7 @@ export async function saveWeekPostUnless(
         return { path: rel, skippedStatus: status, existingData: parsed.data };
       }
       parsePostFrontmatter(parsed.data, rel);
+      if (parsed.data.edit_rating_cleared === true) doc.data.edit_rating_cleared = true;
     } catch (err) {
       if (!isEnoent(err)) throw toUnreadable(rel, err);
     }
@@ -374,13 +387,13 @@ export async function updateWeekPost(
     }
     if (patch.edit_rating !== undefined) {
       if (patch.edit_rating === null) {
-        doc.data.edit_rating = null;
+        setEditRating(doc.data, null);
       } else {
         const converted = convertLegacyEditRating(patch.edit_rating);
         if (typeof converted !== "number" || !Number.isInteger(converted) || converted < 1 || converted > 5) {
           throw new Error("edit_rating must be an integer from 1 to 5, or null.");
         }
-        doc.data.edit_rating = converted;
+        setEditRating(doc.data, converted);
       }
     }
     if (patch.format !== undefined) {

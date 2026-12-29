@@ -8,6 +8,7 @@ import { revealInline, useFocusLater } from "./focus";
 import { getCurrentIsoWeek } from "./helpers";
 import PerfPanel from "./perf-panel";
 import { PillarPanel } from "./pillar-panel";
+import { ReplacePillarDialog } from "./replace-pillar-dialog";
 import { SchedulePanel } from "./schedule-panel";
 import { usePostActions } from "./use-post-actions";
 import { UnreadableNotice } from "./unreadable-notice";
@@ -94,6 +95,7 @@ function WeekPlanner({ initialWeek }: { initialWeek: string }) {
       />
       <WeekProblem model={model} />
       <UnreadableNotice files={weekState?.unreadable} className="mt-6" />
+      <ReplacePillarDialog model={model} />
       {!unreadable && (
         <>
           <div className="mt-8">

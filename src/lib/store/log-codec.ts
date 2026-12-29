@@ -160,7 +160,11 @@ function entryCellValue(entry: LogEntry, column: (typeof LOG_COLUMNS)[number]): 
 
 const STANDARD_COLUMNS = new Set<string>(LOG_COLUMNS);
 
-export function updateLogMarkdown(existingMarkdown: string, entries: readonly LogEntry[]): string {
+export function updateLogMarkdown(
+  existingMarkdown: string,
+  entries: readonly LogEntry[],
+  previousIds: ReadonlyMap<string, string> = new Map(),
+): string {
   if (existingMarkdown.trim() === "") return formatLogMarkdown(entries);
 
   const eol = existingMarkdown.includes("\r\n") ? "\r\n" : "\n";
@@ -217,7 +221,7 @@ export function updateLogMarkdown(existingMarkdown: string, entries: readonly Lo
   }
 
   const rowLines = entries.map((entry) => {
-    const extras = extraByPostId.get(entry.post_id);
+    const extras = extraByPostId.get(previousIds.get(entry.post_id) ?? entry.post_id);
     const cells = outputKeys.map((key) => {
       if (STANDARD_COLUMNS.has(key)) {
         return entryCellValue(entry, key as (typeof LOG_COLUMNS)[number]);

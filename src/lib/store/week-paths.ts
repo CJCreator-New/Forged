@@ -13,9 +13,16 @@ export function pillarPath(week: string): string {
   return `${weekDir(week)}/pillar.md`;
 }
 
+function backupPath(path: string, stamp: string): string {
+  return path.replace(/\.md$/, `.backup-${stamp.replace(/[:.]/g, "-")}.md`);
+}
+
+export function briefBackupPath(week: string, stamp: string): string {
+  return backupPath(briefPath(week), stamp);
+}
+
 export function pillarBackupPath(week: string, stamp: string): string {
-  const safe = stamp.replace(/[:.]/g, "-");
-  return `${weekDir(week)}/pillar.backup-${safe}.md`;
+  return backupPath(pillarPath(week), stamp);
 }
 
 function weekDayDir(week: string, date: string): string {
