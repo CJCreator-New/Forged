@@ -17,6 +17,7 @@ type DraftsStepProps = {
   loading: boolean;
   error: string;
   results: DraftResult[];
+  draftRun: number;
   date: string;
   usedTopic: string;
   picked: string;
@@ -150,23 +151,23 @@ export function DraftsStep(props: DraftsStepProps) {
         </EmptyState>
       )}
 
-      {ready &&
-        results.map((r) => (
-          <div key={r.platform} {...tabPanelProps(TABS_ID, r.platform)} hidden={r.platform !== current} className="mt-6 rounded-xl">
-            <ResultCard
-              r={r}
-              date={props.date}
-              usedTopic={props.usedTopic}
-              picked={props.picked}
-              defaultLength={props.defaultLength}
-              onSnapshot={props.onSnapshot}
-              onRetryChannel={props.onRetryChannel}
-              retrying={Boolean(props.retryingPlatforms?.[r.platform])}
-              retryError={props.channelErrors?.[r.platform] ?? ""}
-              onBackToAngles={props.onBackToAngles}
-            />
-          </div>
-        ))}
+      {results.map((r) => (
+        <div key={r.platform} {...tabPanelProps(TABS_ID, r.platform)} hidden={loading || r.platform !== current} className="mt-6 rounded-xl">
+          <ResultCard
+            key={`${props.draftRun}-${r.path}`}
+            r={r}
+            date={props.date}
+            usedTopic={props.usedTopic}
+            picked={props.picked}
+            defaultLength={props.defaultLength}
+            onSnapshot={props.onSnapshot}
+            onRetryChannel={props.onRetryChannel}
+            retrying={Boolean(props.retryingPlatforms?.[r.platform])}
+            retryError={props.channelErrors?.[r.platform] ?? ""}
+            onBackToAngles={props.onBackToAngles}
+          />
+        </div>
+      ))}
     </section>
   );
 }

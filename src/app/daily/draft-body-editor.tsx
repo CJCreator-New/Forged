@@ -55,15 +55,17 @@ export function DraftHeader(props: DraftHeaderProps) {
   );
 }
 
-type DraftBodyProps = { name: string; body: string; editing: boolean; onChange: (body: string) => void };
+type DraftBodyProps = { name: string; body: string; editing: boolean; busy: boolean; onChange: (body: string) => void };
 
-export function DraftBody({ name, body, editing, onChange }: DraftBodyProps) {
+export function DraftBody({ name, body, editing, busy, onChange }: DraftBodyProps) {
   if (editing) {
     return (
       <TextArea
         autoFocus
         aria-label={`${name} draft body`}
         className="field-sizing-content min-h-40"
+        append="read-only:bg-sunken"
+        readOnly={busy}
         value={body}
         onChange={(e) => onChange(e.target.value)}
         rows={8}

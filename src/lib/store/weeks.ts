@@ -318,6 +318,7 @@ export async function saveWeekPost(input: WeekPostInput): Promise<string> {
 export async function saveWeekPostUnless(
   input: WeekPostInput,
   protectedStatuses: ReadonlySet<string>,
+  before: PostDoc | null,
 ): Promise<{ path: string; skippedStatus: string | null; existingData: Record<string, unknown> }> {
   const { w, d, p, rel, doc } = buildWeekPostDoc(input);
   const abs = resolveContentPath(rel);
@@ -331,6 +332,13 @@ export async function saveWeekPostUnless(
       }
       parsePostFrontmatter(parsed.data, rel);
       if (parsed.data.edit_rating_cleared === true) doc.data.edit_rating_cleared = true;
+      const sameRating = normalizeEditRating(parsed.data.edit_rating) === normalizeEditRating(before?.data.edit_rating);
+      if (parsed.content !== before?.body || !sameRating) {
+        return { path: rel, skippedStatus: "changed", existingData: parsed.data };
+      }
+      if (parsed.data.review_required !== before.data.review_required) {
+        doc.data.review_required = parsed.data.review_required;
+      }
     } catch (err) {
       if (!isEnoent(err)) throw toUnreadable(rel, err);
     }

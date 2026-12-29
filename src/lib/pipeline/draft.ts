@@ -70,7 +70,7 @@ export async function draftPost(input: DraftInput, deps: DraftDeps): Promise<Dra
     try {
       const { data: h } = await deps.callJson("humanise", { user: humaniseUser(raw) }, HumaniseSchema, callOpts);
       const rewrite = stripFences(h.rewrite);
-      if (keepsNumbers(raw, rewrite)) {
+      if (rewrite !== "" && keepsNumbers(raw, rewrite)) {
         body = rewrite;
         humanised = true;
       } else {

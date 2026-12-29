@@ -98,6 +98,15 @@ describe("draftPost", () => {
     expect(out.notes).toEqual(["humanise_failed"]);
   });
 
+  it.each(["   ", "```\n  \n```"])("keeps the raw draft when the rewrite of a text without digits is blank", async (rewrite) => {
+    const plain = words(Math.round((MIN + MAX) / 2), "Teams lose many hours.");
+    const { deps } = makeDeps([plain], () => ({ rewrite, changes: [] }));
+    const out = await draftPost(input({ humanise: true }), deps);
+    expect(out.humanised).toBe(false);
+    expect(out.body).toBe(plain);
+    expect(out.notes).toEqual(["humanise_failed"]);
+  });
+
   it("notes humanise_failed when the humanise call throws", async () => {
     const { deps } = makeDeps([SHORT, SHORT]);
     const out = await draftPost(input({ humanise: true }), deps);

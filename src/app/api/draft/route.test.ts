@@ -6,7 +6,7 @@ vi.mock("../../../lib/pipeline", () => ({
 }));
 
 vi.mock("../../../lib/store/posts", () => ({
-  readPost: vi.fn(async () => ({ path: "p", data: {}, body: "Draft text" })),
+  readPost: vi.fn(async () => ({ path: "p", data: {}, body: "\nDraft text\n" })),
 }));
 
 import { ConflictError } from "../../../lib/http/errors";

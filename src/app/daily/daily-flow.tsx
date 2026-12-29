@@ -47,6 +47,7 @@ export default function DailyFlow({
   const [picked, setPicked] = useState("");
   const [pendingAngle, setPendingAngle] = useState<Angle | null>(null);
   const [results, setResults] = useState<DraftResult[]>([]);
+  const [draftRun, setDraftRun] = useState(0);
   const [snapshots, setSnapshots] = useState<Record<string, ChannelSnapshot>>({});
   const [retryingPlatforms, setRetryingPlatforms] = useState<Record<string, boolean>>({});
   const [channelErrors, setChannelErrors] = useState<Record<string, string>>({});
@@ -135,6 +136,7 @@ export default function DailyFlow({
     const normalized = normalizeDraftResults(res.data);
     if (!normalized) return setFailure({ at: "drafts", message: DRAFT_EMPTY });
     setResults(normalized);
+    setDraftRun((n) => n + 1);
     setSnapshots({});
     setPicked(angle.title);
     setSelected(angle.title);
@@ -244,6 +246,7 @@ export default function DailyFlow({
               loading={busy === "draft"}
               error={failureAt("drafts")}
               results={results}
+              draftRun={draftRun}
               date={date}
               usedTopic={usedTopic}
               picked={picked}

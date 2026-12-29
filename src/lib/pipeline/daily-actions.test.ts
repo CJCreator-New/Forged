@@ -47,7 +47,7 @@ vi.mock("../gateway", () => ({
 
 import { callJson, callModel } from "../gateway";
 import { saveIdeas, readIdeas } from "../store/ideas";
-import { readMarkdown } from "../store/markdown";
+import { readMarkdown, updateMarkdown } from "../store/markdown";
 import { readPost, savePost, saveVariant } from "../store/posts";
 import {
   ConflictError,
@@ -721,5 +721,156 @@ describe("P-04 daily server fixes", () => {
     await generateVariants({ body: LINKEDIN_MEDIUM, date: DATE, platform: "linkedin", count: 2 });
     expect((await readPost(DATE, "linkedin", 1)).data.model).toBe("real/variants-llm");
     expect((await readPost(DATE, "linkedin", 2)).data.model).toBe("real/variants-llm");
+  });
+});
+
+describe("text changed while the model call runs", () => {
+  const KEPT = "This post changed while it was being rewritten, so your version was kept as it is.";
+  const reply = (text: string) => ({
+    text,
+    model: "test/adapt",
+    usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+    attempts: ["test/adapt"],
+  });
+  const REWRITE = Array.from({ length: 65 }, (_, i) => `word${i}`).join(" ");
+  const seed = (over: Partial<Parameters<typeof savePost>[0]> = {}) =>
+    savePost({ date: DATE, platform: "facebook", topic: "Ops", angle: "Angle", model: "m", body: "Before 42.", length: "medium", humanised: false, ...over });
+  const edit = (patch: Record<string, unknown>) => updateDailyPostMeta({ date: DATE, platform: "facebook", ...patch });
+  const file = () => fs.readFile(path.join(state.tmpRoot, "content", `daily/${DATE}/facebook.md`), "utf8");
+  const backups = async () => {
+    const names = await fs.readdir(path.join(state.tmpRoot, "content", `daily/${DATE}/raw`)).catch(() => [] as string[]);
+    const docs = await Promise.all(names.filter((n) => n.includes("-prev-")).map((n) => readMarkdown(`daily/${DATE}/raw/${n}`)));
+    return docs.map((d) => d.body.trim());
+  };
+
+  it.each([
+    ["a body edit", { body: "Edited during the call 42." }],
+    ["a review", { status: "reviewed" }],
+  ])("regenerate keeps %s and reports a conflict", async (_name, patch) => {
+    await seed();
+    state.humanise = false;
+    let saved = "";
+    mCallModel.mockImplementationOnce(async () => {
+      await edit(patch);
+      saved = await file();
+      return reply(REWRITE);
+    });
+    const err = await regenerateLength({ date: DATE, platform: "facebook", length: "medium" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as Error).message).toBe(KEPT);
+    expect(await file()).toBe(saved);
+    expect(await backups()).toEqual([]);
+  });
+
+  it.each([
+    ["a body edit", { body: "Edited during the call 42." }],
+    ["a review", { status: "reviewed" }],
+  ])("humanise keeps %s and reports a conflict", async (_name, patch) => {
+    await seed();
+    let saved = "";
+    mCallJson.mockImplementationOnce((async () => {
+      await edit(patch);
+      saved = await file();
+      return json({ rewrite: "Rewritten 42.", changes: [] });
+    }) as never);
+    const err = await humaniseText({ text: "Before 42.", date: DATE, platform: "facebook" }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect((err as Error).message).toBe(KEPT);
+    expect(await file()).toBe(saved);
+    expect(existsSync(path.join(state.tmpRoot, "content", `daily/${DATE}/raw`))).toBe(false);
+  });
+
+  it("regenerate does not replace a post created during the call", async () => {
+    state.humanise = false;
+    mCallModel.mockImplementationOnce(async () => {
+      await seed({ body: "Made in another tab." });
+      return reply(REWRITE);
+    });
+    await expect(
+      regenerateLength({ date: DATE, platform: "facebook", length: "medium", topic: "Ops", angle: "Angle" }),
+    ).rejects.toBeInstanceOf(ConflictError);
+    expect((await readPost(DATE, "facebook")).body.trim()).toBe("Made in another tab.");
+  });
+
+  it("humanise backs up the text on disk even when an older raw copy exists", async () => {
+    await seed({ humanised: true, rawBody: "Old raw 42." });
+    await edit({ body: "My own edit 42." });
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "Rewritten 42.", changes: [] }));
+    await humaniseText({ text: "My own edit 42.", date: DATE, platform: "facebook" });
+    expect((await readPost(DATE, "facebook")).body.trim()).toBe("Rewritten 42.");
+    expect(await backups()).toEqual(["My own edit 42."]);
+    expect((await readMarkdown(`daily/${DATE}/raw/facebook.md`)).body.trim()).toBe("Old raw 42.");
+  });
+
+  it("a blank humanise reply keeps the regenerated text", async () => {
+    await seed({ body: "No digits here." });
+    const plain = "word ".repeat(65).trim();
+    mCallModel.mockResolvedValue(reply(plain));
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "```\n   \n```", changes: [] }));
+    const out = await regenerateLength({ date: DATE, platform: "facebook", length: "medium" });
+    expect(out.body).toBe(plain);
+    const post = await readPost(DATE, "facebook");
+    expect(post.body.trim()).toBe(plain);
+    expect(post.data.humanised).toBe(false);
+  });
+});
+
+describe("the original behind the variants", () => {
+  const pickVariant = (selected_variant_index: number) => updateDailyPostMeta({ date: DATE, platform: "linkedin", selected_variant_index });
+  const saveBody = (body: string) => updateDailyPostMeta({ date: DATE, platform: "linkedin", body });
+  const original = async () => (await getDailyPostState({ date: DATE, platform: "linkedin" })).original;
+
+  beforeEach(async () => {
+    const base = { date: DATE, platform: "linkedin", topic: "Ops", angle: "Angle", model: "m", length: "medium" as const, humanised: false };
+    await savePost({ ...base, body: "Model text 42." });
+    await saveVariant({ ...base, body: "Variant one 42.", variantIndex: 1 });
+    await saveVariant({ ...base, body: "Variant two 42.", variantIndex: 2 });
+  });
+
+  it("is the text right before the first variant was chosen, edits included", async () => {
+    await saveBody("My edited text 42.");
+    expect((await pickVariant(2)).original).toBe("My edited text 42.");
+    expect((await pickVariant(1)).original).toBe("My edited text 42.");
+    expect(await original()).toBe("My edited text 42.");
+    await saveBody("My edited text 42.");
+    expect(await original()).toBe("My edited text 42.");
+    expect((await readPost(DATE, "linkedin")).body.trim()).toBe("My edited text 42.");
+  });
+
+  it("follows later edits, a humanise and a regenerate", async () => {
+    await pickVariant(2);
+    await saveBody("Variant two, reworked 42.");
+    expect(await original()).toBe("Variant two, reworked 42.");
+    expect((await pickVariant(1)).original).toBe("Variant two, reworked 42.");
+
+    mCallJson.mockResolvedValueOnce(json({ rewrite: "Humanised 42.", changes: [] }));
+    await humaniseText({ text: "Variant one 42.", date: DATE, platform: "linkedin" });
+    expect((await pickVariant(2)).original).toBe("Humanised 42.");
+
+    state.humanise = false;
+    mCallModel.mockResolvedValue({
+      text: LINKEDIN_MEDIUM,
+      model: "test/adapt",
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 },
+      attempts: ["test/adapt"],
+    });
+    await regenerateLength({ date: DATE, platform: "linkedin", length: "medium" });
+    expect(await original()).toBe(LINKEDIN_MEDIUM);
+    expect((await pickVariant(1)).original).toBe(LINKEDIN_MEDIUM);
+  });
+
+  it("two variant picks at the same time do not lose it", async () => {
+    await Promise.all([pickVariant(1), pickVariant(2)]);
+    expect(await original()).toBe("Model text 42.");
+  });
+
+  it("is null for an old post whose original was never saved", async () => {
+    await updateMarkdown(`daily/${DATE}/variants/linkedin-v1.md`, (doc) => {
+      doc.data.selected = true;
+      return doc;
+    });
+    await updateMarkdown(`daily/${DATE}/linkedin.md`, (doc) => ({ ...doc, body: "\nVariant one 42.\n" }));
+    expect(await original()).toBeNull();
+    expect((await pickVariant(2)).original).toBeNull();
   });
 });

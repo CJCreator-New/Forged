@@ -345,6 +345,12 @@ describe("week/helpers: weekGenerateMessage", () => {
       error: false,
       message: "19 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged.",
     });
+    const results = [{ notes: ["skipped_changed"] }, { notes: ["skipped_reviewed"] }, { notes: ["skipped_exported"] }, { notes: [] }];
+    expect(weekGenerateMessage("posts", { total: 21, succeeded: 18, failed: 0, skipped: 3, results })).toEqual({
+      error: false,
+      message:
+        "18 posts generated from pillar.md. Kept 2 reviewed or exported post(s) unchanged. Kept 1 post(s) that changed while the new posts were being written.",
+    });
     expect(weekGenerateMessage("pillar")).toEqual({
       error: false,
       message: "Pillar draft generated and saved to pillar.md.",

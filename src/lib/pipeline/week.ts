@@ -13,11 +13,11 @@ import {
 } from "../features/flags";
 import { callJson, callModel } from "../gateway";
 import type { Issue } from "../linter";
-import { ConflictError, isAbortError, throwIfAborted } from "../http/errors";
+import { ConflictError, ValidationError, isAbortError, throwIfAborted } from "../http/errors";
 import { PLATFORMS, assertPlatform, type Platform } from "../store/daily";
 import { isEnoent, pathExists } from "../store/fs-utils";
 import { resolveContentPath } from "../store/paths";
-import type { PostLength } from "../store/posts";
+import type { PostDoc, PostLength } from "../store/posts";
 import { readVoice } from "../store/voice";
 import {
   assertDateInWeek,
@@ -183,6 +183,7 @@ interface DraftPostContext {
   voice: string;
   voiceMissing: boolean;
   feedback?: string;
+  before: PostDoc | null;
   signal?: AbortSignal;
 }
 
@@ -232,21 +233,22 @@ function skippedResult(
   };
 }
 
-async function existingPostData(week: string, date: string, platform: Platform): Promise<Record<string, unknown>> {
+async function existingPost(week: string, date: string, platform: Platform): Promise<PostDoc | null> {
   try {
-    return (await readWeekPost(week, date, platform)).data;
+    return await readWeekPost(week, date, platform);
   } catch (err) {
     if (!isEnoent(err)) throw err;
-    return {};
+    return null;
   }
 }
 
-async function draftUnlessProtected(ctx: DraftPostContext): Promise<WeekPostResult> {
+async function draftUnlessProtected(ctx: Omit<DraftPostContext, "before">): Promise<WeekPostResult> {
   throwIfAborted(ctx.signal);
-  const data = await existingPostData(ctx.week, ctx.date, ctx.platform);
+  const before = await existingPost(ctx.week, ctx.date, ctx.platform);
+  const data = before?.data ?? {};
   const status = protectedStatus(data);
   if (status) return skippedResult(ctx.week, ctx.date, ctx.platform, status, data);
-  return draftSingleWeekPost(ctx);
+  return draftSingleWeekPost({ ...ctx, before });
 }
 
 function buildWeekAdaptUser(ctx: DraftPostContext, retryNote?: string): string {
@@ -317,6 +319,9 @@ async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResul
     { callModel, callJson },
   );
   const { raw, body, humanised, model, attempts, lint } = draft;
+  if (body === "") {
+    throw new ValidationError("The rewrite came back empty, so your post was kept as it is.");
+  }
   const notes: string[] = [...(ctx.voiceMissing ? ["voice_missing"] : []), ...draft.notes];
 
   const saved = await saveWeekPostUnless(
@@ -336,6 +341,7 @@ async function draftSingleWeekPost(ctx: DraftPostContext): Promise<WeekPostResul
       ...(humanised ? { rawBody: raw } : {}),
     },
     PROTECTED_STATUSES,
+    ctx.before,
   );
   if (saved.skippedStatus) {
     return skippedResult(ctx.week, ctx.date, ctx.platform, saved.skippedStatus, saved.existingData);
@@ -427,7 +433,7 @@ export async function generateWeekPosts(
   const voiceMissing = voiceText === null;
 
   const dates = getWeekDates(w);
-  const tasks: DraftPostContext[] = [];
+  const tasks: Omit<DraftPostContext, "before">[] = [];
   dates.forEach((date, dayIdx) => {
     const angle = opts.dayAngles?.[date] ?? `Day ${dayIdx + 1} of 7 (${date}): ${baseAngle}`;
     const format = opts.dayFormats?.[date] ?? defaultFormat;
@@ -516,7 +522,8 @@ export async function regenerateWeekPost(
   const d = assertDateInWeek(w, date);
   const p = assertPlatform(channel);
 
-  const existingData = await existingPostData(w, d, p);
+  const before = await existingPost(w, d, p);
+  const existingData: Record<string, unknown> = before?.data ?? {};
   const status = protectedStatus(existingData);
   if (status) return skippedResult(w, d, p, status, existingData);
 
@@ -564,6 +571,7 @@ export async function regenerateWeekPost(
     voice: voiceText ?? NO_VOICE,
     voiceMissing: voiceText === null,
     feedback: opts.feedback,
+    before,
     signal: opts.signal,
   });
 }

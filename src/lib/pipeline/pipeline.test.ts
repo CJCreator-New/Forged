@@ -23,6 +23,7 @@ vi.mock("../features/flags", () => ({
 import { callJson, callModel } from "../gateway";
 import { readMarkdown } from "../store/markdown";
 import { resolveContentPath } from "../store/paths";
+import { getDailyPostState } from "./daily-actions";
 import { draftDaily, generateAngles } from "./index";
 
 const mCallModel = vi.mocked(callModel);
@@ -240,6 +241,19 @@ describe("draftDaily", () => {
     }
     expect(sel).toEqual([true, ...Array(n - 1).fill(false)]);
     expect(existsSync(resolveContentPath(`daily/${DATE}/variants/linkedin-v${n + 1}.md`))).toBe(false);
+  });
+
+  it("keeps the model's own draft when a variant becomes the body", async () => {
+    setup();
+    await draft({ platforms: ["linkedin"] });
+    const post = await readMarkdown(`daily/${DATE}/linkedin.md`);
+    const original = await readMarkdown(`daily/${DATE}/variants/linkedin-original.md`);
+    expect(post.body).toContain("Hook 1.");
+    expect(original.body).toContain("no one counts them");
+    expect(original.body).not.toContain("Hook 1.");
+    const loaded = await getDailyPostState({ date: DATE, platform: "linkedin" });
+    expect(loaded.original).toBe(original.body.trim());
+    expect(loaded.variants).toHaveLength(2);
   });
 
   it("a hard-failing variant never becomes the body", async () => {

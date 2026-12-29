@@ -778,6 +778,24 @@ test.describe("week planner: schedule and post cards", () => {
     expect(calls.filter((x) => x.key.startsWith("GET /api/week?")).length).toBe(before);
   });
 
+  test("regenerate explains that a post changed meanwhile was kept, and shows the kept text", async ({ page }) => {
+    let week = fullWeek();
+    const table: ApiTable = {
+      ...baseTable(() => week),
+      "POST /api/week/regenerate": () => {
+        week = fullWeek({}, { [`${DATES[0]}|linkedin`]: "edited elsewhere" });
+        const { path, platform } = post(DATES[0], "linkedin");
+        const kept = { passed: true, hard: [], soft: [], humanised: true, model: "test/model", attempts: [], notes: ["skipped_changed"], skipped: true };
+        return { ok: true, result: { week: WEEK, date: DATES[0], platform, path, ...kept } };
+      },
+    };
+    await setup(page, table);
+    const c = await openCard(page, DATES[0], "linkedin");
+    await action(c, "Regenerate", DATES[0], "linkedin").click();
+    await expect(c.getByRole("status")).toHaveText("Not regenerated: this post changed while it was being rewritten, so your version was kept as it is.");
+    await expect(c.getByText(postBody(DATES[0], "linkedin", "edited elsewhere"))).toBeVisible();
+  });
+
   test("generating posts reports how many reviewed posts were kept", async ({ page }) => {
     const table: ApiTable = {
       ...baseTable(fullWeek()),
